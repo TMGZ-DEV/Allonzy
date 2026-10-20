@@ -6,7 +6,7 @@
     "target": "ES2023",
     "lib": ["ES2023"],
     // Résolution « bundler » : @allonzy/shared est consommé en sources TypeScript ;
-    // le lancement et la compilation de l'API (tsx, esbuild...) seront choisis par T13.1.
+    // l'API est lancée avec tsx (npm start / npm run dev), sans étape de compilation.
     "module": "preserve",
     "moduleResolution": "bundler",
     "types": ["node"],
