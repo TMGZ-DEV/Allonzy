@@ -52,6 +52,14 @@ export const gestionnaireErreurs: ErrorRequestHandler = (err, req, res, _next) =
       'Le corps de la requête est trop volumineux.',
       req.id,
     );
+  } else {
+    // Autres erreurs 4xx d'Express/http-errors (ex. 415) : statut conservé, message générique.
+    const e = err as { status?: unknown; statusCode?: unknown } | null;
+    const brut = e?.status ?? e?.statusCode;
+    if (typeof brut === 'number' && brut >= 400 && brut < 500) {
+      statut = brut;
+      corpsErreur = corps('REQUETE_INVALIDE', 'Requête invalide.', req.id);
+    }
   }
 
   if (statut >= 500) req.log.error({ err }, 'erreur inattendue');

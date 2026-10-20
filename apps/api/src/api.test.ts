@@ -14,7 +14,10 @@ function creer() {
       cb();
     },
   });
-  const logger = creerJournal({ NODE_ENV: 'test', PORT: 3000, LOG_LEVEL: 'info' }, destination);
+  const logger = creerJournal(
+    { NODE_ENV: 'test', HOST: '127.0.0.1', PORT: 3000, LOG_LEVEL: 'info' },
+    destination,
+  );
   const app = creerApplication(logger, (api) => {
     api.get('/boom', () => {
       throw new Error('secret interne postgres://user:mdp@hote/base');
@@ -111,5 +114,16 @@ describe('identifiant de requête et logs', () => {
     const journal = lignes.join('');
     expect(journal).toContain('req-123456');
     expect(journal).not.toMatch(/SECRET|jeton-en-clair/);
+  });
+});
+
+describe('autres erreurs 4xx', () => {
+  it('garde le statut avec un code et un message génériques', async () => {
+    const res = await request(creer().app)
+      .post('/api/v1/health')
+      .set('Content-Type', 'application/json; charset=inconnu')
+      .send('{}');
+    expect(res.status).toBe(415);
+    expect((res.body as CorpsErreur).erreur.code).toBe('REQUETE_INVALIDE');
   });
 });

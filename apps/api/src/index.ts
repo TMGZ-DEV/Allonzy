@@ -2,15 +2,27 @@ import { creerApplication } from './application';
 import { chargerConfig, ErreurConfiguration } from './config';
 import { creerJournal } from './journal';
 
+function refuser(message: string): never {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+}
+
 try {
   const config = chargerConfig(process.env);
   const logger = creerJournal(config);
-  creerApplication(logger).listen(config.PORT, () => {
-    logger.info({ port: config.PORT }, 'API démarrée');
+  const serveur = creerApplication(logger).listen(config.PORT, config.HOST, () => {
+    logger.info({ hote: config.HOST, port: config.PORT }, 'API démarrée');
+  });
+  // Ex. EADDRINUSE : sans ce gestionnaire, l'erreur resterait non traitée.
+  serveur.on('error', (err) => {
+    logger.fatal({ err }, 'écoute impossible');
+    process.exit(1);
   });
 } catch (err) {
-  // Refus de démarrer : message clair sur stderr, code de sortie non nul.
-  const message = err instanceof ErreurConfiguration ? err.message : 'Démarrage impossible.';
-  process.stderr.write(`${message}\n`);
-  process.exit(1);
+  // Refus de démarrer : cause sur stderr (message seulement, jamais la config), code 1.
+  refuser(
+    err instanceof ErreurConfiguration
+      ? err.message
+      : `Démarrage impossible : ${err instanceof Error ? err.message : 'erreur inconnue'}`,
+  );
 }

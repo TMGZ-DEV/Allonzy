@@ -7,9 +7,14 @@ describe('chargerConfig', () => {
   it('accepte une configuration valide et applique les défauts', () => {
     expect(chargerConfig({ NODE_ENV: 'test', PORT: '3000' })).toEqual({
       NODE_ENV: 'test',
+      HOST: '127.0.0.1',
       PORT: 3000,
       LOG_LEVEL: 'info',
     });
+  });
+
+  it('accepte un HOST explicite', () => {
+    expect(chargerConfig({ NODE_ENV: 'test', PORT: '3000', HOST: '0.0.0.0' }).HOST).toBe('0.0.0.0');
   });
 
   it('nomme les variables manquantes ou invalides sans citer leurs valeurs', () => {
