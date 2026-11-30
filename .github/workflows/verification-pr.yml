@@ -1,6 +1,6 @@
 name: Vérifier les PR
 
-# Vérifie chaque PR vers develop avec les commandes du monorepo (voir .claude/definition-of-done.md).
+# Vérifie chaque PR vers develop avec les commandes du monorepo (voir la Definition of Done du CLAUDE.md).
 on:
     pull_request:
         branches: [develop]

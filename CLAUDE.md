@@ -11,33 +11,29 @@ Application mobile d'organisation de voyages en groupe : profils, groupes, dépe
 ## Git
 
 - `develop` est la branche par défaut et la cible de toutes les PR. `main` ne reçoit que les versions finales, fusionnées par Tomicho.
-- Branches : `{type}/{numero}-{sujet}` : type parmi feat, fix, docs, chore ; sujet de 2 à 4 mots en minuscules, sans accents, séparés par des tirets, qui disent ce que fait le ticket (ex. `feat/12-creation-groupe`, `fix/31-solde-negatif`). 40 caractères au plus, jamais d'identifiant aléatoire ni de préfixe d'outil (`claude/…`). Le nom est choisi et la branche créée par l'agent `redacteur`. Les PR contiennent `Closes #<n>`.
+- Branches : `{type}/{numero}-{sujet}` : type parmi feat, fix, docs, chore ; sujet de 2 à 4 mots en minuscules, sans accents, séparés par des tirets, qui disent ce que fait le ticket (ex. `feat/12-creation-groupe`, `fix/31-solde-negatif`). 40 caractères au plus, jamais d'identifiant aléatoire ni de préfixe d'outil (`claude/…`). Les PR contiennent `Closes #<n>`.
 - Aucune ligne de co-signature dans les commits.
 
 ## Definition of Done
 
-Voir `.claude/definition-of-done.md`. Commandes de vérification : `npm install` (ou `npm ci`), puis `npm run check` (format:check, lint, typecheck, test).
+Un ticket est « terminé côté agent » quand :
+- `npm install` (ou `npm ci`) puis `npm run check` (format:check, lint, typecheck, test) passent sur la branche ;
+- chaque critère d'acceptation est couvert, et la PR dit comment le tester ;
+- des tests sont ajoutés ou mis à jour pour le code modifié ;
+- aucun chemin protégé (`.claude/agent.config.yml`) n'est modifié sans que le ticket le demande ;
+- la PR vise `develop`, contient `Closes #<n>`, et la carte est passée en `step:in_verif`.
 
-## Agents
+Il n'est réellement terminé qu'après la validation de Tomicho : code relu, testé (Expo Go sur téléphone, API sur le serveur de développement), fusionné par lui.
 
-<!-- Section générée par le skill equipe-agents-github depuis .claude/team.config.yml. -->
+## Fonctionnement
 
-- Le coordinateur (chat du projet) reçoit les numéros relayés par la tâche « Tickets en attente : annonce dans le projet » (qui vit dans son propre fil, à ne jamais résoudre). Il ouvre un fil neuf pour chaque récapitulatif, puis une session neuve sur le PC par ticket validé. Il ne code pas, ne fait pas lui-même les récapitulatifs et ne valide jamais seul un plan : il le présente tel quel à Tomicho, qui décide.
-- Agent `chef-de-projet` (`.claude/agents/chef-de-projet.md`), deux modes :
-  - mode récapitulatif : il analyse les tickets annoncés de la colonne « step:in_wait » du board « Board Allonzy » et demande la validation ;
-  - mode exécution : sur un seul ticket validé, il fait créer la branche par le rédacteur, délègue un agent à la fois, vérifie le travail, pousse, ouvre la PR et passe le ticket en « step:in_verif ».
-  Il n'écrit pas de code, ne valide jamais un plan et ne fusionne jamais.
-- Agent `backend` (`.claude/agents/backend.md`) : API, base de données et temps réel — `apps/api/`, `packages/shared/`. Il ne doit jamais modifier les écrans, composants, styles ou la navigation de l'application mobile.
-- Agent `frontend` (`.claude/agents/frontend.md`) : application mobile — `apps/mobile/`. Il ne doit jamais modifier l'API, le schéma de base ou `packages/shared/`.
-- Agent `designer` (`.claude/agents/designer.md`) : identité visuelle — `docs/design/` (palette, typographie, maquettes basse fidélité). Il propose des pistes que Tomicho valide et ne touche jamais au code ; `frontend` traduit ensuite ses choix en jetons du thème.
-- Agent de soutien `redacteur` (`.claude/agents/redacteur.md`, modèle haiku) : appelé par le chef de projet pour le nom et la création de la branche, les descriptions de PR, les commentaires GitHub, les fiches de `docs/decisions/` et la documentation ; il ne touche jamais au code. Les autres agents lui passent leurs besoins via leur compte rendu.
-- Agent de soutien `securite` (`.claude/agents/securite.md`, modèle sonnet) : adjoint du backend. Le chef de projet l'appelle sur un plan ou un travail du backend qui touche l'authentification, le contrôle d'accès, l'exposition du serveur et les passerelles, les secrets, les dépendances ou l'envoi de photos. Il rend des constats classés (critique, important, mineur) ; un constat critique bloque la PR jusqu'à correction par le backend. Il ne code jamais.
-- Plugin `ui-ux-pro-max` (bases de palettes par secteur, polices et styles d'interface) : utilisé par `designer` pour fonder ses pistes sur le domaine d'Allonzy au lieu de propositions improvisées.
-- Plugin `ponytail` (écrire seulement le code nécessaire) : utilisé par `backend` et `frontend`, en mode `full`, avec `/ponytail-review` sur leurs modifications avant de rendre leur travail.
-- Règle des rôles : chaque agent ne fait que la tâche de son rôle. Si le rôle requis n'existe pas ou n'est pas disponible, on le signale à Tomicho au lieu qu'un autre agent le fasse à sa place.
-- Règle de délégation : une tâche qui touche l'API, la base, Socket.IO, l'authentification ou le stockage des photos va à `backend` ; un écran, un composant, le thème ou la navigation va à `frontend` ; l'identité visuelle ou une maquette va à `designer`. Un ticket qui en touche plusieurs suit l'ordre designer, backend, puis frontend sur une seule branche : le premier expose le contrat, le suivant construit dessus.
-- Git : le rédacteur nomme et crée la branche à la demande du chef de projet ; les agents spécialisés committent dessus sans pousser ; le chef de projet vérifie, pousse et ouvre la PR vers `develop`.
-- Plans obligatoires avant de coder : `backend` avant tout changement de schéma (migration Prisma) ou d'un contrat d'API déjà utilisé ; `frontend` avant tout changement de navigation ou des jetons du thème ; `designer` avant tout choix d'identité visuelle (il propose 2 ou 3 pistes). Le plan est validé par Tomicho.
-- Chaque agent termine par un compte rendu : fichiers modifiés, décisions prises, vérifications lancées et résultat, points ouverts, plus les éléments propres à son rôle.
-- Labels `step:in_wait` et `step:in_verif` : miroirs des colonnes du board, posés par le workflow « Synchroniser les labels avec le board ». Aucun agent ne les modifie.
-- Sessions : une session neuve par récapitulatif et par ticket. Ne jamais enchaîner plusieurs lots dans une même session, car son historique serait relu à chaque action.
+Un seul agent traite chaque ticket, du récapitulatif à la PR, avec le skill `agent-unique-github`. Configuration : `.claude/agent.config.yml`.
+
+- Récapitulatif d'un lot : « Utilise le skill agent-unique-github, Procédure 2 étape A, sur les tickets #… ». Réalisation : une session neuve par ticket validé, « Procédure 2 étape B, sur le ticket #<n> », avec la fiche validée.
+- Skills de domaine dans `.claude/skills/`, à charger seulement quand le ticket touche leur domaine : `backend` (apps/api, packages/shared), `frontend` (apps/mobile), `design` (docs/design), `securite` (liste de vérification), `redaction` (branche, commits, PR).
+- Sous-agents en lecture seule dans `.claude/agents/` : `relecteur` (regard neuf sur le diff, à chaque ticket) et `securite` (si le ticket touche son périmètre). Ils ne modifient jamais rien.
+- Ordre des tickets d'un lot : story parente avant ses tâches ; milestone la plus ancienne d'abord ; priorité Must, Should, puis Could, jamais « Won't » ni « Hors périmètre » ; dépendances « bloqué par » respectées. Un ticket avec le label `statut:a-clarifier` ou une question ouverte est bloqué : poser la question à Tomicho. Si le ticket est cité dans `docs/audit-backlog-final.md`, reprendre ce que l'audit en dit.
+- Ordre dans un ticket qui touche plusieurs domaines : design, puis back, puis front, sur une seule branche.
+- Décisions à Tomicho : plans exigés par une skill, compromis de sécurité, choix visuels. L'agent présente, Tomicho tranche.
+- Interdits : fusionner une PR, pousser sur `develop` ou `main`, afficher ou écrire un secret, modifier à la main les labels `step:in_wait` et `step:in_verif` (miroirs du board, posés par le workflow « Synchroniser les labels avec le board »).
+- Une session neuve et courte par récapitulatif et par ticket : ne jamais enchaîner plusieurs lots dans une même session.
