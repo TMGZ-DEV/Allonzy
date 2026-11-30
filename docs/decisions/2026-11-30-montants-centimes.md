@@ -7,6 +7,6 @@
 - La devise (code ISO 4217, ex. `EUR`) accompagne toujours le montant ; un groupe a une devise.
 - Saisie : 2 décimales au plus, converties en centimes à la validation.
 - Partage : le reste d'une division est attribué centime par centime dans l'ordre d'arrivée (10 € / 3 = 3,34 + 3,33 + 3,33).
-- Mobile : formatage en euros seulement à l'affichage.
+- Mobile : formatage dans la devise du groupe seulement à l'affichage.
 
 **Raison** : calcul exact ; règles reprises de l'audit pour #19, #21 et #22.

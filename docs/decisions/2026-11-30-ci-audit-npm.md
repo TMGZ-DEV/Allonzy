@@ -4,6 +4,6 @@
 
 **Choix retenu**
 - Workflow `.github/workflows/verification-pr.yml` sur chaque PR vers `develop` : `npm ci`, format:check, lint, typecheck, tests (avec un PostgreSQL 17 jetable), puis `npm audit --audit-level=critical`.
-- Seuil de l'audit à `critical`, décidé par Tomicho.
+- Seuil de l'audit à `critical`.
 
-**Raison** : les failles `high` actuelles viennent toutes de la chaîne Expo et Jest et ne se corrigent qu'en cassant Expo ; le seuil est à relever quand ce ne sera plus le cas.
+**Raison** : les failles `high` actuelles viennent toutes de la chaîne Expo et Jest et ne se corrigent qu'en cassant Expo ; le seuil est à abaisser à `high` quand ce ne sera plus le cas.
