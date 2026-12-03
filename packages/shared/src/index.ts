@@ -17,6 +17,7 @@ export {
 export {
   schemaCodePays,
   schemaDevise,
+  schemaIdentifiant,
   schemaInstantUtc,
   schemaJour,
   schemaMontantCentimes,

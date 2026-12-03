@@ -22,3 +22,6 @@ export const schemaJour = z.iso.date();
 
 /** Instant en UTC au format ISO 8601 terminé par « Z ». */
 export const schemaInstantUtc = z.iso.datetime();
+
+/** Identifiant de ressource (UUID, comme les clés primaires de la base). */
+export const schemaIdentifiant = z.uuid('Identifiant invalide');
