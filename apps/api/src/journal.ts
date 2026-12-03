@@ -5,6 +5,25 @@ import { pinoHttp } from 'pino-http';
 
 import type { Config } from './config';
 
+/** Champs jamais écrits dans les logs, à la racine d'un objet journalisé ou un niveau plus bas. */
+const CHAMPS_SENSIBLES = [
+  'motDePasse',
+  'motDePasseHash',
+  'jetonAcces',
+  'jetonRafraichissement',
+  'authorization',
+  'cookie',
+  'password',
+  'token',
+];
+
+export const CHEMINS_MASQUES = [
+  ...CHAMPS_SENSIBLES.flatMap((champ) => [champ, `*.${champ}`]),
+  '*.headers.authorization',
+  '*.headers.cookie',
+  '*.headers["set-cookie"]',
+];
+
 const ID_REQUETE_VALIDE = /^[A-Za-z0-9._-]{8,64}$/;
 
 export function creerJournal(
@@ -14,8 +33,8 @@ export function creerJournal(
   return pino(
     {
       level: config.LOG_LEVEL,
-      // Garde-fou : ne jamais écrire d'identifiants si un objet requête était journalisé.
-      redact: ['*.headers.authorization', '*.headers.cookie', '*.headers["set-cookie"]'],
+      // Garde-fou : ne jamais écrire de mot de passe ni de jeton, même journalisé par erreur.
+      redact: { paths: CHEMINS_MASQUES, censor: '[masqué]' },
     },
     destination,
   );

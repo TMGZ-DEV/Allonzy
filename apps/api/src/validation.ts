@@ -1,4 +1,5 @@
-import type { z } from 'zod';
+import type { Request } from 'express';
+import { z } from 'zod';
 
 import { ErreurApi } from './erreurs';
 
@@ -10,4 +11,34 @@ export function valider<S extends z.ZodType>(schema: S, entree: unknown): z.infe
   const champ = premier?.path.join('.');
   const message = premier ? `${champ ? `${champ} : ` : ''}${premier.message}` : 'Entrée invalide.';
   throw new ErreurApi(400, 'ENTREE_INVALIDE', message);
+}
+
+/** Aucune clé admise : une entrée que la route n'attend pas est refusée, pas ignorée. */
+const vide = z.strictObject({});
+
+type Schema = z.ZodType;
+type Sortie<S> = S extends Schema ? z.infer<S> : Record<string, never>;
+
+/**
+ * Seule porte d'entrée des données d'une requête : corps, paramètres de chemin et
+ * paramètres de requête sont validés par Zod. Une partie sans schéma doit être vide
+ * (corps absent ou `{}`), sinon 400.
+ */
+export function entrees<
+  C extends Schema | undefined = undefined,
+  P extends Schema | undefined = undefined,
+  Q extends Schema | undefined = undefined,
+>(
+  req: Request,
+  schemas: { corps?: C; params?: P; requete?: Q } = {},
+): { corps: Sortie<C>; params: Sortie<P>; requete: Sortie<Q> } {
+  /* eslint-disable no-restricted-properties -- lecture brute autorisée ici seulement */
+  const corps: unknown = req.body ?? {};
+  const { params, query } = req;
+  /* eslint-enable no-restricted-properties */
+  return {
+    corps: valider(schemas.corps ?? vide, corps) as Sortie<C>,
+    params: valider(schemas.params ?? vide, { ...params }) as Sortie<P>,
+    requete: valider(schemas.requete ?? vide, { ...query }) as Sortie<Q>,
+  };
 }

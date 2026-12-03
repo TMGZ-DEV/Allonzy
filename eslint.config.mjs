@@ -45,6 +45,21 @@ export default defineConfig(
     },
   },
   {
+    // API : toute entrée passe par `entrees()` (src/validation.ts), validée par Zod.
+    files: ['apps/api/src/**/*.ts'],
+    ignores: ['apps/api/src/**/*.test.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...['body', 'params', 'query'].map((property) => ({
+          object: 'req',
+          property,
+          message: 'Lire les entrées avec entrees() de src/validation.ts (validation Zod).',
+        })),
+      ],
+    },
+  },
+  {
     // Fichiers JavaScript (configurations) : pas d'analyse typée, environnement Node.
     files: ['**/*.{js,mjs,cjs}'],
     extends: [tseslint.configs.disableTypeChecked],

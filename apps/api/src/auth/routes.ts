@@ -3,7 +3,7 @@ import { type RequestHandler, type Response, Router } from 'express';
 import { ipKeyGenerator, rateLimit, type Options } from 'express-rate-limit';
 
 import { ErreurApi } from '../erreurs';
-import { valider } from '../validation';
+import { entrees } from '../validation';
 import type { JetonsAcces } from './jetons';
 import type { ServiceAuth } from './service';
 
@@ -47,6 +47,8 @@ function limiteur(windowMs: number, limit: number, extra: Partial<Options> = {})
 
 /** Clé par compte : l'e-mail normalisé (tronqué à 254, longueur maximale d'un e-mail), sinon l'IP. */
 function cleCompte(req: Parameters<NonNullable<Options['keyGenerator']>>[0]): string {
+  // Lecture brute avant validation : sert seulement de clé au compteur, jamais de donnée.
+  // eslint-disable-next-line no-restricted-properties
   const email: unknown = (req.body as { email?: unknown } | undefined)?.email;
   if (typeof email === 'string' && email.trim()) {
     return `compte:${email.trim().toLowerCase().slice(0, 254)}`;
@@ -88,7 +90,7 @@ export function routesAuth(
   const routes = Router();
 
   routes.post('/inscription', limiteur(UNE_HEURE, limites.inscriptionParIp), async (req, res) => {
-    await service.inscrire(valider(schemaInscription, req.body));
+    await service.inscrire(entrees(req, { corps: schemaInscription }).corps);
     // Même réponse que l'e-mail soit libre ou non : le client se connecte ensuite.
     res.status(202).json({ message: 'Inscription prise en compte, connecte-toi.' });
   });
@@ -101,7 +103,7 @@ export function routesAuth(
       skipSuccessfulRequests: true,
     }),
     async (req, res) => {
-      res.json(await service.connecter(valider(schemaConnexion, req.body)));
+      res.json(await service.connecter(entrees(req, { corps: schemaConnexion }).corps));
     },
   );
 
@@ -109,7 +111,7 @@ export function routesAuth(
     '/rafraichir',
     limiteur(QUINZE_MINUTES, limites.rafraichissementParIp),
     async (req, res) => {
-      const { jetonRafraichissement } = valider(schemaJetonRafraichissement, req.body);
+      const { jetonRafraichissement } = entrees(req, { corps: schemaJetonRafraichissement }).corps;
       res.json(await service.rafraichir(jetonRafraichissement));
     },
   );
@@ -118,13 +120,14 @@ export function routesAuth(
     '/deconnexion',
     limiteur(QUINZE_MINUTES, limites.rafraichissementParIp),
     async (req, res) => {
-      const { jetonRafraichissement } = valider(schemaJetonRafraichissement, req.body);
+      const { jetonRafraichissement } = entrees(req, { corps: schemaJetonRafraichissement }).corps;
       await service.deconnecter(jetonRafraichissement);
       res.status(204).end();
     },
   );
 
-  routes.get('/moi', exigerAuthentification(jetonsAcces), async (_req, res) => {
+  routes.get('/moi', exigerAuthentification(jetonsAcces), async (req, res) => {
+    entrees(req);
     res.json(await service.moi(utilisateurId(res)));
   });
 

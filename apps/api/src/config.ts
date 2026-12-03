@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** Origine exacte (schéma, hôte, port éventuel), sans chemin ni joker « * ». */
+const ORIGINE = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/;
+
 const schemaConfig = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']),
   HOST: z.string().min(1).default('127.0.0.1'),
@@ -15,6 +18,17 @@ const schemaConfig = z.object({
   // Nombre de proxys inverses devant l'API (0 : aucun). Sert à lire la vraie IP pour les limites de débit ;
   // une valeur trop grande rendrait X-Forwarded-For falsifiable.
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  // Origines web admises (CORS), séparées par des virgules ; vide : aucune. L'app native n'en a pas besoin.
+  CORS_ORIGINES: z
+    .string()
+    .default('')
+    .transform((s) =>
+      s
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(ORIGINE, 'origine invalide'))),
 });
 
 export type Config = z.infer<typeof schemaConfig>;
@@ -30,7 +44,8 @@ export function chargerConfig(env: NodeJS.ProcessEnv): Config {
   if (resultat.success) return resultat.data;
 
   const problemes = resultat.error.issues.map((p) => {
-    const nom = p.path.join('.');
+    // Nom de la variable seul (une liste signale aussi l'indice fautif).
+    const nom = String(p.path[0]);
     return env[nom] === undefined ? `${nom} (manquante)` : `${nom} (invalide)`;
   });
   throw new ErreurConfiguration(

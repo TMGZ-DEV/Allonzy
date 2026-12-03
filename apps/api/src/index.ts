@@ -17,9 +17,13 @@ try {
   const prisma = creerClientPrisma(config.DATABASE_URL);
   const jetonsAcces = new JetonsAcces(config.JWT_SECRET);
   const serviceAuth = new ServiceAuth({ prisma, jetonsAcces });
-  const app = creerApplication(logger, (api) => {
-    api.use('/auth', routesAuth(serviceAuth, jetonsAcces));
-  });
+  const app = creerApplication(
+    logger,
+    (api) => {
+      api.use('/auth', routesAuth(serviceAuth, jetonsAcces));
+    },
+    { originesCors: config.CORS_ORIGINES },
+  );
   app.set('trust proxy', config.TRUST_PROXY);
   const serveur = app.listen(config.PORT, config.HOST, () => {
     logger.info({ hote: config.HOST, port: config.PORT }, 'API démarrée');

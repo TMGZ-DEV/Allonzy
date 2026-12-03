@@ -29,8 +29,10 @@ export function exigerMembre(
   { admin = false }: { admin?: boolean } = {},
 ): RequestHandler {
   return (req, res, next) => {
+    /* eslint-disable no-restricted-properties -- seul :groupeId est lu, validé ci-dessous */
     if (!('groupeId' in req.params)) throw new Error('exigerMembre exige une route avec :groupeId');
     const groupeId = valider(schemaIdentifiant, req.params.groupeId);
+    /* eslint-enable no-restricted-properties */
     prisma.membre
       .findFirst({
         where: {
