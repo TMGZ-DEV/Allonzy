@@ -1,0 +1,14 @@
+# Contexte de l'image de l'API (apps/api/Dockerfile) : ni secrets, ni dépendances installées, ni mobile.
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.claude
+.github
+docs
+apps/mobile
+apps/api/src/generated
+**/*.test.ts
+apps/api/src/test
+coverage

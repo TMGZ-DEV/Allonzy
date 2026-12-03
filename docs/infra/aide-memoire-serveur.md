@@ -32,7 +32,7 @@ Tout se trouve dans `~/allonzy`.
 | `garage.toml` | Configuration de Garage | `600` |
 | `backup.sh` | Script de sauvegarde | `700` |
 
-Variables de `.env` : `POSTGRES_PASSWORD`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
+Variables de `.env` : `POSTGRES_PASSWORD`, `API_DATABASE_URL` (mot de passe encodé pour une URL, base `allonzy_api`), `API_JWT_SECRET` (`openssl rand -base64 48`), `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
 
 ## Docker
 
@@ -47,13 +47,45 @@ Toutes les commandes se lancent dans `~/allonzy`.
 | Arrêter un service | `docker compose stop <service>` |
 | Mettre à jour les images | `docker compose pull && docker compose up -d` |
 
-Services : `db`, `garage`, `uptime-kuma`.
+Services : `db`, `garage`, `uptime-kuma`, `api`.
+
+## API
+
+| Élément | Valeur |
+|---|---|
+| Image | `allonzy-api:dev`, construite depuis `app/apps/api/Dockerfile` (contexte : le dépôt `app/`) |
+| Port | `127.0.0.1:3000` (`http://api:3000` depuis les conteneurs) |
+| Adresse pour les téléphones | `https://allonzy-server.tail2cdbdb.ts.net:8445/api/v1` (tailnet seulement) |
+| Base | `allonzy_api` ; migrations appliquées à chaque démarrage |
+
+- Déployer la version de `develop` : `git -C ../app pull` puis `docker compose up -d --build api`.
+- Publication HTTPS (une fois, avec sudo) : `sudo tailscale serve --bg --https=8445 http://127.0.0.1:3000`. Jamais `tailscale funnel` sur ce port.
+- Santé : `curl -s http://127.0.0.1:3000/api/v1/health`. Elle ne teste pas encore la base ; sonde Kuma « API » de type mot-clé sur cette adresse (`http://api:3000/...`).
+- Création de la base (déjà faite, une fois) : `docker compose exec db psql -U allonzy -d postgres -c "CREATE DATABASE allonzy_api OWNER allonzy"`.
+
+Service dans `compose.yaml` (`db` a un healthcheck `pg_isready`) :
+
+```yaml
+ api:
+  build: { context: ../app, dockerfile: apps/api/Dockerfile }
+  image: allonzy-api:dev
+  restart: unless-stopped
+  depends_on: { db: { condition: service_healthy } }
+  environment:
+   NODE_ENV: production
+   HOST: 0.0.0.0
+   PORT: 3000
+   DATABASE_URL: ${API_DATABASE_URL:?API_DATABASE_URL manquant dans .env}
+   JWT_SECRET: ${API_JWT_SECRET:?API_JWT_SECRET manquant dans .env}
+   TRUST_PROXY: 1
+  ports: ["127.0.0.1:3000:3000"]
+```
 
 ## PostgreSQL
 
 | Élément | Valeur |
 |---|---|
-| Base | `allonzy` |
+| Bases | `allonzy`, `allonzy_api` (API), `allonzy_test` (tests) |
 | Utilisateur | `allonzy` |
 | Port | `127.0.0.1:5432` |
 
@@ -87,7 +119,7 @@ Depuis un poste : ouvrir le tunnel `ssh -N -L 3900:localhost:3900 tmz@allonzy-se
 ## Uptime Kuma
 
 - Adresse : celle donnée par `tailscale serve status`, accessible uniquement depuis les appareils Tailscale.
-- Sondes : `db:5432` et `garage:3900`.
+- Sondes : `db:5432`, `garage:3900` et API (`http://api:3000/api/v1/health`, mot-clé `"statut":"ok"`).
 
 ## Sauvegardes
 
@@ -95,11 +127,11 @@ Depuis un poste : ouvrir le tunnel `ssh -N -L 3900:localhost:3900 tmz@allonzy-se
 |---|---|
 | Script | `~/allonzy/backup.sh` |
 | Fréquence | chaque nuit à 3 h (cron) |
-| Base | `~/backups/db/`, conservée 14 jours |
+| Bases | `allonzy` et `allonzy_api` dans `~/backups/db/`, conservées 14 jours |
 | Photos | `~/backups/photos/` (copie miroir) |
 | Journal | `~/backups/backup.log` |
 
-- Sauvegarde manuelle : `./backup.sh`
+- Sauvegarde manuelle : `./backup.sh` (chaque base est écrite en `.tmp` puis renommée)
 - Voir la planification : `crontab -l`
 
 Restaurer dans une base de test, sans toucher à la vraie :

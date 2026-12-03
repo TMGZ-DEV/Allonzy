@@ -8,7 +8,7 @@ Pour l'exploitation au quotidien (connexion, commandes, sauvegardes), voir l'[ai
 
 - Héberger la base de données PostgreSQL.
 - Stocker les photos dans un stockage objet compatible S3.
-- Accueillir l'API quand son code existera.
+- Héberger l'API, publiée en HTTPS sur le tailnet par `tailscale serve`.
 - Superviser l'état des services.
 
 ## Architecture
@@ -18,7 +18,8 @@ Téléphone / PC ── Tailscale (WireGuard) ──▶ allonzy-server (Ubuntu S
                                              └─ Docker Compose
                                                  ├─ db           PostgreSQL 17
                                                  ├─ garage       Garage v2.1.0 (S3)
-                                                 └─ uptime-kuma  supervision
+                                                 ├─ uptime-kuma  supervision
+                                                 └─ api          API Allonzy (Node.js)
 ```
 
 - Chaque service tourne dans un conteneur Docker, décrit dans un seul fichier `compose.yaml`.
@@ -46,8 +47,8 @@ Garage remplace MinIO. MinIO ne publie plus d'image Docker gratuite depuis fin 2
 
 ## Sauvegardes
 
-- Base et photos sauvegardées chaque nuit à 3 h.
-- Restauration testée.
+- Bases (`allonzy`, `allonzy_api`) et photos sauvegardées chaque nuit à 3 h.
+- Restauration testée pour `allonzy` ; pour `allonzy_api`, seule la lecture de l'archive (`pg_restore -l`) a été vérifiée.
 - Limite : les sauvegardes restent sur le même disque. La production exigera une copie chiffrée hors machine.
 
 ## Impacts sur le projet
@@ -56,6 +57,6 @@ Garage remplace MinIO. MinIO ne publie plus d'image Docker gratuite depuis fin 2
 - L'API lit sa configuration depuis des variables d'environnement : `DATABASE_URL` côté Prisma, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` côté stockage.
 - L'API utilise un client S3 en adressage path-style.
 - L'application mobile réduit les photos avant envoi (environ 1600 px, qualité 75 %, miniature 300 px).
-- L'API sera ajoutée comme service supplémentaire dans `compose.yaml`.
-- L'application mobile peut joindre le serveur depuis n'importe quel réseau via Tailscale, ce qui permet de tester sur téléphone.
+- L'API est un service de `compose.yaml`, construit depuis `apps/api/Dockerfile`, avec sa propre base `allonzy_api` ([décision](../decisions/2026-12-03-deploiement-api-dev.md)).
+- L'application mobile joint l'API depuis n'importe quel réseau via Tailscale, ce qui permet de tester sur téléphone : `EXPO_PUBLIC_API_URL=https://allonzy-server.tail2cdbdb.ts.net:8445/api/v1`.
 - L'hébergement de production reste à décider. Un VPS est recommandé.
