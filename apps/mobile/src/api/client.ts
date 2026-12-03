@@ -1,0 +1,160 @@
+import type { Connexion, Inscription, JetonsSession, UtilisateurConnecte } from '@allonzy/shared';
+
+/** Stockage du jeton de rafraîchissement (expo-secure-store en vrai, mémoire dans les tests). */
+export interface StockageJeton {
+  lire(): Promise<string | null>;
+  ecrire(jeton: string): Promise<void>;
+  effacer(): Promise<void>;
+}
+
+/** Erreur renvoyée par l'API (format `{ erreur: { code, message } }`) ou réseau injoignable. */
+export class ErreurClientApi extends Error {
+  constructor(
+    readonly statut: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type Fetch = typeof fetch;
+
+interface OptionsRequete {
+  methode?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  corps?: unknown;
+  /** Ajoute le jeton d'accès et le renouvelle une fois si l'API répond 401. */
+  authentifie?: boolean;
+}
+
+/**
+ * Seul point d'appel à l'API du mobile. Le jeton d'accès reste en mémoire ;
+ * le jeton de rafraîchissement est dans le stockage sécurisé.
+ */
+export class ClientApi {
+  private jetonAcces: string | null = null;
+  private renouvellementEnCours: Promise<boolean> | null = null;
+  private surSessionPerdue: () => void = () => undefined;
+
+  constructor(
+    private readonly urlBase: string,
+    private readonly stockage: StockageJeton,
+    private readonly fetchFn: Fetch = (...args) => fetch(...args),
+  ) {}
+
+  /** Enregistre la fonction appelée quand la session est perdue (renouvellement refusé). */
+  quandSessionPerdue(rappel: () => void): void {
+    this.surSessionPerdue = rappel;
+  }
+
+  /** Au démarrage : rouvre la session si un jeton de rafraîchissement est stocké. */
+  async restaurer(): Promise<boolean> {
+    if (!(await this.stockage.lire())) return false;
+    return this.renouveler();
+  }
+
+  /** Crée le compte puis s'y connecte (l'API ne dit pas si l'e-mail était déjà pris). */
+  async inscrire(identifiants: Inscription): Promise<void> {
+    await this.requete('/auth/inscription', { methode: 'POST', corps: identifiants });
+    await this.connecter(identifiants);
+  }
+
+  async connecter(identifiants: Connexion): Promise<void> {
+    const jetons = await this.requete<JetonsSession>('/auth/connexion', {
+      methode: 'POST',
+      corps: identifiants,
+    });
+    await this.enregistrer(jetons);
+  }
+
+  /** Révoque la session côté serveur ; les jetons locaux sont effacés même hors ligne. */
+  async deconnecter(): Promise<void> {
+    const jeton = await this.stockage.lire();
+    this.jetonAcces = null;
+    await this.stockage.effacer();
+    if (!jeton) return;
+    try {
+      await this.requete('/auth/deconnexion', {
+        methode: 'POST',
+        corps: { jetonRafraichissement: jeton },
+      });
+    } catch {
+      // shortcut: hors ligne, le jeton expirera seul côté serveur (30 jours).
+    }
+  }
+
+  moi(): Promise<UtilisateurConnecte> {
+    return this.requete<UtilisateurConnecte>('/auth/moi', { authentifie: true });
+  }
+
+  async requete<T = unknown>(chemin: string, options: OptionsRequete = {}): Promise<T> {
+    const reponse = await this.envoyer(chemin, options);
+    if (reponse.status === 401 && options.authentifie && (await this.renouveler())) {
+      return this.lireReponse<T>(await this.envoyer(chemin, options));
+    }
+    if (reponse.status === 401 && options.authentifie) this.surSessionPerdue();
+    return this.lireReponse<T>(reponse);
+  }
+
+  /** Un seul renouvellement à la fois : les requêtes simultanées attendent le même. */
+  private renouveler(): Promise<boolean> {
+    this.renouvellementEnCours ??= this.faireRenouvellement().finally(() => {
+      this.renouvellementEnCours = null;
+    });
+    return this.renouvellementEnCours;
+  }
+
+  private async faireRenouvellement(): Promise<boolean> {
+    const jeton = await this.stockage.lire();
+    if (!jeton) return false;
+    try {
+      const jetons = await this.requete<JetonsSession>('/auth/rafraichir', {
+        methode: 'POST',
+        corps: { jetonRafraichissement: jeton },
+      });
+      await this.enregistrer(jetons);
+      return true;
+    } catch (err) {
+      // Refus du serveur : la session est finie. Erreur réseau : on garde le jeton pour plus tard.
+      if (err instanceof ErreurClientApi && err.statut === 401) {
+        this.jetonAcces = null;
+        await this.stockage.effacer();
+      }
+      return false;
+    }
+  }
+
+  private async enregistrer(jetons: JetonsSession): Promise<void> {
+    this.jetonAcces = jetons.jetonAcces;
+    await this.stockage.ecrire(jetons.jetonRafraichissement);
+  }
+
+  private async envoyer(chemin: string, options: OptionsRequete): Promise<Response> {
+    const entetes: Record<string, string> = { Accept: 'application/json' };
+    if (options.corps !== undefined) entetes['Content-Type'] = 'application/json';
+    if (options.authentifie && this.jetonAcces) {
+      entetes.Authorization = `Bearer ${this.jetonAcces}`;
+    }
+    try {
+      return await this.fetchFn(`${this.urlBase}${chemin}`, {
+        method: options.methode ?? 'GET',
+        headers: entetes,
+        body: options.corps === undefined ? undefined : JSON.stringify(options.corps),
+      });
+    } catch {
+      throw new ErreurClientApi(0, 'RESEAU', 'Connexion au serveur impossible. Réessaie.');
+    }
+  }
+
+  private async lireReponse<T>(reponse: Response): Promise<T> {
+    if (reponse.status === 204) return undefined as T;
+    const corps: unknown = await reponse.json().catch(() => null);
+    if (reponse.ok) return corps as T;
+    const erreur = (corps as { erreur?: { code?: string; message?: string } } | null)?.erreur;
+    throw new ErreurClientApi(
+      reponse.status,
+      erreur?.code ?? 'ERREUR_INCONNUE',
+      erreur?.message ?? 'Une erreur est survenue. Réessaie.',
+    );
+  }
+}
