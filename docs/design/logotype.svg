@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="96" viewBox="0 0 320 96" role="img" aria-label="Allonzy">
+  <!-- Logotype provisoire : texte en Nunito 800 (vectoriser une fois le nom validé) -->
+  <text x="8" y="66" font-family="Nunito, 'Varela Round', sans-serif" font-weight="800" font-size="60" fill="#0369A1" letter-spacing="-1">allonzy</text>
+  <!-- Épingle de lieu orange en guise de point final -->
+  <g transform="translate(262 30)">
+    <path d="M14 0C6.3 0 0 6.1 0 13.7 0 24 14 36 14 36S28 24 28 13.7C28 6.1 21.7 0 14 0Z" fill="#C2410C"/>
+    <circle cx="14" cy="13.5" r="5" fill="#FFFFFF"/>
+  </g>
+</svg>
