@@ -7,7 +7,10 @@ import type { Config } from './config';
 
 const ID_REQUETE_VALIDE = /^[A-Za-z0-9._-]{8,64}$/;
 
-export function creerJournal(config: Config, destination?: DestinationStream): Logger {
+export function creerJournal(
+  config: Pick<Config, 'LOG_LEVEL'>,
+  destination?: DestinationStream,
+): Logger {
   return pino(
     {
       level: config.LOG_LEVEL,

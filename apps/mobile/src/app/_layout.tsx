@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 
 import { Chargement, Ecran } from '../composants';
-import { FournisseurSession } from '../session/session';
+import { FournisseurSession, useSession } from '../session/session';
 import { usePolices } from '../theme';
 
 /**
@@ -22,7 +22,20 @@ export default function Racine() {
 
   return (
     <FournisseurSession>
-      <Stack screenOptions={{ headerShown: false }} />
+      <Navigation />
     </FournisseurSession>
   );
+}
+
+/** Attend la vérification de la session stockée avant de choisir la pile. */
+function Navigation() {
+  const { chargement } = useSession();
+  if (chargement) {
+    return (
+      <Ecran>
+        <Chargement />
+      </Ecran>
+    );
+  }
+  return <Stack screenOptions={{ headerShown: false }} />;
 }

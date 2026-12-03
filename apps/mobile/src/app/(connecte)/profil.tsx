@@ -11,7 +11,13 @@ export default function Profil() {
   return (
     <Ecran>
       <Texte variante="titreEcran">Mon profil</Texte>
-      <Bouton libelle="Se déconnecter" variante="contour" onPress={deconnecter} />
+      <Bouton
+        libelle="Se déconnecter"
+        variante="contour"
+        onPress={() => {
+          void deconnecter();
+        }}
+      />
       {__DEV__ ? (
         <Bouton
           libelle="Catalogue des composants"

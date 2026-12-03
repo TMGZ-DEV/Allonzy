@@ -14,10 +14,7 @@ function creer() {
       cb();
     },
   });
-  const logger = creerJournal(
-    { NODE_ENV: 'test', HOST: '127.0.0.1', PORT: 3000, LOG_LEVEL: 'info' },
-    destination,
-  );
+  const logger = creerJournal({ LOG_LEVEL: 'info' }, destination);
   const app = creerApplication(logger, (api) => {
     api.get('/boom', () => {
       throw new Error('secret interne postgres://user:mdp@hote/base');

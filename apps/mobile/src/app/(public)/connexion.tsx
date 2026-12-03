@@ -1,8 +1,9 @@
-import { NOM_APPLICATION, decrireApplication } from '@allonzy/shared';
+import { NOM_APPLICATION, decrireApplication, schemaConnexion } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
 
 import configuration from '../../../app.json';
-import { Bouton, Ecran, Texte } from '../../composants';
+import { Bouton, ChampSaisie, Ecran, Texte } from '../../composants';
+import { useFormulaireIdentifiants } from '../../session/formulaire';
 import { useSession } from '../../session/session';
 
 const description = decrireApplication({
@@ -10,15 +11,43 @@ const description = decrireApplication({
   version: configuration.expo.version,
 });
 
-/** Écran vide de connexion : le formulaire viendra avec T13.3. */
 export default function Connexion() {
   const { connecter } = useSession();
   const router = useRouter();
+  const f = useFormulaireIdentifiants(schemaConnexion, connecter);
 
   return (
     <Ecran>
       <Texte variante="titreEcran">Connexion</Texte>
-      <Bouton libelle="Se connecter" onPress={connecter} />
+      <ChampSaisie
+        libelle="E-mail"
+        value={f.email}
+        onChangeText={f.setEmail}
+        erreur={f.erreurs.email}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+      />
+      <ChampSaisie
+        libelle="Mot de passe"
+        value={f.motDePasse}
+        onChangeText={f.setMotDePasse}
+        erreur={f.erreurs.motDePasse ?? f.erreurs.general}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+      />
+      <Bouton
+        libelle="Se connecter"
+        chargement={f.envoi}
+        onPress={() => {
+          void f.valider();
+        }}
+      />
+      <Texte variante="legende" couleur="texteSecondaire">
+        Pas encore de compte ?
+      </Texte>
       <Bouton
         libelle="Créer un compte"
         variante="contour"
