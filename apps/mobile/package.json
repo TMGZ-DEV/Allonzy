@@ -14,7 +14,10 @@
   },
   "dependencies": {
     "@allonzy/shared": "*",
+    "@expo-google-fonts/dm-sans": "0.4.2",
+    "@expo-google-fonts/nunito": "0.4.2",
     "expo": "58.0.16",
+    "expo-font": "58.0.9",
     "expo-status-bar": "58.0.3",
     "react": "19.3.0",
     "react-native": "0.88.0"
