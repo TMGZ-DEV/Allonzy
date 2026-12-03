@@ -1,0 +1,178 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+
+import type { Connexion, Inscription, JetonsSession, UtilisateurConnecte } from '@allonzy/shared';
+import bcrypt from 'bcryptjs';
+
+import { Prisma, type PrismaClient } from '../base';
+import { ErreurApi } from '../erreurs';
+import {
+  DUREE_ACCES_S,
+  DUREE_RAFRAICHISSEMENT_MS,
+  empreinte,
+  type JetonsAcces,
+  nouveauJetonRafraichissement,
+} from './jetons';
+
+/** Coût bcrypt en production (liste de vérification sécurité : 12 ou plus). */
+export const COUT_BCRYPT = 12;
+
+const identifiantsInvalides = () =>
+  new ErreurApi(401, 'IDENTIFIANTS_INVALIDES', 'E-mail ou mot de passe incorrect.');
+const sessionInvalide = () =>
+  new ErreurApi(401, 'SESSION_INVALIDE', 'Session expirée, reconnecte-toi.');
+
+/** Pseudo provisoire, remplacé à la création du profil (T01.1, #2). */
+function pseudoProvisoire(): string {
+  return `voyageur_${randomBytes(5).toString('hex')}`;
+}
+
+export interface OptionsAuth {
+  prisma: PrismaClient;
+  jetonsAcces: JetonsAcces;
+  /** Abaissé seulement dans les tests. */
+  coutBcrypt?: number;
+}
+
+export class ServiceAuth {
+  private readonly prisma: PrismaClient;
+  private readonly jetonsAcces: JetonsAcces;
+  private readonly cout: number;
+  /** Empreinte comparée quand l'e-mail est inconnu : même durée de réponse que pour un vrai compte. */
+  private readonly empreinteFactice: Promise<string>;
+
+  constructor(options: OptionsAuth) {
+    this.prisma = options.prisma;
+    this.jetonsAcces = options.jetonsAcces;
+    this.cout = options.coutBcrypt ?? COUT_BCRYPT;
+    this.empreinteFactice = bcrypt.hash(randomBytes(16).toString('hex'), this.cout);
+  }
+
+  /**
+   * Crée le compte si l'e-mail est libre. Ne dit jamais si l'e-mail existait déjà :
+   * le client enchaîne avec la connexion, qui échoue sans plus de détail si le compte
+   * appartenait à quelqu'un d'autre.
+   */
+  async inscrire({ email, motDePasse }: Inscription): Promise<void> {
+    const motDePasseHash = await bcrypt.hash(motDePasse, this.cout);
+    for (let essai = 0; essai < 3; essai++) {
+      const pseudo = pseudoProvisoire();
+      try {
+        await this.prisma.utilisateur.create({
+          data: { email, motDePasseHash, pseudo, pseudoCle: pseudo },
+          select: { id: true },
+        });
+        return;
+      } catch (err) {
+        if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
+          throw err;
+        }
+        const existant = await this.prisma.utilisateur.findUnique({
+          where: { email },
+          select: { id: true },
+        });
+        if (existant) return; // E-mail déjà pris : même réponse qu'un succès.
+        // Sinon, collision du pseudo provisoire : on retente avec un autre.
+      }
+    }
+    throw new Error('pseudo provisoire introuvable après 3 essais');
+  }
+
+  async connecter({ email, motDePasse }: Connexion): Promise<JetonsSession> {
+    const utilisateur = await this.prisma.utilisateur.findUnique({
+      where: { email },
+      select: { id: true, motDePasseHash: true, supprimeLe: true },
+    });
+    const hash = utilisateur?.motDePasseHash ?? (await this.empreinteFactice);
+    const correct = await bcrypt.compare(motDePasse, hash);
+    if (!utilisateur?.motDePasseHash || utilisateur.supprimeLe || !correct) {
+      throw identifiantsInvalides();
+    }
+    return this.emettre(utilisateur.id, randomUUID());
+  }
+
+  /**
+   * Rotation : le jeton présenté est révoqué et remplacé par un neuf de la même famille.
+   * Un jeton déjà révoqué qui revient signale un vol : toute la famille est révoquée.
+   */
+  async rafraichir(jeton: string): Promise<JetonsSession> {
+    const maintenant = new Date();
+    const resultat = await this.prisma.$transaction(async (tx) => {
+      const ligne = await tx.jetonRafraichissement.findUnique({
+        where: { empreinte: empreinte(jeton) },
+        select: {
+          id: true,
+          familleId: true,
+          expireLe: true,
+          revoqueLe: true,
+          utilisateur: { select: { id: true, supprimeLe: true } },
+        },
+      });
+      if (!ligne) return { statut: 'inconnu' as const };
+      if (ligne.revoqueLe) return { statut: 'reutilise' as const, familleId: ligne.familleId };
+      if (ligne.expireLe <= maintenant || ligne.utilisateur.supprimeLe) {
+        return { statut: 'expire' as const };
+      }
+      // Réclamation atomique : de deux renouvellements simultanés, un seul passe.
+      const { count } = await tx.jetonRafraichissement.updateMany({
+        where: { id: ligne.id, revoqueLe: null },
+        data: { revoqueLe: maintenant },
+      });
+      if (count === 0) return { statut: 'reutilise' as const, familleId: ligne.familleId };
+      return {
+        statut: 'ok' as const,
+        jetons: await this.emettre(ligne.utilisateur.id, ligne.familleId, tx),
+      };
+    });
+
+    if (resultat.statut === 'ok') return resultat.jetons;
+    if (resultat.statut === 'reutilise') await this.revoquerFamille(resultat.familleId);
+    throw sessionInvalide();
+  }
+
+  /** Révoque la session du jeton (toute sa famille). Ne dit rien si le jeton est inconnu. */
+  async deconnecter(jeton: string): Promise<void> {
+    const ligne = await this.prisma.jetonRafraichissement.findUnique({
+      where: { empreinte: empreinte(jeton) },
+      select: { familleId: true },
+    });
+    if (ligne) await this.revoquerFamille(ligne.familleId);
+  }
+
+  async moi(utilisateurId: string): Promise<UtilisateurConnecte> {
+    const utilisateur = await this.prisma.utilisateur.findFirst({
+      where: { id: utilisateurId, supprimeLe: null },
+      select: { id: true, email: true, pseudo: true },
+    });
+    if (!utilisateur?.email) throw sessionInvalide();
+    return { id: utilisateur.id, email: utilisateur.email, pseudo: utilisateur.pseudo };
+  }
+
+  private async revoquerFamille(familleId: string): Promise<void> {
+    await this.prisma.jetonRafraichissement.updateMany({
+      where: { familleId, revoqueLe: null },
+      data: { revoqueLe: new Date() },
+    });
+  }
+
+  private async emettre(
+    utilisateurId: string,
+    familleId: string,
+    client: Prisma.TransactionClient | PrismaClient = this.prisma,
+  ): Promise<JetonsSession> {
+    const jetonRafraichissement = nouveauJetonRafraichissement();
+    await client.jetonRafraichissement.create({
+      data: {
+        utilisateurId,
+        familleId,
+        empreinte: empreinte(jetonRafraichissement),
+        expireLe: new Date(Date.now() + DUREE_RAFRAICHISSEMENT_MS),
+      },
+      select: { id: true },
+    });
+    return {
+      jetonAcces: await this.jetonsAcces.signer(utilisateurId),
+      jetonRafraichissement,
+      expireDans: DUREE_ACCES_S,
+    };
+  }
+}

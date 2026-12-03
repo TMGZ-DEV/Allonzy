@@ -1,4 +1,8 @@
 import { creerApplication } from './application';
+import { JetonsAcces } from './auth/jetons';
+import { routesAuth } from './auth/routes';
+import { ServiceAuth } from './auth/service';
+import { creerClientPrisma } from './base';
 import { chargerConfig, ErreurConfiguration } from './config';
 import { creerJournal } from './journal';
 
@@ -10,7 +14,13 @@ function refuser(message: string): never {
 try {
   const config = chargerConfig(process.env);
   const logger = creerJournal(config);
-  const serveur = creerApplication(logger).listen(config.PORT, config.HOST, () => {
+  const prisma = creerClientPrisma(config.DATABASE_URL);
+  const jetonsAcces = new JetonsAcces(config.JWT_SECRET);
+  const serviceAuth = new ServiceAuth({ prisma, jetonsAcces });
+  const app = creerApplication(logger, (api) => {
+    api.use('/auth', routesAuth(serviceAuth, jetonsAcces));
+  });
+  const serveur = app.listen(config.PORT, config.HOST, () => {
     logger.info({ hote: config.HOST, port: config.PORT }, 'API démarrée');
   });
   // Ex. EADDRINUSE : sans ce gestionnaire, l'erreur resterait non traitée.

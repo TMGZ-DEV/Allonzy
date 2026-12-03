@@ -5,6 +5,9 @@ const schemaConfig = z.object({
   HOST: z.string().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//),
+  // 32 octets aléatoires au moins (43 caractères en base64) : `openssl rand -base64 32`.
+  JWT_SECRET: z.string().min(43),
 });
 
 export type Config = z.infer<typeof schemaConfig>;

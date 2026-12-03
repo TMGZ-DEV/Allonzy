@@ -1,21 +1,10 @@
-// Tests du schéma sur une vraie base PostgreSQL séparée (allonzy_test).
-// URL lue dans TEST_DATABASE_URL (environnement ou apps/api/.env) ; sans elle, ces tests sont sautés.
+// Tests du schéma sur la base de test (voir test/base-de-test.ts).
 // Chaque test ne supprime que les lignes qu'il a créées.
-import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseEnv } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { creerClientPrisma, type PrismaClient, RoleMembre } from './base';
-
-function urlDeTest(): string | undefined {
-  if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
-  const fichier = join(import.meta.dirname, '..', '.env');
-  if (existsSync(fichier)) return parseEnv(readFileSync(fichier, 'utf8')).TEST_DATABASE_URL;
-  return undefined;
-}
+import { type PrismaClient, RoleMembre } from './base';
+import { preparerBaseDeTest, urlDeTest } from './test/base-de-test';
 
 const url = urlDeTest();
 
@@ -25,17 +14,7 @@ describe.skipIf(!url)('schéma de la base (allonzy_test)', () => {
   const groupes: string[] = [];
 
   beforeAll(() => {
-    // Garde-fou : jamais sur une autre base que celle de test.
-    if (!url || !new URL(url).pathname.endsWith('_test')) {
-      throw new Error('TEST_DATABASE_URL doit viser une base dont le nom finit par _test.');
-    }
-    const res = spawnSync('npx', ['prisma', 'migrate', 'deploy'], {
-      cwd: join(import.meta.dirname, '..'),
-      env: { ...process.env, DATABASE_URL: url },
-      encoding: 'utf8',
-    });
-    if (res.status !== 0) throw new Error(`migrate deploy a échoué :\n${res.stderr}`);
-    prisma = creerClientPrisma(url);
+    prisma = preparerBaseDeTest(url);
   }, 60_000);
 
   afterAll(async () => {
