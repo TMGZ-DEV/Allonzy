@@ -29,6 +29,7 @@ export function exigerMembre(
   { admin = false }: { admin?: boolean } = {},
 ): RequestHandler {
   return (req, res, next) => {
+    if (!('groupeId' in req.params)) throw new Error('exigerMembre exige une route avec :groupeId');
     const groupeId = valider(schemaIdentifiant, req.params.groupeId);
     prisma.membre
       .findFirst({
