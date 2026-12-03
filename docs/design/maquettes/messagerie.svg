@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="800" viewBox="0 0 400 800" role="img" aria-label="Maquette basse fidélité : messagerie du groupe">
+  <title>Maquette basse fidélité : messagerie du groupe</title>
+  <rect width="100%" height="100%" fill="#FFFFFF"/>
+  <style>
+    .cadre{fill:#F8FAFC;stroke:#64748B;stroke-width:2}
+    .surface{fill:#FFFFFF;stroke:#E2E8F0}
+    .champ{fill:#FFFFFF;stroke:#64748B}
+    .alt{fill:#EEF2F7}
+    .squelette{fill:#E2E8F0}
+    .prim{fill:#0369A1}
+    .sec{fill:#C2410C}
+    .contour{fill:none;stroke:#0369A1;stroke-width:2}
+    .icone{fill:none;stroke:#475569;stroke-width:2}
+    .titre{font:600 15px 'DM Sans',sans-serif;fill:#475569}
+    .h1{font:800 28px Nunito,sans-serif;fill:#0F172A}
+    .h2{font:700 22px Nunito,sans-serif;fill:#0F172A}
+    .h3{font:700 18px Nunito,sans-serif;fill:#0F172A}
+    .c{font:400 16px 'DM Sans',sans-serif;fill:#0F172A}
+    .cf{font:500 16px 'DM Sans',sans-serif;fill:#0F172A}
+    .l{font:400 13px 'DM Sans',sans-serif;fill:#475569}
+    .b{font:500 16px 'DM Sans',sans-serif;fill:#FFFFFF}
+    .lien{font:500 16px 'DM Sans',sans-serif;fill:#0369A1}
+    .ok{font:500 16px 'DM Sans',sans-serif;fill:#15803D}
+    .ko{font:500 16px 'DM Sans',sans-serif;fill:#B91C1C}
+    .err{font:400 13px 'DM Sans',sans-serif;fill:#B91C1C}
+    .note{font:italic 13px 'DM Sans',sans-serif;fill:#B45309}
+    .actif{font:500 13px 'DM Sans',sans-serif;fill:#0369A1}
+  </style>
+  <defs>
+    <g id="onglets">
+      <rect x="0" y="656" width="360" height="64" fill="#FFFFFF" stroke="#E2E8F0"/>
+      <g class="icone"><rect x="24" y="666" width="24" height="24" rx="6"/><rect x="96" y="666" width="24" height="24" rx="6"/><rect x="168" y="666" width="24" height="24" rx="6"/><rect x="240" y="666" width="24" height="24" rx="6"/><rect x="312" y="666" width="24" height="24" rx="6"/></g>
+      <g class="l" text-anchor="middle"><text x="36" y="708">Accueil</text><text x="108" y="708">Dépenses</text><text x="180" y="708">Messages</text><text x="252" y="708">Agenda</text><text x="324" y="708">Plus</text></g>
+    </g>
+  </defs>
+  <g transform="translate(20,40)">
+    <text class="titre" x="0" y="-16">6. Messagerie (onglet Messages)</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <text class="h1" x="16" y="84">Messages</text>
+    <text class="l" x="180" y="122" text-anchor="middle">○ Chargement des messages plus anciens…</text>
+    <text class="l" x="180" y="156" text-anchor="middle">MAR. 13 AVR.</text>
+    <text class="l" x="16" y="186">Hugo · 18:02</text>
+    <rect class="alt" x="16" y="194" width="232" height="44" rx="12"/>
+    <text class="c" x="28" y="222">L'appart est réservé !</text>
+    <text class="l" x="16" y="264">Inès · 18:05</text>
+    <rect class="alt" x="16" y="272" width="200" height="44" rx="12"/>
+    <text class="c" x="28" y="300">Trop bien merci</text>
+    <text class="l" x="180" y="346" text-anchor="middle">AUJOURD'HUI</text>
+    <text class="l" x="16" y="376">Hugo · 09:41</text>
+    <rect class="alt" x="16" y="384" width="248" height="44" rx="12"/>
+    <text class="c" x="28" y="412">On réserve le tram 28 ?</text>
+    <rect class="prim" x="104" y="444" width="240" height="68" rx="12"/>
+    <text class="b" x="116" y="472">Oui, j'ajoute la dépense</text>
+    <text class="b" x="116" y="496">ce soir</text>
+    <text class="l" x="344" y="530" text-anchor="end">09:43 · Envoyé</text>
+    <rect x="0" y="584" width="360" height="72" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <rect class="champ" x="16" y="596" width="272" height="48" rx="8"/>
+    <text class="c" x="28" y="626" style="fill:#475569">Écrire un message…</text>
+    <rect class="prim" x="296" y="596" width="48" height="48" rx="12"/>
+    <path d="M310 620h20m-7-7 7 7-7 7" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <text class="note" x="0" y="748">Les nouveaux messages arrivent en bas, en direct.</text>
+    <use href="#onglets" xlink:href="#onglets"/>
+    <rect class="prim" x="168" y="666" width="24" height="24" rx="6"/><rect x="144" y="694" width="72" height="20" fill="#FFFFFF"/><text class="actif" x="180" y="708" text-anchor="middle">Messages</text>
+  </g>
+</svg>

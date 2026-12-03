@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="800" viewBox="0 0 800 800" role="img" aria-label="Maquettes basse fidélité : connexion et inscription">
+  <title>Maquettes basse fidélité : connexion et inscription</title>
+  <rect width="100%" height="100%" fill="#FFFFFF"/>
+  <style>
+    .cadre{fill:#F8FAFC;stroke:#64748B;stroke-width:2}
+    .surface{fill:#FFFFFF;stroke:#E2E8F0}
+    .champ{fill:#FFFFFF;stroke:#64748B}
+    .alt{fill:#EEF2F7}
+    .squelette{fill:#E2E8F0}
+    .prim{fill:#0369A1}
+    .sec{fill:#C2410C}
+    .contour{fill:none;stroke:#0369A1;stroke-width:2}
+    .icone{fill:none;stroke:#475569;stroke-width:2}
+    .titre{font:600 15px 'DM Sans',sans-serif;fill:#475569}
+    .h1{font:800 28px Nunito,sans-serif;fill:#0F172A}
+    .h2{font:700 22px Nunito,sans-serif;fill:#0F172A}
+    .h3{font:700 18px Nunito,sans-serif;fill:#0F172A}
+    .c{font:400 16px 'DM Sans',sans-serif;fill:#0F172A}
+    .cf{font:500 16px 'DM Sans',sans-serif;fill:#0F172A}
+    .l{font:400 13px 'DM Sans',sans-serif;fill:#475569}
+    .b{font:500 16px 'DM Sans',sans-serif;fill:#FFFFFF}
+    .lien{font:500 16px 'DM Sans',sans-serif;fill:#0369A1}
+    .ok{font:500 16px 'DM Sans',sans-serif;fill:#15803D}
+    .ko{font:500 16px 'DM Sans',sans-serif;fill:#B91C1C}
+    .err{font:400 13px 'DM Sans',sans-serif;fill:#B91C1C}
+    .note{font:italic 13px 'DM Sans',sans-serif;fill:#B45309}
+    .actif{font:500 13px 'DM Sans',sans-serif;fill:#0369A1}
+  </style>
+  <defs>
+    <g id="onglets">
+      <rect x="0" y="656" width="360" height="64" fill="#FFFFFF" stroke="#E2E8F0"/>
+      <g class="icone"><rect x="24" y="666" width="24" height="24" rx="6"/><rect x="96" y="666" width="24" height="24" rx="6"/><rect x="168" y="666" width="24" height="24" rx="6"/><rect x="240" y="666" width="24" height="24" rx="6"/><rect x="312" y="666" width="24" height="24" rx="6"/></g>
+      <g class="l" text-anchor="middle"><text x="36" y="708">Accueil</text><text x="108" y="708">Dépenses</text><text x="180" y="708">Messages</text><text x="252" y="708">Agenda</text><text x="324" y="708">Plus</text></g>
+    </g>
+  </defs>
+  <!-- Connexion -->
+  <g transform="translate(20,40)">
+    <text class="titre" x="0" y="-16">1. Connexion</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <text x="180" y="150" text-anchor="middle" style="font:800 40px Nunito,sans-serif;fill:#0369A1">allonzy</text>
+    <circle cx="282" cy="138" r="7" class="sec"/>
+    <text class="l" x="180" y="182" text-anchor="middle">Organise tes voyages entre amis</text>
+    <text class="h1" x="16" y="250">Connexion</text>
+    <text class="l" x="16" y="286">E-mail</text>
+    <rect class="champ" x="16" y="294" width="328" height="48" rx="8"/>
+    <text class="c" x="28" y="324" style="fill:#475569">lea@exemple.fr</text>
+    <text class="l" x="16" y="370">Mot de passe</text>
+    <rect class="champ" x="16" y="378" width="328" height="48" rx="8"/>
+    <text class="c" x="28" y="408">••••••••</text>
+    <rect class="icone" x="308" y="390" width="24" height="24" rx="6"/>
+    <rect class="prim" x="16" y="458" width="328" height="48" rx="12"/>
+    <text class="b" x="180" y="488" text-anchor="middle">Se connecter</text>
+    <text class="c" x="180" y="640" text-anchor="middle">Pas encore de compte ?</text>
+    <text class="lien" x="180" y="666" text-anchor="middle">Créer un compte</text>
+  </g>
+  <!-- Inscription, avec une erreur de champ -->
+  <g transform="translate(420,40)">
+    <text class="titre" x="0" y="-16">2. Inscription (erreur de champ affichée)</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <text class="lien" x="16" y="64">‹ Retour</text>
+    <text class="h1" x="16" y="116">Créer un compte</text>
+    <text class="l" x="16" y="158">Pseudo</text>
+    <rect class="champ" x="16" y="166" width="328" height="48" rx="8"/>
+    <text class="c" x="28" y="196">lea_m</text>
+    <text class="l" x="16" y="242">E-mail</text>
+    <rect x="16" y="250" width="328" height="48" rx="8" fill="#FFFFFF" stroke="#B91C1C" stroke-width="2"/>
+    <text class="c" x="28" y="280">lea@exemple.fr</text>
+    <text class="err" x="16" y="316">⚠ Cet e-mail est déjà utilisé.</text>
+    <text class="l" x="16" y="346">Mot de passe</text>
+    <rect class="champ" x="16" y="354" width="328" height="48" rx="8"/>
+    <text class="c" x="28" y="384">••••••••••</text>
+    <rect class="icone" x="308" y="366" width="24" height="24" rx="6"/>
+    <text class="l" x="16" y="420">8 caractères minimum</text>
+    <rect class="prim" x="16" y="448" width="328" height="48" rx="12"/>
+    <text class="b" x="180" y="478" text-anchor="middle">Créer mon compte</text>
+    <text class="c" x="180" y="640" text-anchor="middle">Déjà un compte ?</text>
+    <text class="lien" x="180" y="666" text-anchor="middle">Se connecter</text>
+  </g>
+</svg>
