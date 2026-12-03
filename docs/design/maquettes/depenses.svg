@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="800" viewBox="0 0 800 800" role="img" aria-label="Maquettes basse fidélité : dépenses et soldes">
+  <title>Maquettes basse fidélité : dépenses et soldes</title>
+  <rect width="100%" height="100%" fill="#FFFFFF"/>
+  <style>
+    .cadre{fill:#F8FAFC;stroke:#64748B;stroke-width:2}
+    .surface{fill:#FFFFFF;stroke:#E2E8F0}
+    .champ{fill:#FFFFFF;stroke:#64748B}
+    .alt{fill:#EEF2F7}
+    .squelette{fill:#E2E8F0}
+    .prim{fill:#0369A1}
+    .sec{fill:#C2410C}
+    .contour{fill:none;stroke:#0369A1;stroke-width:2}
+    .icone{fill:none;stroke:#475569;stroke-width:2}
+    .titre{font:600 15px 'DM Sans',sans-serif;fill:#475569}
+    .h1{font:800 28px Nunito,sans-serif;fill:#0F172A}
+    .h2{font:700 22px Nunito,sans-serif;fill:#0F172A}
+    .h3{font:700 18px Nunito,sans-serif;fill:#0F172A}
+    .c{font:400 16px 'DM Sans',sans-serif;fill:#0F172A}
+    .cf{font:500 16px 'DM Sans',sans-serif;fill:#0F172A}
+    .l{font:400 13px 'DM Sans',sans-serif;fill:#475569}
+    .b{font:500 16px 'DM Sans',sans-serif;fill:#FFFFFF}
+    .lien{font:500 16px 'DM Sans',sans-serif;fill:#0369A1}
+    .ok{font:500 16px 'DM Sans',sans-serif;fill:#15803D}
+    .ko{font:500 16px 'DM Sans',sans-serif;fill:#B91C1C}
+    .err{font:400 13px 'DM Sans',sans-serif;fill:#B91C1C}
+    .note{font:italic 13px 'DM Sans',sans-serif;fill:#B45309}
+    .actif{font:500 13px 'DM Sans',sans-serif;fill:#0369A1}
+  </style>
+  <defs>
+    <g id="onglets">
+      <rect x="0" y="656" width="360" height="64" fill="#FFFFFF" stroke="#E2E8F0"/>
+      <g class="icone"><rect x="24" y="666" width="24" height="24" rx="6"/><rect x="96" y="666" width="24" height="24" rx="6"/><rect x="168" y="666" width="24" height="24" rx="6"/><rect x="240" y="666" width="24" height="24" rx="6"/><rect x="312" y="666" width="24" height="24" rx="6"/></g>
+      <g class="l" text-anchor="middle"><text x="36" y="708">Accueil</text><text x="108" y="708">Dépenses</text><text x="180" y="708">Messages</text><text x="252" y="708">Agenda</text><text x="324" y="708">Plus</text></g>
+    </g>
+  </defs>
+  <g transform="translate(20,40)">
+    <text class="titre" x="0" y="-16">5. Dépenses (liste)</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <text class="h1" x="16" y="84">Dépenses</text>
+    <rect class="alt" x="16" y="104" width="328" height="44" rx="8"/>
+    <rect class="surface" x="20" y="108" width="160" height="36" rx="6"/>
+    <text class="cf" x="100" y="132" text-anchor="middle">Dépenses</text>
+    <text class="c" x="262" y="132" text-anchor="middle" style="fill:#475569">Soldes</text>
+    <text class="l" x="16" y="180">Total du voyage</text>
+    <text class="cf" x="344" y="180" text-anchor="end">1 240,00 €</text>
+    <text class="l" x="16" y="216">MER. 14 AVR.</text>
+    <rect class="surface" x="16" y="226" width="328" height="72" rx="12"/>
+    <text class="cf" x="32" y="254">Tram 28</text>
+    <text class="l" x="32" y="278">Payé par Léa · 5 pers.</text>
+    <text class="cf" x="328" y="254" text-anchor="end">15,00 €</text>
+    <text class="l" x="328" y="278" text-anchor="end">ta part 3,00 €</text>
+    <rect class="surface" x="16" y="306" width="328" height="72" rx="12"/>
+    <text class="cf" x="32" y="334">Dîner à Alfama</text>
+    <text class="l" x="32" y="358">Payé par toi · 4 pers.</text>
+    <text class="cf" x="328" y="334" text-anchor="end">96,00 €</text>
+    <text class="l" x="328" y="358" text-anchor="end">ta part 24,00 €</text>
+    <text class="l" x="16" y="410">MAR. 13 AVR.</text>
+    <rect class="surface" x="16" y="420" width="328" height="72" rx="12"/>
+    <text class="cf" x="32" y="448">Appartement</text>
+    <text class="l" x="32" y="472">Payé par Hugo · 5 pers.</text>
+    <text class="cf" x="328" y="448" text-anchor="end">850,00 €</text>
+    <text class="l" x="328" y="472" text-anchor="end">ta part 170,00 €</text>
+    <rect class="sec" x="16" y="588" width="328" height="48" rx="12"/>
+    <text class="b" x="180" y="618" text-anchor="middle">+ Ajouter une dépense</text>
+    <text class="note" x="0" y="748">Toucher une dépense ouvre son détail (pile, retour ‹).</text>
+    <use href="#onglets" xlink:href="#onglets"/>
+    <rect class="prim" x="96" y="666" width="24" height="24" rx="6"/><rect x="72" y="694" width="72" height="20" fill="#FFFFFF"/><text class="actif" x="108" y="708" text-anchor="middle">Dépenses</text>
+  </g>
+  <g transform="translate(420,40)">
+    <text class="titre" x="0" y="-16">5 bis. Soldes</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <text class="h1" x="16" y="84">Dépenses</text>
+    <rect class="alt" x="16" y="104" width="328" height="44" rx="8"/>
+    <rect class="surface" x="180" y="108" width="160" height="36" rx="6"/>
+    <text class="c" x="100" y="132" text-anchor="middle" style="fill:#475569">Dépenses</text>
+    <text class="cf" x="262" y="132" text-anchor="middle">Soldes</text>
+    <rect class="surface" x="16" y="168" width="328" height="232" rx="12"/>
+    <g class="c"><text x="32" y="204">Toi</text><text x="32" y="250">Hugo</text><text x="32" y="296">Inès</text><text x="32" y="342">Sam</text><text x="32" y="388">Léa</text></g>
+    <text class="ok" x="328" y="204" text-anchor="end">+42,50 €</text>
+    <text class="ok" x="328" y="250" text-anchor="end">+611,00 €</text>
+    <text class="ko" x="328" y="296" text-anchor="end">−217,00 €</text>
+    <text class="ko" x="328" y="342" text-anchor="end">−229,50 €</text>
+    <text class="ko" x="328" y="388" text-anchor="end">−207,00 €</text>
+    <text class="h3" x="16" y="444">Qui rembourse qui</text>
+    <rect class="surface" x="16" y="456" width="328" height="56" rx="12"/>
+    <text class="c" x="32" y="490">Inès → Hugo</text><text class="cf" x="328" y="490" text-anchor="end">217,00 €</text>
+    <rect class="surface" x="16" y="520" width="328" height="56" rx="12"/>
+    <text class="c" x="32" y="554">Sam → Hugo</text><text class="cf" x="328" y="554" text-anchor="end">229,50 €</text>
+    <text class="l" x="16" y="604">+ 2 autres remboursements</text>
+    <text class="note" x="0" y="748">Signe + ou − toujours écrit : jamais la couleur seule.</text>
+    <use href="#onglets" xlink:href="#onglets"/>
+    <rect class="prim" x="96" y="666" width="24" height="24" rx="6"/><rect x="72" y="694" width="72" height="20" fill="#FFFFFF"/><text class="actif" x="108" y="708" text-anchor="middle">Dépenses</text>
+  </g>
+</svg>
