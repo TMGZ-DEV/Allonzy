@@ -25,6 +25,7 @@ export function Avatar({ nom }: AvatarProps) {
   const theme = useTheme();
   return (
     <View
+      accessible
       accessibilityRole="image"
       accessibilityLabel={nom}
       style={{
@@ -36,8 +37,8 @@ export function Avatar({ nom }: AvatarProps) {
         justifyContent: 'center',
       }}
     >
-      {/* Les initiales gardent leur taille : elles doivent tenir dans le rond. */}
-      <Texte variante="corpsFort" couleur="surPrimaire" allowFontScaling={false}>
+      {/* Deux lettres en 16 pt agrandies 1,5 fois tiennent encore dans 44 pt. */}
+      <Texte variante="corpsFort" couleur="surPrimaire" importantForAccessibility="no">
         {initiales(nom)}
       </Texte>
     </View>
