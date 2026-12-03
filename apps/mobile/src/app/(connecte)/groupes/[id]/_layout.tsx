@@ -2,6 +2,9 @@ import { Tabs } from 'expo-router';
 
 import { useTheme } from '../../../../theme';
 
+// Accueil reste sous les autres onglets, même quand un lien ouvre directement un autre onglet.
+export const unstable_settings = { initialRouteName: 'index' };
+
 /**
  * Onglets d'un groupe : Accueil, Dépenses, Messages, Agenda, Plus (Accueil à l'entrée).
  * shortcut: libellés sans icônes, en attendant l'ajout des icônes Lucide.
