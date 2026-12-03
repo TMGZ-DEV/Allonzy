@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" role="img" aria-label="Icône Allonzy">
+  <!-- Icône provisoire : épingle de lieu blanche sur fond primaire -->
+  <rect width="192" height="192" rx="42" fill="#0369A1"/>
+  <path d="M96 38C72.8 38 54 56.4 54 79.2 54 110 96 148 96 148S138 110 138 79.2C138 56.4 119.2 38 96 38Z" fill="#FFFFFF"/>
+  <circle cx="96" cy="79" r="15" fill="#C2410C"/>
+</svg>
