@@ -10,7 +10,6 @@ description: "À charger pour nommer et créer une branche, écrire un message d
 
 ## Commits
 - En français, à l'impératif ou au présent, préfixe du type (`feat:`, `fix:`, `docs:`, `chore:`).
-- Jamais de ligne de co-signature (`Co-Authored-By`).
 
 ## Description de PR
 Vers `develop`. Le titre dit ce qui change, sans préfixe de commit. Corps, le plus court possible :

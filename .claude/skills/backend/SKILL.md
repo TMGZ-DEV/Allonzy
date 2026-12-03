@@ -17,7 +17,7 @@ description: "À charger avant de modifier apps/api/ ou packages/shared/ : API E
 - Les schémas Zod et types échangés avec le mobile vivent dans `packages/shared/`.
 - Photos : stockage S3 compatible sur **Garage**. Le code n'utilise que l'API S3, jamais un client propre à Garage.
 - Aucun secret dans le code ni dans les commits : variables d'environnement documentées dans un `.env.example`.
-- Ticket qui touche l'authentification, le contrôle d'accès, les secrets, les dépendances ou les photos : charger aussi la skill `securite` et lancer le sous-agent `securite` avant la PR. Un constat critique se corrige avant la PR.
+- Ticket qui touche l'authentification, le contrôle d'accès, les secrets, les dépendances ou les photos : charger aussi la skill `securite`.
 - Plugin `ponytail`, mode `full` : avant d'écrire, vérifier si le code, la bibliothèque standard ou une dépendance installée couvrent déjà le besoin ; ne jamais enlever validation, gestion d'erreurs ni sécurité ; lancer `/ponytail-review` sur le diff avant la relecture. Raccourcis assumés marqués `shortcut:` en commentaire. Plugin absent : le dire dans le compte rendu.
 - Dans le compte rendu : le contrat exposé au mobile (routes, événements Socket.IO, types), en signalant ce qui a changé.
 
@@ -27,7 +27,7 @@ description: "À charger avant de modifier apps/api/ ou packages/shared/ : API E
 
 ## Tests
 - `npm run check` à la racine.
-- Base de test dédiée ou simulations, jamais la base du serveur de développement.
+- Base `allonzy_test` ou simulations, jamais la base de développement elle-même.
 - Au minimum : cas de succès, entrée invalide, utilisateur non autorisé.
 
 ## À définir
