@@ -8,7 +8,8 @@ description: "À charger avant de modifier apps/api/ ou packages/shared/ : API E
 - `packages/shared/` : types et schémas Zod partagés avec le mobile.
 
 ## Point de départ
-- Socle posé par #73 : `apps/api/src/application.ts` et son test sont le modèle à imiter.
+- Squelette Express posé par #79 : `apps/api/src/application.ts` (montage), `config.ts` (variables d'environnement validées), `erreurs.ts` (format d'erreur), `journal.ts` (journalisation) et leurs tests sont les modèles à imiter.
+- Code partagé : `packages/shared/src/` (exporté par `index.ts`).
 - Serveur de développement (PostgreSQL 17, Garage) : `docs/infra/serveur-de-developpement.md`.
 
 ## Règles

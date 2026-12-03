@@ -1,6 +1,6 @@
 ---
 name: securite
-description: "Relecture de sécurité d'un plan ou d'un diff d'Allonzy (authentification, contrôle d'accès, entrées de l'API, Socket.IO, secrets, photos, dépendances, exposition du serveur) ; rend des constats classés, ne modifie rien."
+description: "Relecture de sécurité d'un plan ou d'un diff d'Allonzy (authentification, contrôle d'accès, entrées de l'API, Socket.IO, secrets, photos, dépendances, exposition du serveur et configuration Docker) ; rend des constats classés, ne modifie rien."
 model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
