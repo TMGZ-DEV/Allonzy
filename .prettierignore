@@ -5,6 +5,8 @@ dist/
 build/
 coverage/
 .expo/
+apps/api/src/generated/
+apps/api/prisma/migrations/
 
 # Documentation et configuration de l'équipe d'agents : hors du formatage du code
 *.md

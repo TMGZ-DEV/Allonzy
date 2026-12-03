@@ -1,0 +1,91 @@
+// Schéma de la base d'Allonzy. Règles : docs/decisions/2026-12-03-schema-initial.md
+// - noms en français sans accents, modèles en PascalCase au singulier ;
+// - dates et heures en `timestamptz` (UTC), jours sans heure en `date` ;
+// - montants en centimes entiers (Int), toujours accompagnés d'une devise ISO 4217 ;
+// - contraintes de format (devise, pays, dates) ajoutées en SQL dans la migration.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleMembre {
+  ADMIN
+  MEMBRE
+}
+
+model Utilisateur {
+  id             String    @id @default(uuid()) @db.Uuid
+  /// Toujours enregistré en minuscules par l'API ; effacé (null) à la suppression du compte.
+  email          String?   @unique
+  /// Empreinte du mot de passe (algorithme choisi par T13.3) ; null : connexion impossible.
+  motDePasseHash String?
+  pseudo         String    @db.VarChar(30)
+  /// Pseudo en minuscules : unicité sans tenir compte de la casse.
+  pseudoCle      String    @unique @db.VarChar(30)
+  prenom         String?   @db.VarChar(50)
+  bio            String?   @db.VarChar(160)
+  /// Clé de l'objet dans le stockage S3 (Garage), jamais une URL.
+  photoCle       String?
+  creeLe         DateTime  @default(now()) @db.Timestamptz(3)
+  modifieLe      DateTime  @updatedAt @db.Timestamptz(3)
+  /// Compte supprimé (T01.2) : données personnelles effacées, ligne gardée pour les dépenses.
+  supprimeLe     DateTime? @db.Timestamptz(3)
+
+  jetons  JetonRafraichissement[] @relation("JetonsUtilisateur")
+  groupes Membre[]
+}
+
+model Groupe {
+  id        String   @id @default(uuid()) @db.Uuid
+  nom       String   @db.VarChar(50)
+  /// Code pays ISO 3166-1 alpha-2 en majuscules (ex. « JP »).
+  paysCode  String   @db.Char(2)
+  ville     String?  @db.VarChar(100)
+  dateDebut DateTime @db.Date
+  dateFin   DateTime @db.Date
+  /// Devise ISO 4217 en majuscules (ex. « EUR ») : celle de toutes les dépenses du groupe.
+  devise    String   @db.Char(3)
+  creeLe    DateTime @default(now()) @db.Timestamptz(3)
+  modifieLe DateTime @updatedAt @db.Timestamptz(3)
+
+  membres Membre[]
+}
+
+model Membre {
+  id            String     @id @default(uuid()) @db.Uuid
+  groupeId      String     @db.Uuid
+  utilisateurId String     @db.Uuid
+  role          RoleMembre @default(MEMBRE)
+  rejointLe     DateTime   @default(now()) @db.Timestamptz(3)
+  /// Retrait logique : renseigné quand le membre quitte ou est retiré ; ses dépenses restent.
+  partiLe       DateTime?  @db.Timestamptz(3)
+
+  groupe      Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// Une seule adhésion par personne et par groupe : un retour efface `partiLe`.
+  @@unique([groupeId, utilisateurId])
+  @@index([utilisateurId])
+}
+
+model JetonRafraichissement {
+  id            String    @id @default(uuid()) @db.Uuid
+  utilisateurId String    @db.Uuid
+  /// Empreinte SHA-256 du jeton : le jeton lui-même n'est jamais stocké.
+  empreinte     String    @unique @db.Char(64)
+  /// Jetons issus d'une même connexion : la réutilisation d'un jeton révoqué révoque toute la famille.
+  familleId     String    @db.Uuid
+  creeLe        DateTime  @default(now()) @db.Timestamptz(3)
+  expireLe      DateTime  @db.Timestamptz(3)
+  revoqueLe     DateTime? @db.Timestamptz(3)
+
+  utilisateur Utilisateur @relation("JetonsUtilisateur", fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@index([utilisateurId])
+  @@index([familleId])
+}
