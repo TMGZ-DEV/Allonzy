@@ -93,9 +93,12 @@ describe.skipIf(!url)('schéma de la base (allonzy_test)', () => {
   it('refuse un e-mail en majuscules et un pseudo déjà pris', async () => {
     await expect(
       prisma.utilisateur.create({
-        data: { email: 'Majuscule@exemple.test', pseudo: 'x', pseudoCle: 'x-maj' },
+        data: { email: 'Majuscule@exemple.test', pseudo: 'x-maj', pseudoCle: 'x-maj' },
       }),
     ).rejects.toThrow(/Utilisateur_email_minuscules/);
+    await expect(
+      prisma.utilisateur.create({ data: { pseudo: 'Casse', pseudoCle: 'Casse' } }),
+    ).rejects.toThrow(/Utilisateur_pseudoCle_minuscules/);
 
     const id = await creerUtilisateur();
     const { pseudoCle } = await prisma.utilisateur.findUniqueOrThrow({ where: { id } });
@@ -139,7 +142,17 @@ describe.skipIf(!url)('schéma de la base (allonzy_test)', () => {
     await expect(prisma.utilisateur.delete({ where: { id: utilisateurId } })).rejects.toThrow();
 
     const seul = await creerUtilisateur();
-    const empreinte = 'a'.repeat(64);
+    await expect(
+      prisma.jetonRafraichissement.create({
+        data: {
+          utilisateurId: seul,
+          empreinte: 'Z'.repeat(64),
+          familleId: randomUUID(),
+          expireLe: new Date(),
+        },
+      }),
+    ).rejects.toThrow(/JetonRafraichissement_empreinte_sha256/);
+    const empreinte = randomUUID().replaceAll('-', '').repeat(2);
     await prisma.jetonRafraichissement.create({
       data: {
         utilisateurId: seul,

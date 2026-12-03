@@ -4,8 +4,9 @@ import { creerClientPrisma, RoleMembre } from '../src/base';
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL manquante (voir apps/api/.env.example).');
-if (process.env.NODE_ENV === 'production')
-  throw new Error('Seed de démonstration refusé en production.');
+// Garde-fou : seulement en développement ou en test déclarés (jamais si NODE_ENV est vide).
+if (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test')
+  throw new Error('Seed de démonstration réservé à NODE_ENV=development ou test.');
 
 const prisma = creerClientPrisma(url);
 
