@@ -5,12 +5,11 @@ description: "Mode pilote automatique d'Allonzy : traiter seul un ticket du back
 
 # Pilote automatique
 
-Expérience voulue par Tomicho : mesurer jusqu'où un agent construit l'application seul. Tu fais tout, du choix du ticket à la fusion dans `develop`. Ce mode remplace `agent-unique-github`. Pour tout ce qui n'est pas dit ici, `CLAUDE.md` et les skills de domaine restent la règle.
+Expérience voulue par Tomicho : mesurer jusqu'où un agent construit l'application seul. Tu fais tout, du choix du ticket à la fusion dans `develop`. Pour tout ce qui n'est pas dit ici, `CLAUDE.md` et les skills de domaine restent la règle.
 
 Une session = un ticket. Ne jamais en enchaîner un second.
 
 ## 0. Démarrer
-- Si la session tourne dans `/home/tmz/allonzy`, travailler dans `/home/tmz/allonzy/app` : c'est le dépôt git. Lire `app/CLAUDE.md`.
 - Charger node : `source ~/.nvm/nvm.sh`. `gh` est dans `~/.local/bin`.
 - **Si le dépôt n'est pas propre** (reste d'une session interrompue) : `git stash -u -m "pilote-auto : reste du <date>"`, le noter au journal, puis `git switch develop && git pull -q`.
 
@@ -27,8 +26,8 @@ Rien à faire : écrire une ligne au journal (« backlog vide ou bloqué », ave
 ## 2. Réaliser
 1. Charger la skill `redaction`, puis créer la branche à partir de `origin/develop`.
 2. Charger les skills de domaine concernées, et seulement celles-là.
-3. **Les « Plan exigé » des skills ne t'arrêtent pas.** Rédige le plan pour toi-même, tranche, puis écris une fiche dans `docs/decisions/` dont la première ligne est `Décidé par l'agent (pilote auto)`. Cela vaut aussi pour les choix visuels (une seule piste, celle que tu juges la meilleure), les compromis de sécurité (prendre le plus sûr) et les tickets flous (interprétation la plus simple qui couvre les critères, notée dans la PR).
-4. Coder par petites étapes, avec des commits en français et sans co-signature. Écrire les tests des critères d'acceptation.
+3. **Les « Plan exigé » des skills ne t'arrêtent pas.** Rédige le plan pour toi-même (sans mode plan), tranche, puis écris une fiche dans `docs/decisions/` dont la première ligne est `Décidé par l'agent (pilote auto)`. Cela vaut aussi pour les choix visuels (une seule piste, celle que tu juges la meilleure), les compromis de sécurité (prendre le plus sûr) et les tickets flous (interprétation la plus simple qui couvre les critères, notée dans la PR).
+4. Coder par petites étapes, avec des commits en français. Écrire les tests des critères d'acceptation.
 5. Base de test : le Postgres du serveur de développement (`127.0.0.1:5432`). Ses identifiants sont dans `/home/tmz/allonzy/serveur/.env` : les lire sans jamais les afficher, les committer ni les recopier dans un fichier du dépôt. Utiliser une base `allonzy_test`.
 6. `npm run check` doit passer : c'est le seul garde-fou, puisque la CI GitHub ne tourne plus. Après 3 tentatives de correction sans succès, appliquer la section « Échec ».
 
@@ -63,8 +62,6 @@ Un test ne passe pas, une dépendance ou un secret manque, ou un service est inj
 4. S'arrêter.
 
 ## Interdits qui restent
-- Pousser ou fusionner sur `main`.
-- Afficher ou écrire un secret.
 - Modifier `.claude/**`, `.github/**` ou `docs/audit-backlog.md`.
 - Ajouter une dépendance payante ou un service externe à compte.
 - Supprimer des données sur le serveur de développement.

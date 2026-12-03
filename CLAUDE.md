@@ -11,7 +11,6 @@ Application mobile d'organisation de voyages en groupe : profils, groupes, dépe
 ## Git
 
 - `develop` est la branche par défaut et la cible de toutes les PR. `main` ne reçoit que les versions finales, fusionnées par Tomicho.
-- Branches : `{type}/{numero}-{sujet}` : type parmi feat, fix, docs, chore ; sujet de 2 à 4 mots en minuscules, sans accents, séparés par des tirets, qui disent ce que fait le ticket (ex. `feat/12-creation-groupe`, `fix/31-solde-negatif`). 40 caractères au plus, jamais d'identifiant aléatoire ni de préfixe d'outil (`claude/…`). Les PR contiennent `Closes #<n>`.
 - Aucune ligne de co-signature dans les commits.
 
 ## Definition of Done
@@ -27,11 +26,9 @@ En pilote automatique, l'agent fusionne lui-même dans `develop` ; il n'y a plus
 
 ## Fonctionnement
 
-**Mode actuel : pilote automatique.** Un agent par session traite un ticket, du choix à la fusion, sans validation humaine, avec la skill `.claude/skills/pilote-auto/SKILL.md`. Les sessions sont lancées par la boucle de Palantír (« traite le ticket suivant » ou « traite le ticket #n »). L'ancien mode supervisé (skill `agent-unique-github`) reste possible si Tomicho le demande. Configuration : `.claude/agent.config.yml`.
+**Mode actuel : pilote automatique.** Un agent par session traite un ticket, du choix à la fusion, sans validation humaine, avec la skill `.claude/skills/pilote-auto/SKILL.md`. Les sessions sont lancées par la boucle de Palantír (« traite le ticket suivant » ou « traite le ticket #n »). Configuration : `.claude/agent.config.yml`.
 - Skills de domaine dans `.claude/skills/`, à charger seulement quand le ticket touche leur domaine : `backend` (apps/api, packages/shared), `frontend` (apps/mobile), `design` (docs/design), `infra` (serveur de développement, docs/infra), `securite` (liste de vérification), `redaction` (branche, commits, PR).
 - Sous-agents en lecture seule dans `.claude/agents/` : `relecteur` (regard neuf sur le diff, à chaque ticket) et `securite` (si le ticket touche son périmètre). Ils ne modifient jamais rien.
-- Ordre des tickets d'un lot : story parente avant ses tâches ; milestone la plus ancienne d'abord ; priorité Must, Should, puis Could, jamais « Won't » ni « Hors périmètre » ; dépendances « bloqué par » respectées. Un ticket avec le label `statut:a-clarifier` est sauté. Si le ticket est cité dans `docs/audit-backlog-final.md`, reprendre ce que l'audit en dit.
 - Ordre dans un ticket qui touche plusieurs domaines : design, puis back, puis front, sur une seule branche.
 - Décisions (plans exigés par une skill, compromis de sécurité, choix visuels) : en pilote automatique, l'agent tranche et écrit une fiche « Décidé par l'agent » dans `docs/decisions/`.
 - Interdits : pousser directement sur `develop` (toujours par une PR), toucher à `main`, afficher ou écrire un secret, modifier à la main les labels `step:in_wait` et `step:in_verif` (miroirs du board, posés par le workflow « Synchroniser les labels avec le board »).
-- Une session neuve et courte par récapitulatif et par ticket : ne jamais enchaîner plusieurs lots dans une même session.
