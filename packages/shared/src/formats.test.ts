@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  schemaCodePays,
+  schemaDevise,
+  schemaInstantUtc,
+  schemaJour,
+  schemaMontantCentimes,
+} from './index';
+
+describe('formats partagés', () => {
+  it('devise : code ISO 4217 en majuscules', () => {
+    expect(schemaDevise.safeParse('EUR').success).toBe(true);
+    for (const v of ['eur', 'EU', 'EURO', '€'])
+      expect(schemaDevise.safeParse(v).success).toBe(false);
+  });
+
+  it('pays : code ISO 3166-1 alpha-2 en majuscules', () => {
+    expect(schemaCodePays.safeParse('JP').success).toBe(true);
+    for (const v of ['jp', 'JPN', 'J']) expect(schemaCodePays.safeParse(v).success).toBe(false);
+  });
+
+  it('montant : centimes entiers seulement', () => {
+    expect(schemaMontantCentimes.safeParse(1250).success).toBe(true);
+    expect(schemaMontantCentimes.safeParse(12.5).success).toBe(false);
+    expect(schemaMontantCentimes.safeParse('1250').success).toBe(false);
+  });
+
+  it('jour sans heure et instant en UTC', () => {
+    expect(schemaJour.safeParse('2027-04-10').success).toBe(true);
+    expect(schemaJour.safeParse('2027-04-10T00:00:00Z').success).toBe(false);
+    expect(schemaInstantUtc.safeParse('2026-11-30T17:24:00Z').success).toBe(true);
+    expect(schemaInstantUtc.safeParse('2026-11-30T18:24:00+01:00').success).toBe(false);
+  });
+});

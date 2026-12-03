@@ -7,6 +7,9 @@ build/
 coverage/
 *.tsbuildinfo
 
+# Client Prisma généré (npm install lance prisma generate)
+apps/api/src/generated/
+
 # Expo / React Native (apps/mobile)
 .expo/
 web-build/

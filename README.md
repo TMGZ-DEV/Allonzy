@@ -49,13 +49,16 @@ Ou, depuis `apps/mobile/` : `npm run start`. Puis scannez le QR code affiché da
 
 ## API
 
-Pour l'instant, l'API ne contient qu'un paquet minimal de test :
+Copier `apps/api/.env.example` en `apps/api/.env` et y renseigner `DATABASE_URL` (et `TEST_DATABASE_URL`, base `allonzy_test`, pour les tests du schéma). Le client Prisma est généré par `npm install`.
 
 ```bash
+npm run dev -w @allonzy/api       # lance l'API
+npm run db:migrer -w @allonzy/api # applique les migrations (prisma migrate deploy)
+npm run db:seed -w @allonzy/api   # données de démonstration (3 utilisateurs, 1 groupe)
 npm test -w @allonzy/api
 ```
 
-Il n'y a pas encore de serveur à lancer : il arrivera avec le ticket T13.1 (#79).
+Nouvelle migration : `npx prisma migrate dev --name <sujet>` dans `apps/api/`, sur une base de développement.
 
 ## Paquet partagé
 

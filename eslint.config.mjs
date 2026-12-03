@@ -15,6 +15,7 @@ export default defineConfig(
     '**/build/',
     '**/coverage/',
     '**/.expo/',
+    'apps/api/src/generated/',
     '.github/',
     '.claude/',
     'docs/',
