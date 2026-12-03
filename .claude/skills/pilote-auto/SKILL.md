@@ -24,8 +24,8 @@ Si un numéro est donné, le prendre. Sinon, parmi les issues ouvertes de TMGZ-D
 Rien à faire : écrire une ligne au journal (« backlog vide ou bloqué », avec la raison) et s'arrêter.
 
 ## 2. Réaliser
-1. Charger la skill `redaction`, puis créer la branche à partir de `origin/develop`.
-2. Charger les skills de domaine concernées, et seulement celles-là.
+1. Charger la skill `redaction` avec l'outil Skill, puis créer la branche à partir de `origin/develop`.
+2. Charger avec l'outil Skill les skills de domaine concernées, et seulement celles-là (lire leur fichier ne compte pas : Palantír ne voit que l'outil Skill).
 3. **Les « Plan exigé » des skills ne t'arrêtent pas.** Rédige le plan pour toi-même (sans mode plan), tranche, puis écris une fiche dans `docs/decisions/` dont la première ligne est `Décidé par l'agent (pilote auto)`. Cela vaut aussi pour les choix visuels (une seule piste, celle que tu juges la meilleure), les compromis de sécurité (prendre le plus sûr) et les tickets flous (interprétation la plus simple qui couvre les critères, notée dans la PR).
 4. Coder par petites étapes, avec des commits en français. Écrire les tests des critères d'acceptation.
 5. Base de test : le Postgres du serveur de développement (`127.0.0.1:5432`). Ses identifiants sont dans `/home/tmz/allonzy/serveur/.env` : les lire sans jamais les afficher, les committer ni les recopier dans un fichier du dépôt. Utiliser une base `allonzy_test`.
