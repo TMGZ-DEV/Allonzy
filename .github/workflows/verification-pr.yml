@@ -1,15 +1,16 @@
 name: Vérifier les PR
 
-# Vérifie chaque PR vers develop avec les commandes du monorepo (voir la Definition of Done du CLAUDE.md).
+# Vérifie une PR avec les commandes du monorepo (voir la Definition of Done du CLAUDE.md).
+# Désactivée sur les PR pendant l'expérience du pilote automatique : lancement à la main seulement.
+# Pour la remettre : rétablir « pull_request: branches: [develop] ».
 on:
-    pull_request:
-        branches: [develop]
+    workflow_dispatch:
 
 permissions:
     contents: read
 
 concurrency:
-    group: verification-pr-${{ github.event.pull_request.number }}
+    group: verification-pr-${{ github.event.pull_request.number || github.ref }}
     cancel-in-progress: true
 
 jobs:

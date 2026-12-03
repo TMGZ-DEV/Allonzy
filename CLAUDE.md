@@ -21,19 +21,17 @@ Un ticket est « terminé côté agent » quand :
 - chaque critère d'acceptation est couvert, et la PR dit comment le tester ;
 - des tests sont ajoutés ou mis à jour pour le code modifié ;
 - aucun chemin protégé (`.claude/agent.config.yml`) n'est modifié sans que le ticket le demande ;
-- la PR vise `develop`, contient `Closes #<n>`, et la carte est passée en `step:in_verif`.
+- la PR vise `develop` et contient `Closes #<n>` ; la ligne du ticket est ajoutée à `docs/journal-agents.md`.
 
-Il n'est réellement terminé qu'après la validation de Tomicho : code relu, testé (Expo Go sur téléphone, API sur le serveur de développement), fusionné par lui.
+En pilote automatique, l'agent fusionne lui-même dans `develop` ; il n'y a plus de CI GitHub (seulement `npm run check` en local). Tomicho supervise depuis Palantír et fusionne seul dans `main`.
 
 ## Fonctionnement
 
-Un seul agent traite chaque ticket, du récapitulatif à la PR, avec le skill `agent-unique-github`. Configuration : `.claude/agent.config.yml`.
-
-- Récapitulatif d'un lot : « Utilise le skill agent-unique-github, Procédure 2 étape A, sur les tickets #… ». Réalisation : une session neuve par ticket validé, « Procédure 2 étape B, sur le ticket #<n> », avec la fiche validée.
+**Mode actuel : pilote automatique.** Un agent par session traite un ticket, du choix à la fusion, sans validation humaine, avec la skill `.claude/skills/pilote-auto/SKILL.md`. Les sessions sont lancées par la boucle de Palantír (« traite le ticket suivant » ou « traite le ticket #n »). L'ancien mode supervisé (skill `agent-unique-github`) reste possible si Tomicho le demande. Configuration : `.claude/agent.config.yml`.
 - Skills de domaine dans `.claude/skills/`, à charger seulement quand le ticket touche leur domaine : `backend` (apps/api, packages/shared), `frontend` (apps/mobile), `design` (docs/design), `securite` (liste de vérification), `redaction` (branche, commits, PR).
 - Sous-agents en lecture seule dans `.claude/agents/` : `relecteur` (regard neuf sur le diff, à chaque ticket) et `securite` (si le ticket touche son périmètre). Ils ne modifient jamais rien.
-- Ordre des tickets d'un lot : story parente avant ses tâches ; milestone la plus ancienne d'abord ; priorité Must, Should, puis Could, jamais « Won't » ni « Hors périmètre » ; dépendances « bloqué par » respectées. Un ticket avec le label `statut:a-clarifier` ou une question ouverte est bloqué : poser la question à Tomicho. Si le ticket est cité dans `docs/audit-backlog-final.md`, reprendre ce que l'audit en dit.
+- Ordre des tickets d'un lot : story parente avant ses tâches ; milestone la plus ancienne d'abord ; priorité Must, Should, puis Could, jamais « Won't » ni « Hors périmètre » ; dépendances « bloqué par » respectées. Un ticket avec le label `statut:a-clarifier` est sauté. Si le ticket est cité dans `docs/audit-backlog-final.md`, reprendre ce que l'audit en dit.
 - Ordre dans un ticket qui touche plusieurs domaines : design, puis back, puis front, sur une seule branche.
-- Décisions à Tomicho : plans exigés par une skill, compromis de sécurité, choix visuels. L'agent présente, Tomicho tranche.
-- Interdits : fusionner une PR, pousser sur `develop` ou `main`, afficher ou écrire un secret, modifier à la main les labels `step:in_wait` et `step:in_verif` (miroirs du board, posés par le workflow « Synchroniser les labels avec le board »).
+- Décisions (plans exigés par une skill, compromis de sécurité, choix visuels) : en pilote automatique, l'agent tranche et écrit une fiche « Décidé par l'agent » dans `docs/decisions/`.
+- Interdits : pousser directement sur `develop` (toujours par une PR), toucher à `main`, afficher ou écrire un secret, modifier à la main les labels `step:in_wait` et `step:in_verif` (miroirs du board, posés par le workflow « Synchroniser les labels avec le board »).
 - Une session neuve et courte par récapitulatif et par ticket : ne jamais enchaîner plusieurs lots dans une même session.

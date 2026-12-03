@@ -8,6 +8,9 @@ github:
   base_branch: "develop"                      # main ne reçoit que les versions finales
   columns: { input: "step:in_wait", review: "step:in_verif" }
   blocked_labels: ["statut:a-clarifier"]
+# Pilote automatique (skill pilote-auto) : l'agent fusionne lui-même ses PR dans base_branch, jamais dans main.
+mode: "pilote-auto"
+auto_merge: { base_branch: true, main: false, method: "squash" }
 # Modifiables seulement si le ticket le demande explicitement.
 protected_paths: [".github/**", ".claude/**", "**/.env*", "docs/audit-backlog.md"]
 branch_types: ["feat", "fix", "docs", "chore"]
