@@ -28,7 +28,7 @@ En pilote automatique, l'agent fusionne lui-même dans `develop` ; il n'y a plus
 ## Fonctionnement
 
 **Mode actuel : pilote automatique.** Un agent par session traite un ticket, du choix à la fusion, sans validation humaine, avec la skill `.claude/skills/pilote-auto/SKILL.md`. Les sessions sont lancées par la boucle de Palantír (« traite le ticket suivant » ou « traite le ticket #n »). L'ancien mode supervisé (skill `agent-unique-github`) reste possible si Tomicho le demande. Configuration : `.claude/agent.config.yml`.
-- Skills de domaine dans `.claude/skills/`, à charger seulement quand le ticket touche leur domaine : `backend` (apps/api, packages/shared), `frontend` (apps/mobile), `design` (docs/design), `securite` (liste de vérification), `redaction` (branche, commits, PR).
+- Skills de domaine dans `.claude/skills/`, à charger seulement quand le ticket touche leur domaine : `backend` (apps/api, packages/shared), `frontend` (apps/mobile), `design` (docs/design), `infra` (serveur de développement, docs/infra), `securite` (liste de vérification), `redaction` (branche, commits, PR).
 - Sous-agents en lecture seule dans `.claude/agents/` : `relecteur` (regard neuf sur le diff, à chaque ticket) et `securite` (si le ticket touche son périmètre). Ils ne modifient jamais rien.
 - Ordre des tickets d'un lot : story parente avant ses tâches ; milestone la plus ancienne d'abord ; priorité Must, Should, puis Could, jamais « Won't » ni « Hors périmètre » ; dépendances « bloqué par » respectées. Un ticket avec le label `statut:a-clarifier` est sauté. Si le ticket est cité dans `docs/audit-backlog-final.md`, reprendre ce que l'audit en dit.
 - Ordre dans un ticket qui touche plusieurs domaines : design, puis back, puis front, sur une seule branche.
