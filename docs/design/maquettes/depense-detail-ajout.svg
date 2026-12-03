@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="800" viewBox="0 0 800 800" role="img" aria-label="Maquettes basse fidélité : détail et ajout d’une dépense">
+  <title>Maquettes basse fidélité : détail et ajout d’une dépense</title>
+  <rect width="100%" height="100%" fill="#FFFFFF"/>
+  <style>
+    .cadre{fill:#F8FAFC;stroke:#64748B;stroke-width:2}
+    .surface{fill:#FFFFFF;stroke:#E2E8F0}
+    .champ{fill:#FFFFFF;stroke:#64748B}
+    .alt{fill:#EEF2F7}
+    .squelette{fill:#E2E8F0}
+    .prim{fill:#0369A1}
+    .sec{fill:#C2410C}
+    .contour{fill:none;stroke:#0369A1;stroke-width:2}
+    .icone{fill:none;stroke:#475569;stroke-width:2}
+    .titre{font:600 15px 'DM Sans',sans-serif;fill:#475569}
+    .h1{font:800 28px Nunito,sans-serif;fill:#0F172A}
+    .h2{font:700 22px Nunito,sans-serif;fill:#0F172A}
+    .h3{font:700 18px Nunito,sans-serif;fill:#0F172A}
+    .c{font:400 16px 'DM Sans',sans-serif;fill:#0F172A}
+    .cf{font:500 16px 'DM Sans',sans-serif;fill:#0F172A}
+    .l{font:400 13px 'DM Sans',sans-serif;fill:#475569}
+    .b{font:500 16px 'DM Sans',sans-serif;fill:#FFFFFF}
+    .lien{font:500 16px 'DM Sans',sans-serif;fill:#0369A1}
+    .ok{font:500 16px 'DM Sans',sans-serif;fill:#15803D}
+    .ko{font:500 16px 'DM Sans',sans-serif;fill:#B91C1C}
+    .err{font:400 13px 'DM Sans',sans-serif;fill:#B91C1C}
+    .note{font:italic 13px 'DM Sans',sans-serif;fill:#B45309}
+    .actif{font:500 13px 'DM Sans',sans-serif;fill:#0369A1}
+  </style>
+  <defs>
+    <g id="onglets">
+      <rect x="0" y="656" width="360" height="64" fill="#FFFFFF" stroke="#E2E8F0"/>
+      <g class="icone"><rect x="24" y="666" width="24" height="24" rx="6"/><rect x="96" y="666" width="24" height="24" rx="6"/><rect x="168" y="666" width="24" height="24" rx="6"/><rect x="240" y="666" width="24" height="24" rx="6"/><rect x="312" y="666" width="24" height="24" rx="6"/></g>
+      <g class="l" text-anchor="middle"><text x="36" y="708">Accueil</text><text x="108" y="708">Dépenses</text><text x="180" y="708">Messages</text><text x="252" y="708">Agenda</text><text x="324" y="708">Plus</text></g>
+    </g>
+  </defs>
+  <g transform="translate(20,40)">
+    <text class="titre" x="0" y="-16">5 ter. Détail d'une dépense</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <text class="lien" x="16" y="52">‹ Dépenses</text>
+    <text class="h1" x="16" y="96">Dîner à Alfama</text>
+    <text class="h2" x="16" y="136">96,00 €</text>
+    <text class="l" x="16" y="162">Payé par toi · mer. 14 avr. 2027</text>
+    <text class="h3" x="16" y="206">Participants (4)</text>
+    <rect class="surface" x="16" y="218" width="328" height="200" rx="12"/>
+    <g class="c"><text x="32" y="254">Toi</text><text x="32" y="302">Hugo</text><text x="32" y="350">Inès</text><text x="32" y="398">Sam</text></g>
+    <g class="cf" text-anchor="end"><text x="328" y="254">24,00 €</text><text x="328" y="302">24,00 €</text><text x="328" y="350">24,00 €</text><text x="328" y="398">24,00 €</text></g>
+    <rect class="contour" x="16" y="530" width="328" height="48" rx="12"/>
+    <text class="lien" x="180" y="560" text-anchor="middle">Modifier</text>
+    <text class="ko" x="180" y="616" text-anchor="middle">Supprimer la dépense</text>
+    <text class="note" x="0" y="748">Parts égales ; centimes restants : voir T04.4.</text>
+    <use href="#onglets" xlink:href="#onglets"/>
+    <rect class="prim" x="96" y="666" width="24" height="24" rx="6"/><rect x="72" y="694" width="72" height="20" fill="#FFFFFF"/><text class="actif" x="108" y="708" text-anchor="middle">Dépenses</text>
+  </g>
+  <g transform="translate(420,40)">
+    <text class="titre" x="0" y="-16">5 quater. Ajouter une dépense (feuille)</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <rect x="1" y="1" width="358" height="718" rx="27" fill="#0F172A" opacity="0.4"/>
+    <rect class="surface" x="0" y="72" width="360" height="648" rx="20"/>
+    <rect class="squelette" x="156" y="82" width="48" height="4" rx="2"/>
+    <text class="h2" x="16" y="124">Nouvelle dépense</text>
+    <text class="l" x="16" y="158">Titre</text>
+    <rect class="champ" x="16" y="166" width="328" height="48" rx="8"/>
+    <text class="c" x="28" y="196">Dîner à Alfama</text>
+    <text class="l" x="16" y="236">Montant (€)</text>
+    <rect class="champ" x="16" y="244" width="156" height="48" rx="8"/>
+    <text class="c" x="28" y="274">96,00</text>
+    <text class="l" x="188" y="236">Date</text>
+    <rect class="champ" x="188" y="244" width="156" height="48" rx="8"/>
+    <text class="c" x="200" y="274">14 avr.</text>
+    <text class="l" x="16" y="314">Payé par</text>
+    <rect class="champ" x="16" y="322" width="328" height="48" rx="8"/>
+    <text class="c" x="28" y="352">Toi</text>
+    <path d="M318 342l6 6 6-6" fill="none" stroke="#475569" stroke-width="2"/>
+    <text class="l" x="16" y="394">Participants · 24,00 € chacun</text>
+    <g fill="#0369A1"><rect x="16" y="406" width="24" height="24" rx="4"/><rect x="16" y="446" width="24" height="24" rx="4"/><rect x="16" y="486" width="24" height="24" rx="4"/><rect x="16" y="526" width="24" height="24" rx="4"/></g>
+    <g fill="none" stroke="#FFFFFF" stroke-width="2"><path d="M21 418l4 4 8-8"/><path d="M21 458l4 4 8-8"/><path d="M21 498l4 4 8-8"/><path d="M21 538l4 4 8-8"/></g>
+    <rect x="16" y="566" width="24" height="24" rx="4" fill="#FFFFFF" stroke="#64748B" stroke-width="2"/>
+    <g class="c"><text x="52" y="424">Toi</text><text x="52" y="464">Hugo</text><text x="52" y="504">Inès</text><text x="52" y="544">Sam</text><text x="52" y="584">Léa</text></g>
+    <rect class="sec" x="16" y="640" width="328" height="48" rx="12"/>
+    <text class="b" x="180" y="670" text-anchor="middle">Ajouter la dépense</text>
+    <text class="note" x="0" y="748">Feuille du bas (rayon grand) ; tous les champs obligatoires.</text>
+  </g>
+</svg>

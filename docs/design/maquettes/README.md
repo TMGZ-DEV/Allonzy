@@ -9,6 +9,7 @@
 | Mes groupes (rempli et vide) | ![](mes-groupes.svg) |
 | Accueil d'un groupe, onglet Plus | ![](accueil-groupe.svg) |
 | Dépenses (liste et soldes) | ![](depenses.svg) |
+| Détail et ajout d'une dépense | ![](depense-detail-ajout.svg) |
 | Messagerie | ![](messagerie.svg) |
 | Chargement, erreur, erreurs ponctuelles | ![](etats.svg) |
 
@@ -17,6 +18,7 @@
 - Une seule action orange (`secondaire`) par écran : l'action de groupe principale (créer un groupe, ajouter une dépense).
 - Carrés arrondis gris = icônes Lucide à choisir pendant T12.3 ; pastilles rondes = avatars (initiales si pas de photo).
 - Montants : signe `+` ou `−` toujours écrit, couleur `succes` / `erreur` en plus, chiffres tabulaires alignés à droite.
+- Titres trop longs (nom de groupe, de dépense) : une ligne, coupés par « … ».
 
 ## États vide, chargement et erreur
 

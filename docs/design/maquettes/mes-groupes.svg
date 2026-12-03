@@ -38,19 +38,19 @@
     <text class="titre" x="0" y="-16">3. Mes groupes</text>
     <rect class="cadre" width="360" height="720" rx="28"/>
     <text class="h1" x="16" y="84">Mes groupes</text>
-    <circle cx="320" cy="74" r="20" class="alt" stroke="#64748B"/>
+    <circle cx="320" cy="74" r="22" class="alt" stroke="#64748B"/>
     <text class="l" x="320" y="79" text-anchor="middle">LM</text>
     <text class="l" x="16" y="128">À VENIR ET EN COURS</text>
-    <rect class="surface" x="16" y="140" width="328" height="88" rx="12"/>
-    <text class="h3" x="32" y="172">Lisbonne entre potes</text>
-    <text class="l" x="32" y="196">Lisbonne, Portugal</text>
-    <text class="l" x="32" y="216">12 – 19 avr. 2027 · 5 membres</text>
-    <text class="lien" x="324" y="190" text-anchor="end">›</text>
     <rect class="surface" x="16" y="240" width="328" height="88" rx="12"/>
-    <text class="h3" x="32" y="272">Week-end ski</text>
-    <text class="l" x="32" y="296">Les Arcs, France</text>
-    <text class="l" x="32" y="316">20 – 22 janv. 2027 · 8 membres</text>
+    <text class="h3" x="32" y="272">Lisbonne entre potes</text>
+    <text class="l" x="32" y="296">Lisbonne, Portugal</text>
+    <text class="l" x="32" y="316">12 – 19 avr. 2027 · 5 membres</text>
     <text class="lien" x="324" y="290" text-anchor="end">›</text>
+    <rect class="surface" x="16" y="140" width="328" height="88" rx="12"/>
+    <text class="h3" x="32" y="172">Week-end ski</text>
+    <text class="l" x="32" y="196">Les Arcs, France</text>
+    <text class="l" x="32" y="216">15 – 17 janv. 2027 · 8 membres</text>
+    <text class="lien" x="324" y="190" text-anchor="end">›</text>
     <text class="l" x="16" y="368">TERMINÉS</text>
     <rect class="surface" x="16" y="380" width="328" height="72" rx="12"/>
     <text class="h3" x="32" y="410" style="fill:#475569">Road trip Bretagne</text>
@@ -65,7 +65,7 @@
     <text class="titre" x="0" y="-16">3 bis. Mes groupes, état vide</text>
     <rect class="cadre" width="360" height="720" rx="28"/>
     <text class="h1" x="16" y="84">Mes groupes</text>
-    <circle cx="320" cy="74" r="20" class="alt" stroke="#64748B"/>
+    <circle cx="320" cy="74" r="22" class="alt" stroke="#64748B"/>
     <text class="l" x="320" y="79" text-anchor="middle">LM</text>
     <circle cx="180" cy="250" r="56" class="alt"/>
     <path d="M180 220c-14 0-24 10-24 23 0 17 24 37 24 37s24-20 24-37c0-13-10-23-24-23z" class="sec"/>

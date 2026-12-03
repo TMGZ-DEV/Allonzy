@@ -65,7 +65,7 @@
     <text class="l" x="16" y="242">E-mail</text>
     <rect x="16" y="250" width="328" height="48" rx="8" fill="#FFFFFF" stroke="#B91C1C" stroke-width="2"/>
     <text class="c" x="28" y="280">lea@exemple.fr</text>
-    <text class="err" x="16" y="316">⚠ Cet e-mail est déjà utilisé.</text>
+    <rect x="16" y="304" width="16" height="16" rx="4" fill="none" stroke="#B91C1C" stroke-width="2"/><text class="err" x="40" y="316">Cet e-mail est déjà utilisé.</text>
     <text class="l" x="16" y="346">Mot de passe</text>
     <rect class="champ" x="16" y="354" width="328" height="48" rx="8"/>
     <text class="c" x="28" y="384">••••••••••</text>

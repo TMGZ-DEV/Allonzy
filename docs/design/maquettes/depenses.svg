@@ -46,18 +46,18 @@
     <text class="l" x="16" y="216">MER. 14 AVR.</text>
     <rect class="surface" x="16" y="226" width="328" height="72" rx="12"/>
     <text class="cf" x="32" y="254">Tram 28</text>
-    <text class="l" x="32" y="278">Payé par Léa · 5 participants</text>
+    <text class="l" x="32" y="278">Payé par Léa · 5 pers.</text>
     <text class="cf" x="328" y="254" text-anchor="end">15,00 €</text>
     <text class="l" x="328" y="278" text-anchor="end">ta part 3,00 €</text>
     <rect class="surface" x="16" y="306" width="328" height="72" rx="12"/>
     <text class="cf" x="32" y="334">Dîner à Alfama</text>
-    <text class="l" x="32" y="358">Payé par toi · 4 participants</text>
+    <text class="l" x="32" y="358">Payé par toi · 4 pers.</text>
     <text class="cf" x="328" y="334" text-anchor="end">96,00 €</text>
     <text class="l" x="328" y="358" text-anchor="end">ta part 24,00 €</text>
     <text class="l" x="16" y="410">MAR. 13 AVR.</text>
     <rect class="surface" x="16" y="420" width="328" height="72" rx="12"/>
     <text class="cf" x="32" y="448">Appartement</text>
-    <text class="l" x="32" y="472">Payé par Hugo · 5 participants</text>
+    <text class="l" x="32" y="472">Payé par Hugo · 5 pers.</text>
     <text class="cf" x="328" y="448" text-anchor="end">850,00 €</text>
     <text class="l" x="328" y="472" text-anchor="end">ta part 170,00 €</text>
     <rect class="sec" x="16" y="588" width="328" height="48" rx="12"/>

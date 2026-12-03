@@ -68,15 +68,15 @@
     <rect x="0" y="40" width="360" height="40" fill="#B45309"/>
     <text class="b" x="180" y="66" text-anchor="middle">Hors ligne : données pas à jour</text>
     <text class="h1" x="16" y="128">Messages</text>
-    <rect class="prim" x="104" y="160" width="240" height="44" rx="12" opacity="0.6"/>
+    <rect class="prim" x="104" y="160" width="240" height="44" rx="12"/>
     <text class="b" x="116" y="188">À demain 9 h devant l'hôtel</text>
-    <text class="err" x="344" y="224" text-anchor="end">⚠ Non envoyé ·</text>
-    <text class="l" x="344" y="244" text-anchor="end" style="fill:#0369A1;font-weight:500">Réessayer</text>
+    <rect x="152" y="212" width="192" height="44" rx="8" fill="none" stroke="#B91C1C" stroke-dasharray="4 3"/>
+    <text class="err" x="160" y="239">Non envoyé</text><text class="lien" x="336" y="240" text-anchor="end">Réessayer</text>
     <text class="titre" x="16" y="300">Champ invalide (formulaire)</text>
     <text class="l" x="16" y="332">Montant</text>
     <rect x="16" y="340" width="328" height="48" rx="8" fill="#FFFFFF" stroke="#B91C1C" stroke-width="2"/>
     <text class="c" x="28" y="370">0</text>
-    <text class="err" x="16" y="406">⚠ Le montant doit être supérieur à 0.</text>
+    <rect x="16" y="394" width="16" height="16" rx="4" fill="none" stroke="#B91C1C" stroke-width="2"/><text class="err" x="40" y="406">Le montant doit être supérieur à 0.</text>
     <text class="titre" x="16" y="462">Action refusée (message en bas)</text>
     <rect x="16" y="580" width="328" height="56" rx="12" fill="#0F172A"/>
     <text class="b" x="32" y="614">Tu n'as plus accès à ce groupe.</text>

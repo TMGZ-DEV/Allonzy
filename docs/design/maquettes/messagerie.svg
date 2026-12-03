@@ -37,7 +37,7 @@
     <text class="titre" x="0" y="-16">6. Messagerie (onglet Messages)</text>
     <rect class="cadre" width="360" height="720" rx="28"/>
     <text class="h1" x="16" y="84">Messages</text>
-    <text class="l" x="180" y="122" text-anchor="middle">○ Chargement des messages plus anciens…</text>
+    <text class="l" x="180" y="122" text-anchor="middle">Chargement des messages plus anciens…</text>
     <text class="l" x="180" y="156" text-anchor="middle">MAR. 13 AVR.</text>
     <text class="l" x="16" y="186">Hugo · 18:02</text>
     <rect class="alt" x="16" y="194" width="232" height="44" rx="12"/>
