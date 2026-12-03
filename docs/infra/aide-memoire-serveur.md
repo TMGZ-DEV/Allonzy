@@ -60,7 +60,26 @@ Services : `db`, `garage`, `uptime-kuma`, `api`.
 
 - Déployer la version de `develop` : `git -C ../app pull` puis `docker compose up -d --build api`.
 - Publication HTTPS (une fois, avec sudo) : `sudo tailscale serve --bg --https=8445 http://127.0.0.1:3000`. Jamais `tailscale funnel` sur ce port.
-- Santé : `curl -s http://127.0.0.1:3000/api/v1/health`.
+- Santé : `curl -s http://127.0.0.1:3000/api/v1/health`. Elle ne teste pas encore la base ; sonde Kuma « API » de type mot-clé sur cette adresse (`http://api:3000/...`).
+- Création de la base (déjà faite, une fois) : `docker compose exec db psql -U allonzy -d postgres -c "CREATE DATABASE allonzy_api OWNER allonzy"`.
+
+Service dans `compose.yaml` (`db` a un healthcheck `pg_isready`) :
+
+```yaml
+ api:
+  build: { context: ../app, dockerfile: apps/api/Dockerfile }
+  image: allonzy-api:dev
+  restart: unless-stopped
+  depends_on: { db: { condition: service_healthy } }
+  environment:
+   NODE_ENV: production
+   HOST: 0.0.0.0
+   PORT: 3000
+   DATABASE_URL: ${API_DATABASE_URL:?API_DATABASE_URL manquant dans .env}
+   JWT_SECRET: ${API_JWT_SECRET:?API_JWT_SECRET manquant dans .env}
+   TRUST_PROXY: 1
+  ports: ["127.0.0.1:3000:3000"]
+```
 
 ## PostgreSQL
 
@@ -112,7 +131,7 @@ Depuis un poste : ouvrir le tunnel `ssh -N -L 3900:localhost:3900 tmz@allonzy-se
 | Photos | `~/backups/photos/` (copie miroir) |
 | Journal | `~/backups/backup.log` |
 
-- Sauvegarde manuelle : `./backup.sh`
+- Sauvegarde manuelle : `./backup.sh` (chaque base est écrite en `.tmp` puis renommée)
 - Voir la planification : `crontab -l`
 
 Restaurer dans une base de test, sans toucher à la vraie :

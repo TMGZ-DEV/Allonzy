@@ -48,7 +48,7 @@ Garage remplace MinIO. MinIO ne publie plus d'image Docker gratuite depuis fin 2
 ## Sauvegardes
 
 - Bases (`allonzy`, `allonzy_api`) et photos sauvegardées chaque nuit à 3 h.
-- Restauration testée.
+- Restauration testée pour `allonzy` ; pour `allonzy_api`, seule la lecture de l'archive (`pg_restore -l`) a été vérifiée.
 - Limite : les sauvegardes restent sur le même disque. La production exigera une copie chiffrée hors machine.
 
 ## Impacts sur le projet
