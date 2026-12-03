@@ -18,7 +18,29 @@ describe('chargerConfig', () => {
       PORT: 3000,
       LOG_LEVEL: 'info',
       TRUST_PROXY: 0,
+      CORS_ORIGINES: [],
     });
+  });
+
+  it('lit la liste des origines CORS et refuse un joker ou un chemin', () => {
+    expect(
+      chargerConfig({
+        ...BASE,
+        CORS_ORIGINES: ' https://a.test , http://localhost:8081,http://[::1]:8081',
+      }).CORS_ORIGINES,
+    ).toEqual(['https://a.test', 'http://localhost:8081', 'http://[::1]:8081']);
+    for (const mauvaise of [
+      '*',
+      'https://a.test/',
+      'a.test',
+      'https://*.a.test',
+      'ftp://a.test',
+      'HTTPS://A.TEST',
+    ]) {
+      expect(() => chargerConfig({ ...BASE, CORS_ORIGINES: mauvaise })).toThrow(
+        'CORS_ORIGINES (invalide)',
+      );
+    }
   });
 
   it('accepte un HOST explicite', () => {

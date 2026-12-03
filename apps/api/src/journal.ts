@@ -5,7 +5,43 @@ import { pinoHttp } from 'pino-http';
 
 import type { Config } from './config';
 
+/** Champs jamais écrits dans les logs, à la racine d'un objet journalisé ou un niveau plus bas. */
+const CHAMPS_SENSIBLES = [
+  'motDePasse',
+  'motDePasseHash',
+  'jetonAcces',
+  'jetonRafraichissement',
+  'authorization',
+  'cookie',
+  'password',
+  'token',
+];
+
+export const CHEMINS_MASQUES = [
+  ...CHAMPS_SENSIBLES.flatMap((champ) => [champ, `*.${champ}`]),
+  '*.headers.authorization',
+  '*.headers.cookie',
+  '*.headers["set-cookie"]',
+];
+
 const ID_REQUETE_VALIDE = /^[A-Za-z0-9._-]{8,64}$/;
+
+/**
+ * Erreurs journalisées sans leur message : celui de Prisma ou de pg peut citer les valeurs
+ * de la requête (e-mail, empreinte). Restent le type, le code et la pile sans sa 1re ligne.
+ */
+export function serialiserErreur(err: unknown): Record<string, unknown> {
+  if (!(err instanceof Error)) return { type: typeof err };
+  const code = (err as { code?: unknown }).code;
+  return {
+    type: err.constructor.name,
+    ...(typeof code === 'string' ? { code } : {}),
+    pile: err.stack
+      ?.split('\n')
+      .filter((ligne) => ligne.trimStart().startsWith('at '))
+      .join('\n'),
+  };
+}
 
 export function creerJournal(
   config: Pick<Config, 'LOG_LEVEL'>,
@@ -14,8 +50,9 @@ export function creerJournal(
   return pino(
     {
       level: config.LOG_LEVEL,
-      // Garde-fou : ne jamais écrire d'identifiants si un objet requête était journalisé.
-      redact: ['*.headers.authorization', '*.headers.cookie', '*.headers["set-cookie"]'],
+      // Garde-fou : ne jamais écrire de mot de passe ni de jeton, même journalisé par erreur.
+      redact: { paths: CHEMINS_MASQUES, censor: '[masqué]' },
+      serializers: { err: serialiserErreur },
     },
     destination,
   );
@@ -42,6 +79,7 @@ export function middlewareJournal(logger: Logger) {
         url: req.url.split('?')[0],
       }),
       res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+      err: serialiserErreur,
     },
   });
 }

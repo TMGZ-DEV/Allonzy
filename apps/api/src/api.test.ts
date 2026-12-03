@@ -76,6 +76,8 @@ describe("format d'erreur unique", () => {
     expect(JSON.stringify(res.body)).not.toMatch(/secret|postgres|mdp|at /);
     // La cause réelle reste dans les logs serveur.
     expect(lignes.join('')).toContain('erreur inattendue');
+    // Le message d'erreur (qui peut citer des valeurs) n'est jamais journalisé.
+    expect(lignes.join('')).not.toMatch(/secret interne|mdp/);
   });
 
   it('renvoie le message d’une ErreurApi volontaire', async () => {

@@ -45,6 +45,26 @@ export default defineConfig(
     },
   },
   {
+    // API : toute entrée passe par `entrees()` (src/validation.ts), validée par Zod.
+    files: ['apps/api/src/**/*.ts'],
+    ignores: ['apps/api/src/**/*.test.ts'],
+    rules: {
+      // Quel que soit le nom de l'objet (req, request, alias…).
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'MemberExpression[property.name=/^(body|params|query)$/]',
+          message: 'Lire les entrées avec entrees() de src/validation.ts (validation Zod).',
+        },
+        {
+          selector:
+            'VariableDeclarator > ObjectPattern > Property[key.name=/^(body|params|query)$/]',
+          message: 'Lire les entrées avec entrees() de src/validation.ts (validation Zod).',
+        },
+      ],
+    },
+  },
+  {
     // Fichiers JavaScript (configurations) : pas d'analyse typée, environnement Node.
     files: ['**/*.{js,mjs,cjs}'],
     extends: [tseslint.configs.disableTypeChecked],

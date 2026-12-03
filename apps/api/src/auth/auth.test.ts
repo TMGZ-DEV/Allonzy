@@ -1,5 +1,6 @@
 // Tests de l'authentification sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
+import { Writable } from 'node:stream';
 
 import type { Express } from 'express';
 import { SignJWT } from 'jose';
@@ -39,10 +40,17 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
     await prisma.$disconnect();
   });
 
-  function app(limites: Partial<LimitesAuth> = {}): Express {
+  function app(limites: Partial<LimitesAuth> = {}, lignes?: string[]): Express {
     const jetonsAcces = new JetonsAcces(SECRET);
     const service = new ServiceAuth({ prisma, jetonsAcces, coutBcrypt: 4 });
-    return creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+    const destination = new Writable({
+      write(chunk: Buffer, _enc, cb) {
+        lignes?.push(chunk.toString());
+        cb();
+      },
+    });
+    const journal = creerJournal({ LOG_LEVEL: lignes ? 'trace' : 'silent' }, destination);
+    return creerApplication(journal, (api) => {
       api.use('/auth', routesAuth(service, jetonsAcces, { ...LIMITES_PAR_DEFAUT, ...limites }));
     });
   }
@@ -308,6 +316,45 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
 
     it('refuse un corps invalide (400)', async () => {
       await request(app()).post('/api/v1/auth/rafraichir').send({}).expect(400);
+    });
+  });
+
+  describe('données sensibles', () => {
+    it('ni mot de passe ni jeton dans les logs, ni empreinte dans les réponses', async () => {
+      const lignes: string[] = [];
+      const a = app({}, lignes);
+      const { email, jetons } = await compteConnecte(a);
+      const moi = await request(a)
+        .get('/api/v1/auth/moi')
+        .set('Authorization', `Bearer ${jetons.jetonAcces}`)
+        .expect(200);
+      expect(Object.keys(moi.body as object).sort()).toEqual(['email', 'id', 'pseudo']);
+      const renouvele = await request(a)
+        .post('/api/v1/auth/rafraichir')
+        .send({ jetonRafraichissement: jetons.jetonRafraichissement })
+        .expect(200);
+      await request(a)
+        .post('/api/v1/auth/connexion')
+        .send({ email, motDePasse: 'mauvais-mot-de-passe' })
+        .expect(401);
+
+      const journal = lignes.join('');
+      expect(journal).toContain('/api/v1/auth/connexion');
+      for (const secret of [
+        MOT_DE_PASSE,
+        'mauvais-mot-de-passe',
+        jetons.jetonAcces,
+        jetons.jetonRafraichissement,
+        jetonsDe(renouvele).jetonRafraichissement,
+      ]) {
+        expect(journal).not.toContain(secret);
+      }
+      const { motDePasseHash } = await prisma.utilisateur.findUniqueOrThrow({
+        where: { email },
+        select: { motDePasseHash: true },
+      });
+      expect(JSON.stringify([moi.body, renouvele.body])).not.toContain(motDePasseHash);
+      expect(JSON.stringify(moi.body)).not.toMatch(/\$2[aby]\$/);
     });
   });
 });
