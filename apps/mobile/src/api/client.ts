@@ -20,6 +20,9 @@ export class ErreurClientApi extends Error {
 
 type Fetch = typeof fetch;
 
+/** Issue d'un renouvellement : réussi, refusé par le serveur (session finie) ou réseau injoignable. */
+type Renouvellement = 'ok' | 'refuse' | 'reseau';
+
 interface OptionsRequete {
   methode?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   corps?: unknown;
@@ -33,7 +36,7 @@ interface OptionsRequete {
  */
 export class ClientApi {
   private jetonAcces: string | null = null;
-  private renouvellementEnCours: Promise<boolean> | null = null;
+  private renouvellementEnCours: Promise<Renouvellement> | null = null;
   private surSessionPerdue: () => void = () => undefined;
 
   constructor(
@@ -47,10 +50,13 @@ export class ClientApi {
     this.surSessionPerdue = rappel;
   }
 
-  /** Au démarrage : rouvre la session si un jeton de rafraîchissement est stocké. */
+  /**
+   * Au démarrage : rouvre la session si un jeton de rafraîchissement est stocké.
+   * Hors ligne, la session est gardée : le jeton sera renouvelé à la première requête.
+   */
   async restaurer(): Promise<boolean> {
     if (!(await this.stockage.lire())) return false;
-    return this.renouveler();
+    return (await this.renouveler()) !== 'refuse';
   }
 
   /** Crée le compte puis s'y connecte (l'API ne dit pas si l'e-mail était déjà pris). */
@@ -89,38 +95,41 @@ export class ClientApi {
 
   async requete<T = unknown>(chemin: string, options: OptionsRequete = {}): Promise<T> {
     const reponse = await this.envoyer(chemin, options);
-    if (reponse.status === 401 && options.authentifie && (await this.renouveler())) {
-      return this.lireReponse<T>(await this.envoyer(chemin, options));
-    }
-    if (reponse.status === 401 && options.authentifie) this.surSessionPerdue();
+    if (reponse.status !== 401 || !options.authentifie) return this.lireReponse<T>(reponse);
+    const issue = await this.renouveler();
+    if (issue === 'ok') return this.lireReponse<T>(await this.envoyer(chemin, options));
+    // Seul un refus du serveur met fin à la session ; une panne réseau la conserve.
+    if (issue === 'reseau') throw erreurReseau();
+    this.surSessionPerdue();
     return this.lireReponse<T>(reponse);
   }
 
   /** Un seul renouvellement à la fois : les requêtes simultanées attendent le même. */
-  private renouveler(): Promise<boolean> {
+  private renouveler(): Promise<Renouvellement> {
     this.renouvellementEnCours ??= this.faireRenouvellement().finally(() => {
       this.renouvellementEnCours = null;
     });
     return this.renouvellementEnCours;
   }
 
-  private async faireRenouvellement(): Promise<boolean> {
+  private async faireRenouvellement(): Promise<Renouvellement> {
     const jeton = await this.stockage.lire();
-    if (!jeton) return false;
+    if (!jeton) return 'refuse';
     try {
       const jetons = await this.requete<JetonsSession>('/auth/rafraichir', {
         methode: 'POST',
         corps: { jetonRafraichissement: jeton },
       });
       await this.enregistrer(jetons);
-      return true;
+      return 'ok';
     } catch (err) {
-      // Refus du serveur : la session est finie. Erreur réseau : on garde le jeton pour plus tard.
+      // Refus du serveur : la session est finie. Autre erreur : on garde le jeton pour plus tard.
       if (err instanceof ErreurClientApi && err.statut === 401) {
         this.jetonAcces = null;
         await this.stockage.effacer();
+        return 'refuse';
       }
-      return false;
+      return 'reseau';
     }
   }
 
@@ -142,7 +151,7 @@ export class ClientApi {
         body: options.corps === undefined ? undefined : JSON.stringify(options.corps),
       });
     } catch {
-      throw new ErreurClientApi(0, 'RESEAU', 'Connexion au serveur impossible. Réessaie.');
+      throw erreurReseau();
     }
   }
 
@@ -157,4 +166,8 @@ export class ClientApi {
       erreur?.message ?? 'Une erreur est survenue. Réessaie.',
     );
   }
+}
+
+function erreurReseau(): ErreurClientApi {
+  return new ErreurClientApi(0, 'RESEAU', 'Connexion au serveur impossible. Réessaie.');
 }

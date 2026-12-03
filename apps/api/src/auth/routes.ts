@@ -45,10 +45,12 @@ function limiteur(windowMs: number, limit: number, extra: Partial<Options> = {})
   });
 }
 
-/** Clé par compte : l'e-mail normalisé, sinon l'IP (corps sans e-mail valide). */
+/** Clé par compte : l'e-mail normalisé (tronqué à 254, longueur maximale d'un e-mail), sinon l'IP. */
 function cleCompte(req: Parameters<NonNullable<Options['keyGenerator']>>[0]): string {
   const email: unknown = (req.body as { email?: unknown } | undefined)?.email;
-  if (typeof email === 'string' && email.trim()) return `compte:${email.trim().toLowerCase()}`;
+  if (typeof email === 'string' && email.trim()) {
+    return `compte:${email.trim().toLowerCase().slice(0, 254)}`;
+  }
   return `ip:${ipKeyGenerator(req.ip ?? '')}`;
 }
 

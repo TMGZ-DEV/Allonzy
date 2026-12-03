@@ -20,6 +20,7 @@ try {
   const app = creerApplication(logger, (api) => {
     api.use('/auth', routesAuth(serviceAuth, jetonsAcces));
   });
+  app.set('trust proxy', config.TRUST_PROXY);
   const serveur = app.listen(config.PORT, config.HOST, () => {
     logger.info({ hote: config.HOST, port: config.PORT }, 'API démarrée');
   });

@@ -17,6 +17,7 @@ describe('chargerConfig', () => {
       HOST: '127.0.0.1',
       PORT: 3000,
       LOG_LEVEL: 'info',
+      TRUST_PROXY: 0,
     });
   });
 
@@ -29,6 +30,18 @@ describe('chargerConfig', () => {
     expect(appel).toThrow(ErreurConfiguration);
     expect(appel).toThrow(/NODE_ENV \(manquante\).*PORT \(invalide\)/);
     expect(appel).not.toThrow(/valeur-secrete/);
+  });
+
+  it('refuse la valeur d’exemple du secret JWT, même assez longue', () => {
+    const exemple = 'a-remplacer-par-openssl-rand-base64-32-xxxxxx';
+    expect(() => chargerConfig({ ...BASE, JWT_SECRET: exemple })).toThrow(
+      /JWT_SECRET \(invalide\)/,
+    );
+  });
+
+  it('lit le nombre de proxys de confiance et refuse une valeur négative', () => {
+    expect(chargerConfig({ ...BASE, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(() => chargerConfig({ ...BASE, TRUST_PROXY: '-1' })).toThrow(/TRUST_PROXY \(invalide\)/);
   });
 
   it('refuse un secret JWT trop court', () => {

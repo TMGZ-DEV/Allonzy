@@ -7,7 +7,14 @@ const schemaConfig = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//),
   // 32 octets aléatoires au moins (43 caractères en base64) : `openssl rand -base64 32`.
-  JWT_SECRET: z.string().min(43),
+  // La valeur d'exemple de .env.example est refusée pour ne jamais démarrer avec un secret public.
+  JWT_SECRET: z
+    .string()
+    .min(43)
+    .refine((s) => !s.includes('remplacer')),
+  // Nombre de proxys inverses devant l'API (0 : aucun). Sert à lire la vraie IP pour les limites de débit ;
+  // une valeur trop grande rendrait X-Forwarded-For falsifiable.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
 });
 
 export type Config = z.infer<typeof schemaConfig>;

@@ -65,6 +65,44 @@ describe('ClientApi', () => {
     expect(stockage.valeur).toBeNull();
   });
 
+  it('renouvellement impossible faute de réseau : session et jeton conservés', async () => {
+    const api = simulerApi();
+    api.comptes.set('a@b.fr', 'motdepasse-solide');
+    const stockage = stockageMemoire();
+    let horsLigne = false;
+    const client = new ClientApi(URL, stockage, (entree, init) =>
+      horsLigne && (entree as string).endsWith('/auth/rafraichir')
+        ? Promise.reject(new Error('Network request failed'))
+        : api.fetch(entree, init),
+    );
+    await client.connecter({ email: 'a@b.fr', motDePasse: 'motdepasse-solide' });
+    const perdue = jest.fn();
+    client.quandSessionPerdue(perdue);
+    api.accesValides.clear();
+    horsLigne = true;
+
+    await expect(client.moi()).rejects.toMatchObject({ code: 'RESEAU' });
+    expect(perdue).not.toHaveBeenCalled();
+    expect(stockage.valeur).toBe('rafraichissement-1');
+
+    horsLigne = false;
+    await expect(client.moi()).resolves.toMatchObject({ id: 'u1' });
+  });
+
+  it('démarrage hors ligne : la session stockée est gardée', async () => {
+    const client = new ClientApi(URL, stockageMemoire('stocke'), () =>
+      Promise.reject(new Error('Network request failed')),
+    );
+    await expect(client.restaurer()).resolves.toBe(true);
+  });
+
+  it('démarrage avec un jeton révoqué : session fermée', async () => {
+    const stockage = stockageMemoire('revoque');
+    const client = new ClientApi(URL, stockage, simulerApi().fetch);
+    await expect(client.restaurer()).resolves.toBe(false);
+    expect(stockage.valeur).toBeNull();
+  });
+
   it('transforme une panne réseau en erreur lisible', async () => {
     const client = new ClientApi(URL, stockageMemoire(), () =>
       Promise.reject(new Error('Network request failed')),

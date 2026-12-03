@@ -57,8 +57,11 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
         setConnecte(true);
       },
       deconnecter: async () => {
-        await client.deconnecter();
-        setConnecte(false);
+        try {
+          await client.deconnecter();
+        } finally {
+          setConnecte(false);
+        }
       },
     }),
     [chargement, connecte, client],
