@@ -4,6 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -11,7 +12,8 @@ import { creerClientPrisma, type PrismaClient, RoleMembre } from './base';
 
 function urlDeTest(): string | undefined {
   if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
-  if (existsSync('.env')) return parseEnv(readFileSync('.env', 'utf8')).TEST_DATABASE_URL;
+  const fichier = join(import.meta.dirname, '..', '.env');
+  if (existsSync(fichier)) return parseEnv(readFileSync(fichier, 'utf8')).TEST_DATABASE_URL;
   return undefined;
 }
 
@@ -28,6 +30,7 @@ describe.skipIf(!url)('schéma de la base (allonzy_test)', () => {
       throw new Error('TEST_DATABASE_URL doit viser une base dont le nom finit par _test.');
     }
     const res = spawnSync('npx', ['prisma', 'migrate', 'deploy'], {
+      cwd: join(import.meta.dirname, '..'),
       env: { ...process.env, DATABASE_URL: url },
       encoding: 'utf8',
     });
@@ -88,6 +91,8 @@ describe.skipIf(!url)('schéma de la base (allonzy_test)', () => {
     await expect(creerGroupe({ devise: 'eur' })).rejects.toThrow(/Groupe_devise_iso4217/);
     await expect(creerGroupe({ paysCode: 'fr' })).rejects.toThrow(/Groupe_paysCode_iso3166/);
     await expect(creerGroupe({ dateFin: '2027-04-01' })).rejects.toThrow(/Groupe_dates_ordonnees/);
+    // Voyage d'un seul jour : fin = début, accepté.
+    await expect(creerGroupe({ dateFin: '2027-04-10' })).resolves.toBeTypeOf('string');
   });
 
   it('refuse un e-mail en majuscules et un pseudo déjà pris', async () => {
@@ -105,6 +110,59 @@ describe.skipIf(!url)('schéma de la base (allonzy_test)', () => {
     await expect(
       prisma.utilisateur.create({ data: { pseudo: pseudoCle.toUpperCase(), pseudoCle } }),
     ).rejects.toMatchObject({ code: 'P2002' });
+
+    // Compte supprimé (T01.2) : pseudo anonyme, clé unique libre « ~ » + id sans tirets.
+    const anonyme = await prisma.utilisateur.update({
+      where: { id },
+      data: {
+        email: null,
+        pseudo: 'Ancien membre',
+        pseudoCle: `~${id.replaceAll('-', '')}`,
+        supprimeLe: new Date(),
+      },
+    });
+    expect(anonyme.pseudoCle).toHaveLength(33);
+  });
+
+  it("transfère le rôle d'admin dans une transaction, refuse un départ avant l'arrivée et accepte un retour", async () => {
+    const groupeId = await creerGroupe();
+    const admin = await creerUtilisateur();
+    const autre = await creerUtilisateur();
+    const cle = (utilisateurId: string) => ({
+      groupeId_utilisateurId: { groupeId, utilisateurId },
+    });
+    await prisma.membre.create({
+      data: { groupeId, utilisateurId: admin, role: RoleMembre.ADMIN },
+    });
+    await prisma.membre.create({ data: { groupeId, utilisateurId: autre } });
+
+    // L'index « un admin actif » n'est pas différable : démotion d'abord, promotion ensuite (T02.7).
+    await prisma.$transaction([
+      prisma.membre.update({ where: cle(admin), data: { role: RoleMembre.MEMBRE } }),
+      prisma.membre.update({ where: cle(autre), data: { role: RoleMembre.ADMIN } }),
+    ]);
+    const roles = await prisma.membre.findMany({
+      where: { groupeId },
+      select: { utilisateurId: true, role: true },
+    });
+    expect(roles).toEqual(
+      expect.arrayContaining([
+        { utilisateurId: admin, role: 'MEMBRE' },
+        { utilisateurId: autre, role: 'ADMIN' },
+      ]),
+    );
+
+    await expect(
+      prisma.membre.update({ where: cle(admin), data: { partiLe: new Date('2000-01-01') } }),
+    ).rejects.toThrow(/Membre_depart_apres_arrivee/);
+
+    // Départ puis retour : même ligne, `partiLe` remis à null.
+    await prisma.membre.update({ where: cle(admin), data: { partiLe: new Date() } });
+    const retour = await prisma.membre.update({
+      where: cle(admin),
+      data: { partiLe: null, rejointLe: new Date() },
+    });
+    expect(retour.partiLe).toBeNull();
   });
 
   it('garde un seul administrateur actif et une seule adhésion par personne', async () => {
