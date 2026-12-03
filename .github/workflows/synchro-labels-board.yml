@@ -1,6 +1,6 @@
 name: Synchroniser les labels avec le board
 
-# Fichier généré par le skill equipe-agents-github depuis .claude/team.config.yml.
+# Fichier issu du skill equipe-agents-github, conservé avec agent-unique-github (.claude/agent.config.yml).
 # Lancement à la main uniquement : onglet Actions du dépôt, puis « Run workflow ».
 # Le workflow recopie la colonne de chaque ticket du board « Board Allonzy » dans un
 # label miroir (step:in_wait ou step:in_verif), puis appelle la tâche

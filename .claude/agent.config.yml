@@ -1,0 +1,13 @@
+# Configuration de l'agent unique d'Allonzy (skill agent-unique-github).
+project:
+  name: "Allonzy"
+  human: "Tomicho"
+github:
+  repo: "TMGZ-DEV/Allonzy"
+  board: { owner: "TMGZ-DEV", number: 1 }     # « Board Allonzy », champ Status
+  base_branch: "develop"                      # main ne reçoit que les versions finales
+  columns: { input: "step:in_wait", review: "step:in_verif" }
+  blocked_labels: ["statut:a-clarifier"]
+# Modifiables seulement si le ticket le demande explicitement.
+protected_paths: [".github/**", ".claude/**", "**/.env*", "docs/audit-backlog.md"]
+branch_types: ["feat", "fix", "docs", "chore"]
