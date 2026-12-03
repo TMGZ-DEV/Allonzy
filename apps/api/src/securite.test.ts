@@ -151,4 +151,36 @@ describe('données sensibles dans les logs', () => {
     expect(journal).toContain('[masqué]');
     expect(journal).not.toMatch(/MDP-|JWT-|RT-|H-2/);
   });
+
+  it('aucun mot de passe, jeton ni message d’erreur dans les logs d’une vraie requête', async () => {
+    const lignes: string[] = [];
+    const logger = creerJournal(
+      { LOG_LEVEL: 'trace' },
+      new Writable({
+        write(chunk: Buffer, _enc, cb) {
+          lignes.push(chunk.toString());
+          cb();
+        },
+      }),
+    );
+    const app = creerApplication(logger, (api) => {
+      api.post('/connexion-factice', (req) => {
+        const { corps } = entrees(req, {
+          corps: z.strictObject({ email: z.string(), motDePasse: z.string() }),
+          requete: z.strictObject({ jeton: z.string() }),
+        });
+        // Comme une erreur Prisma qui cite les valeurs de la requête.
+        throw new Error(`Unique constraint failed: ${corps.email} / ${corps.motDePasse}`);
+      });
+    });
+    const res = await request(app)
+      .post('/api/v1/connexion-factice?jeton=QS-SECRET')
+      .set('Authorization', 'Bearer JWT-SECRET')
+      .send({ email: 'alice@exemple.test', motDePasse: 'MDP-SECRET' });
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toMatch(/SECRET|alice/);
+    const journal = lignes.join('');
+    expect(journal).toContain('erreur inattendue');
+    expect(journal).not.toMatch(/SECRET|alice/);
+  });
 });

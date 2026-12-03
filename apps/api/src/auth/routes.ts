@@ -48,7 +48,7 @@ function limiteur(windowMs: number, limit: number, extra: Partial<Options> = {})
 /** Clé par compte : l'e-mail normalisé (tronqué à 254, longueur maximale d'un e-mail), sinon l'IP. */
 function cleCompte(req: Parameters<NonNullable<Options['keyGenerator']>>[0]): string {
   // Lecture brute avant validation : sert seulement de clé au compteur, jamais de donnée.
-  // eslint-disable-next-line no-restricted-properties
+  // eslint-disable-next-line no-restricted-syntax
   const email: unknown = (req.body as { email?: unknown } | undefined)?.email;
   if (typeof email === 'string' && email.trim()) {
     return `compte:${email.trim().toLowerCase().slice(0, 254)}`;

@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
-/** Origine exacte (schéma, hôte, port éventuel), sans chemin ni joker « * ». */
-const ORIGINE = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/;
+/** Origine exacte (schéma http(s), hôte, port éventuel), sans chemin ni joker « * ». */
+function estOrigine(valeur: string): boolean {
+  try {
+    const url = new URL(valeur);
+    return /^https?:$/.test(url.protocol) && url.origin === valeur && !valeur.includes('*');
+  } catch {
+    return false;
+  }
+}
 
 const schemaConfig = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']),
@@ -28,7 +35,7 @@ const schemaConfig = z.object({
         .map((o) => o.trim())
         .filter(Boolean),
     )
-    .pipe(z.array(z.string().regex(ORIGINE, 'origine invalide'))),
+    .pipe(z.array(z.string().refine(estOrigine, 'origine invalide'))),
 });
 
 export type Config = z.infer<typeof schemaConfig>;

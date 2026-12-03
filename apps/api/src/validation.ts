@@ -30,15 +30,19 @@ export function entrees<
   Q extends Schema | undefined = undefined,
 >(
   req: Request,
-  schemas: { corps?: C; params?: P; requete?: Q } = {},
+  {
+    corps: schemaCorps,
+    params: schemaParams,
+    requete: schemaRequete,
+  }: { corps?: C; params?: P; requete?: Q } = {},
 ): { corps: Sortie<C>; params: Sortie<P>; requete: Sortie<Q> } {
-  /* eslint-disable no-restricted-properties -- lecture brute autorisée ici seulement */
+  /* eslint-disable no-restricted-syntax -- lecture brute autorisée ici seulement */
   const corps: unknown = req.body ?? {};
   const { params, query } = req;
-  /* eslint-enable no-restricted-properties */
+  /* eslint-enable no-restricted-syntax */
   return {
-    corps: valider(schemas.corps ?? vide, corps) as Sortie<C>,
-    params: valider(schemas.params ?? vide, { ...params }) as Sortie<P>,
-    requete: valider(schemas.requete ?? vide, { ...query }) as Sortie<Q>,
+    corps: valider(schemaCorps ?? vide, corps) as Sortie<C>,
+    params: valider(schemaParams ?? vide, { ...params }) as Sortie<P>,
+    requete: valider(schemaRequete ?? vide, { ...query }) as Sortie<Q>,
   };
 }

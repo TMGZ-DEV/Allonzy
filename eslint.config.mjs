@@ -49,13 +49,18 @@ export default defineConfig(
     files: ['apps/api/src/**/*.ts'],
     ignores: ['apps/api/src/**/*.test.ts'],
     rules: {
-      'no-restricted-properties': [
+      // Quel que soit le nom de l'objet (req, request, alias…).
+      'no-restricted-syntax': [
         'error',
-        ...['body', 'params', 'query'].map((property) => ({
-          object: 'req',
-          property,
+        {
+          selector: 'MemberExpression[property.name=/^(body|params|query)$/]',
           message: 'Lire les entrées avec entrees() de src/validation.ts (validation Zod).',
-        })),
+        },
+        {
+          selector:
+            'VariableDeclarator > ObjectPattern > Property[key.name=/^(body|params|query)$/]',
+          message: 'Lire les entrées avec entrees() de src/validation.ts (validation Zod).',
+        },
       ],
     },
   },
