@@ -4,9 +4,9 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
-  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
   S3ServiceException,
@@ -65,7 +65,11 @@ export function typeReel(octets: Uint8Array): TypePhoto | undefined {
   );
 }
 
-const FORMAT_CLE = /^groupes\/([0-9a-f-]{36})\/[0-9a-f-]{36}\.(jpg|png)$/;
+// Envoi déposé sous `envois/`, photo validée copiée sous `groupes/` : l'URL d'envoi, encore valable
+// quelques minutes, ne peut donc jamais écraser une photo déjà vérifiée.
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const FORMAT_CLE = new RegExp(`^(envois|groupes)/(${UUID})/(${UUID}\\.(?:jpg|png))$`);
+type Dossier = 'envois' | 'groupes';
 
 const photoInvalide = (message: string) => new ErreurApi(400, 'PHOTO_INVALIDE', message);
 const photoIntrouvable = () => new ErreurApi(404, 'NON_TROUVE', 'Photo introuvable.');
@@ -82,8 +86,15 @@ function client(cfg: ConfigStockage, endpoint: string): S3Client {
   });
 }
 
-function estIntrouvable(erreur: unknown): boolean {
-  return erreur instanceof S3ServiceException && erreur.$metadata.httpStatusCode === 404;
+function statutS3(erreur: unknown): number | undefined {
+  return erreur instanceof S3ServiceException ? erreur.$metadata.httpStatusCode : undefined;
+}
+
+/** Photo vérifiée et rangée dans le groupe : `cle` est la clé à enregistrer. */
+export interface PhotoValidee {
+  cle: string;
+  type: TypePhoto;
+  taille: number;
 }
 
 /**
@@ -103,7 +114,7 @@ export class StockagePhotos {
   /** URL d'envoi limitée au type et à la taille annoncés ; le nom du fichier est généré ici. */
   async preparerEnvoi(groupeId: string, demande: DemandeEnvoiPhoto): Promise<EnvoiPhoto> {
     schemaIdentifiant.parse(groupeId);
-    const cle = `groupes/${groupeId}/${randomUUID()}.${EXTENSIONS[demande.type]}`;
+    const cle = `envois/${groupeId}/${randomUUID()}.${EXTENSIONS[demande.type]}`;
     const commande = new PutObjectCommand({
       Bucket: this.cfg.bucket,
       Key: cle,
@@ -119,51 +130,86 @@ export class StockagePhotos {
   }
 
   /**
-   * À appeler une fois l'envoi fait, avant d'enregistrer la photo : contrôle la taille et le type
-   * réel (premiers octets). Un fichier refusé est supprimé du bucket.
+   * À appeler une fois l'envoi fait : contrôle la taille et le type réel (premiers octets), puis
+   * copie la photo sous `groupes/` et efface l'envoi. Un fichier refusé est effacé.
    */
-  async verifierEnvoi(groupeId: string, cle: string): Promise<{ type: TypePhoto; taille: number }> {
-    this.verifierCle(groupeId, cle);
-    let taille: number;
-    let debut: Uint8Array;
+  async validerEnvoi(groupeId: string, cleEnvoi: string): Promise<PhotoValidee> {
+    const nom = this.verifierCle(groupeId, cleEnvoi, 'envois');
+    const refuser = async (): Promise<never> => {
+      await this.effacer(cleEnvoi);
+      throw photoInvalide('La photo doit être un JPEG ou un PNG de 5 Mo au plus.');
+    };
+
+    // Une seule lecture : les 16 premiers octets, la taille totale (Content-Range) et l'ETag.
+    let lecture;
     try {
-      const tete = await this.interne.send(
-        new HeadObjectCommand({ Bucket: this.cfg.bucket, Key: cle }),
+      lecture = await this.interne.send(
+        new GetObjectCommand({ Bucket: this.cfg.bucket, Key: cleEnvoi, Range: 'bytes=0-15' }),
       );
-      taille = tete.ContentLength ?? 0;
-      const lecture = await this.interne.send(
-        new GetObjectCommand({ Bucket: this.cfg.bucket, Key: cle, Range: 'bytes=0-15' }),
-      );
-      debut = (await lecture.Body?.transformToByteArray()) ?? new Uint8Array();
     } catch (erreur) {
-      if (estIntrouvable(erreur)) throw photoIntrouvable();
+      if (statutS3(erreur) === 404) throw photoIntrouvable();
+      if (statutS3(erreur) === 416) return refuser(); // fichier vide
       throw erreur;
     }
-
+    const debut = (await lecture.Body?.transformToByteArray()) ?? new Uint8Array();
+    const taille = Number(/\/(\d+)$/.exec(lecture.ContentRange ?? '')?.[1] ?? 0);
     const type = typeReel(debut);
-    const extensionAttendue = cle.endsWith('.png') ? 'image/png' : 'image/jpeg';
-    if (taille < 1 || taille > PHOTO_TAILLE_MAX || type !== extensionAttendue) {
-      await this.supprimer(groupeId, cle);
-      throw photoInvalide('La photo doit être un JPEG ou un PNG de 5 Mo au plus.');
+    const typeAttendu = nom.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    if (taille < 1 || taille > PHOTO_TAILLE_MAX || type !== typeAttendu || !lecture.ETag) {
+      return refuser();
     }
-    return { type, taille };
+
+    // Copie conditionnée à l'ETag lu : un fichier remplacé entre-temps n'est pas copié.
+    const cle = `groupes/${groupeId}/${nom}`;
+    try {
+      await this.interne.send(
+        new CopyObjectCommand({
+          Bucket: this.cfg.bucket,
+          Key: cle,
+          CopySource: `${this.cfg.bucket}/${cleEnvoi}`,
+          CopySourceIfMatch: lecture.ETag,
+          ContentType: type,
+          MetadataDirective: 'REPLACE',
+        }),
+      );
+    } catch (erreur) {
+      if (statutS3(erreur) === 412) return refuser();
+      throw erreur;
+    }
+    await this.effacer(cleEnvoi);
+    return { cle, type, taille };
   }
 
   /** URL de lecture de courte durée d'une photo du groupe. */
   async urlLecture(groupeId: string, cle: string): Promise<UrlPhoto> {
-    this.verifierCle(groupeId, cle);
-    const commande = new GetObjectCommand({ Bucket: this.cfg.bucket, Key: cle });
+    const nom = this.verifierCle(groupeId, cle, 'groupes');
+    // Type de réponse imposé par l'API, jamais celui enregistré avec l'objet.
+    const commande = new GetObjectCommand({
+      Bucket: this.cfg.bucket,
+      Key: cle,
+      ResponseContentType: nom.endsWith('.png') ? 'image/png' : 'image/jpeg',
+    });
     const url = await getSignedUrl(this.public, commande, { expiresIn: DUREE_URL_SECONDES });
     return { url, expireLe: this.expiration() };
   }
 
+  /** Supprime une photo validée du groupe. */
   async supprimer(groupeId: string, cle: string): Promise<void> {
-    this.verifierCle(groupeId, cle);
+    this.verifierCle(groupeId, cle, 'groupes');
+    await this.effacer(cle);
+  }
+
+  private async effacer(cle: string): Promise<void> {
     await this.interne.send(new DeleteObjectCommand({ Bucket: this.cfg.bucket, Key: cle }));
   }
 
-  private verifierCle(groupeId: string, cle: string): void {
-    if (FORMAT_CLE.exec(cle)?.[1] !== groupeId) throw photoIntrouvable();
+  /** Vérifie que la clé est du bon dossier et du groupe donné ; renvoie le nom du fichier. */
+  private verifierCle(groupeId: string, cle: string, dossier: Dossier): string {
+    const morceaux = FORMAT_CLE.exec(cle);
+    if (morceaux?.[1] !== dossier || morceaux[2] !== groupeId || !morceaux[3]) {
+      throw photoIntrouvable();
+    }
+    return morceaux[3];
   }
 
   private expiration(): string {

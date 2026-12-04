@@ -3,8 +3,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
-import { PHOTO_TAILLE_MAX } from '@allonzy/shared';
-import { describe, expect, it } from 'vitest';
+import {
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { PHOTO_TAILLE_MAX, schemaDemandeEnvoiPhoto } from '@allonzy/shared';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { chargerConfig } from '../config';
 import { ErreurApi } from '../erreurs';
@@ -78,10 +84,11 @@ describe('configStockage', () => {
 
 describe('StockagePhotos sans réseau', () => {
   const stockage = new StockagePhotos(FACTICE);
+  const nom = () => `${randomUUID()}.jpg`;
 
   it("signe une URL d'envoi courte, sur l'adresse publique, limitée au type et à la taille", async () => {
     const envoi = await stockage.preparerEnvoi(GROUPE, { type: 'image/jpeg', taille: 1234 });
-    expect(envoi.cle).toMatch(new RegExp(`^groupes/${GROUPE}/[0-9a-f-]{36}\\.jpg$`));
+    expect(envoi.cle).toMatch(new RegExp(`^envois/${GROUPE}/[0-9a-f-]{36}\\.jpg$`));
     const url = new URL(envoi.url);
     expect(url.origin).toBe('https://photos.exemple.test');
     expect(url.pathname).toBe(`/photos/${envoi.cle}`);
@@ -105,25 +112,49 @@ describe('StockagePhotos sans réseau', () => {
     ).rejects.toThrow();
   });
 
-  it("ne sert jamais une clé d'un autre groupe ni une clé mal formée", async () => {
-    const { cle } = await stockage.preparerEnvoi(AUTRE_GROUPE, { type: 'image/jpeg', taille: 1 });
-    expect(await codeErreur(stockage.urlLecture(GROUPE, cle))).toBe('404 NON_TROUVE');
-    expect(await codeErreur(stockage.verifierEnvoi(GROUPE, cle))).toBe('404 NON_TROUVE');
-    expect(await codeErreur(stockage.supprimer(GROUPE, cle))).toBe('404 NON_TROUVE');
+  it('la demande partagée refuse plus de 5 Mo, un type non accepté et les champs inconnus', () => {
+    expect(PHOTO_TAILLE_MAX).toBe(5 * 1024 * 1024);
+    const valide = { type: 'image/jpeg', taille: PHOTO_TAILLE_MAX };
+    expect(schemaDemandeEnvoiPhoto.safeParse(valide).success).toBe(true);
+    for (const mauvaise of [
+      { ...valide, taille: PHOTO_TAILLE_MAX + 1 },
+      { ...valide, taille: 0 },
+      { ...valide, type: 'image/heic' },
+      { ...valide, cle: 'groupes/x' },
+    ]) {
+      expect(schemaDemandeEnvoiPhoto.safeParse(mauvaise).success).toBe(false);
+    }
+  });
+
+  it("ne sert jamais une clé d'un autre groupe, d'un autre dossier ou mal formée", async () => {
+    const autre = `groupes/${AUTRE_GROUPE}/${nom()}`;
+    expect(await codeErreur(stockage.urlLecture(GROUPE, autre))).toBe('404 NON_TROUVE');
+    expect(await codeErreur(stockage.supprimer(GROUPE, autre))).toBe('404 NON_TROUVE');
+    const envoiAutre = `envois/${AUTRE_GROUPE}/${nom()}`;
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, envoiAutre))).toBe('404 NON_TROUVE');
+    // Une clé d'envoi n'est pas lisible, une photo validée n'est pas revalidable.
+    expect(await codeErreur(stockage.urlLecture(GROUPE, `envois/${GROUPE}/${nom()}`))).toBe(
+      '404 NON_TROUVE',
+    );
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, `groupes/${GROUPE}/${nom()}`))).toBe(
+      '404 NON_TROUVE',
+    );
     for (const mauvaise of [
       `groupes/${GROUPE}/../${AUTRE_GROUPE}/x.jpg`,
       `groupes/${GROUPE}/a.gif`,
+      `groupes/${GROUPE}/${'-'.repeat(36)}.jpg`,
       '',
     ]) {
       expect(await codeErreur(stockage.urlLecture(GROUPE, mauvaise))).toBe('404 NON_TROUVE');
     }
   });
 
-  it('signe une URL de lecture de 5 minutes pour une clé du groupe', async () => {
-    const { cle } = await stockage.preparerEnvoi(GROUPE, { type: 'image/jpeg', taille: 1 });
+  it('signe une URL de lecture de 5 minutes, au type imposé par la clé', async () => {
+    const cle = `groupes/${GROUPE}/${nom()}`;
     const lecture = new URL((await stockage.urlLecture(GROUPE, cle)).url);
     expect(lecture.pathname).toBe(`/photos/${cle}`);
     expect(lecture.searchParams.get('X-Amz-Expires')).toBe('300');
+    expect(lecture.searchParams.get('response-content-type')).toBe('image/jpeg');
   });
 });
 
@@ -160,35 +191,72 @@ const garage = configDeTest();
 describe.skipIf(!garage)('StockagePhotos sur Garage', () => {
   // Configuration factice si les tests sont sautés : le describe est déclaré mais jamais exécuté.
   const stockage = new StockagePhotos(garage ?? FACTICE);
+  const interne = new S3Client({
+    endpoint: (garage ?? FACTICE).endpoint,
+    region: 'garage',
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: (garage ?? FACTICE).accessKeyId,
+      secretAccessKey: (garage ?? FACTICE).secretAccessKey,
+    },
+  });
+
+  // Nettoyage du bucket de test : tout ce que les tests ont déposé pour ce groupe.
+  afterAll(async () => {
+    for (const dossier of ['envois', 'groupes']) {
+      const liste = await interne.send(
+        new ListObjectsV2Command({ Bucket: garage?.bucket, Prefix: `${dossier}/${GROUPE}/` }),
+      );
+      for (const objet of liste.Contents ?? []) {
+        await interne.send(new DeleteObjectCommand({ Bucket: garage?.bucket, Key: objet.Key }));
+      }
+    }
+  });
 
   const envoyer = (url: string, corps: Uint8Array, type: string) =>
     fetch(url, { method: 'PUT', body: corps, headers: { 'Content-Type': type } });
 
-  it('envoie, vérifie, relit puis supprime une photo', async () => {
+  it('envoie, valide, relit puis supprime une photo', async () => {
     const envoi = await stockage.preparerEnvoi(GROUPE, { type: 'image/jpeg', taille: JPEG.length });
     expect((await envoyer(envoi.url, JPEG, 'image/jpeg')).status).toBe(200);
 
-    expect(await stockage.verifierEnvoi(GROUPE, envoi.cle)).toEqual({
+    const photo = await stockage.validerEnvoi(GROUPE, envoi.cle);
+    expect(photo).toEqual({
+      cle: envoi.cle.replace(/^envois/, 'groupes'),
       type: 'image/jpeg',
       taille: JPEG.length,
     });
+    // L'envoi est effacé une fois copié.
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, envoi.cle))).toBe('404 NON_TROUVE');
 
-    const lecture = await fetch((await stockage.urlLecture(GROUPE, envoi.cle)).url);
+    const lecture = await fetch((await stockage.urlLecture(GROUPE, photo.cle)).url);
     expect(lecture.status).toBe(200);
+    expect(lecture.headers.get('content-type')).toBe('image/jpeg');
     expect(new Uint8Array(await lecture.arrayBuffer())).toEqual(JPEG);
 
-    await stockage.supprimer(GROUPE, envoi.cle);
-    expect(await codeErreur(stockage.verifierEnvoi(GROUPE, envoi.cle))).toBe('404 NON_TROUVE');
+    await stockage.supprimer(GROUPE, photo.cle);
+    expect((await fetch((await stockage.urlLecture(GROUPE, photo.cle)).url)).status).toBe(404);
+  });
+
+  it("réutiliser l'URL d'envoi après validation ne touche pas la photo validée", async () => {
+    const envoi = await stockage.preparerEnvoi(GROUPE, { type: 'image/jpeg', taille: JPEG.length });
+    await envoyer(envoi.url, JPEG, 'image/jpeg');
+    const photo = await stockage.validerEnvoi(GROUPE, envoi.cle);
+
+    const autre = Uint8Array.from(JPEG).fill(7, 4);
+    expect((await envoyer(envoi.url, autre, 'image/jpeg')).status).toBe(200);
+    const lecture = await fetch((await stockage.urlLecture(GROUPE, photo.cle)).url);
+    expect(new Uint8Array(await lecture.arrayBuffer())).toEqual(JPEG);
   });
 
   it("le bucket est privé : lecture refusée sans signature ou avec l'URL altérée", async () => {
     const envoi = await stockage.preparerEnvoi(GROUPE, { type: 'image/png', taille: PNG.length });
     await envoyer(envoi.url, PNG, 'image/png');
-    const signee = new URL((await stockage.urlLecture(GROUPE, envoi.cle)).url);
+    const { cle } = await stockage.validerEnvoi(GROUPE, envoi.cle);
+    const signee = new URL((await stockage.urlLecture(GROUPE, cle)).url);
     expect((await fetch(`${signee.origin}${signee.pathname}`)).status).toBe(403);
     signee.searchParams.set('X-Amz-Expires', '86400');
     expect((await fetch(signee)).status).toBe(403);
-    await stockage.supprimer(GROUPE, envoi.cle);
   });
 
   it("refuse un envoi d'une autre taille ou d'un autre type que ceux annoncés", async () => {
@@ -199,26 +267,38 @@ describe.skipIf(!garage)('StockagePhotos sur Garage', () => {
       taille: JPEG.length,
     });
     expect((await envoyer(envoi2.url, JPEG, 'text/html')).status).toBe(403);
-    expect(await codeErreur(stockage.verifierEnvoi(GROUPE, envoi.cle))).toBe('404 NON_TROUVE');
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, envoi.cle))).toBe('404 NON_TROUVE');
   });
 
-  it('supprime un fichier dont le contenu réel ne correspond pas au type annoncé', async () => {
+  it('efface un fichier dont le contenu réel ne correspond pas au type annoncé', async () => {
     const envoi = await stockage.preparerEnvoi(GROUPE, {
       type: 'image/jpeg',
       taille: TEXTE.length,
     });
     expect((await envoyer(envoi.url, TEXTE, 'image/jpeg')).status).toBe(200);
-    expect(await codeErreur(stockage.verifierEnvoi(GROUPE, envoi.cle))).toBe('400 PHOTO_INVALIDE');
-    expect(await codeErreur(stockage.verifierEnvoi(GROUPE, envoi.cle))).toBe('404 NON_TROUVE');
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, envoi.cle))).toBe('400 PHOTO_INVALIDE');
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, envoi.cle))).toBe('404 NON_TROUVE');
   });
 
   it('refuse un PNG envoyé sous une clé JPEG', async () => {
     const envoi = await stockage.preparerEnvoi(GROUPE, { type: 'image/jpeg', taille: PNG.length });
     await envoyer(envoi.url, PNG, 'image/jpeg');
-    expect(await codeErreur(stockage.verifierEnvoi(GROUPE, envoi.cle))).toBe('400 PHOTO_INVALIDE');
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, envoi.cle))).toBe('400 PHOTO_INVALIDE');
   });
 
-  it('la taille maximale partagée est de 5 Mo', () => {
-    expect(PHOTO_TAILLE_MAX).toBe(5 * 1024 * 1024);
+  it("refuse et efface un fichier de plus de 5 Mo déposé sous une clé d'envoi", async () => {
+    const cle = `envois/${GROUPE}/${randomUUID()}.jpg`;
+    const gros = new Uint8Array(PHOTO_TAILLE_MAX + 1);
+    gros.set(JPEG);
+    await interne.send(new PutObjectCommand({ Bucket: garage?.bucket, Key: cle, Body: gros }));
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, cle))).toBe('400 PHOTO_INVALIDE');
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, cle))).toBe('404 NON_TROUVE');
+  });
+
+  it('refuse et efface un fichier vide', async () => {
+    const cle = `envois/${GROUPE}/${randomUUID()}.png`;
+    await interne.send(new PutObjectCommand({ Bucket: garage?.bucket, Key: cle, Body: '' }));
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, cle))).toBe('400 PHOTO_INVALIDE');
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, cle))).toBe('404 NON_TROUVE');
   });
 });
