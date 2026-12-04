@@ -73,6 +73,10 @@ const VARIABLES_S3 = [
 ] as const;
 
 const schemaConfigComplete = schemaConfig.superRefine((config, ctx) => {
+  // En production, un lien d'invitation en clair exposerait son code.
+  if (config.NODE_ENV === 'production' && config.URL_LIENS?.startsWith('http:')) {
+    ctx.addIssue({ code: 'custom', path: ['URL_LIENS'], message: 'https exigé en production' });
+  }
   const presentes = VARIABLES_S3.filter((nom) => config[nom] !== undefined);
   if (presentes.length === 0 || presentes.length === VARIABLES_S3.length) return;
   for (const nom of VARIABLES_S3) {

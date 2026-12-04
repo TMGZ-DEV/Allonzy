@@ -120,4 +120,35 @@ describe('Lien d’invitation', () => {
     expect(await screen.findByText(/lien d’invitation est invalide/)).toBeTruthy();
     expect(acceptations()).toEqual([]);
   });
+
+  it('la déconnexion oublie l’invitation gardée (pas de reprise par le compte suivant)', async () => {
+    api.profil = null;
+    await sessionOuverte();
+    await renderRouter(routes, { initialUrl: `/invitation/${CODE}` });
+    expect(await screen.findByText('Crée ton profil')).toBeTruthy();
+    expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBe(CODE);
+
+    await fireEvent.press(screen.getByText('Se déconnecter'));
+    expect(await screen.findByText('Connexion')).toBeTruthy();
+    expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBeNull();
+  });
+
+  it('erreur réseau : « Réessayer » relance, « Aller à mes groupes » abandonne sans boucler', async () => {
+    api.invitations.set(CODE, [503, 'INDISPONIBLE', 'Service indisponible.']);
+    await sessionOuverte();
+    await renderRouter(routes, { initialUrl: `/invitation/${CODE}` });
+
+    expect(await screen.findByText('Service indisponible.')).toBeTruthy();
+    expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBeNull();
+    await invitationEnAttente.garder(CODE);
+    await fireEvent.press(screen.getByText('Réessayer'));
+    await waitFor(() => {
+      expect(acceptations()).toHaveLength(2);
+    });
+
+    await fireEvent.press(await screen.findByText('Aller à mes groupes'));
+    expect(await screen.findByText('Mes groupes')).toBeTruthy();
+    expect(screen).toHavePathname('/');
+    expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBeNull();
+  });
 });

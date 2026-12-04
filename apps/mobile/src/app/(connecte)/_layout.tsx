@@ -25,6 +25,14 @@ export default function DispositionConnectee() {
   if (!utilisateur.profilCree && !surCreation) {
     return <Redirect href="/creer-profil" />;
   }
+  if (utilisateur.profilCree && invitation === undefined) {
+    // Stockage pas encore lu : attendre plutôt que d'afficher la liste un instant.
+    return (
+      <Ecran>
+        <Chargement />
+      </Ecran>
+    );
+  }
   if (utilisateur.profilCree && invitation) {
     return <Redirect href={`/invitation/${invitation}`} />;
   }

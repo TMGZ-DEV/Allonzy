@@ -111,7 +111,13 @@ function Refus({
         libelle="Aller à mes groupes"
         variante="contour"
         onPress={() => {
-          router.replace('/');
+          // Quitter abandonne l'invitation : sinon la partie connectée y ramènerait aussitôt.
+          void invitationEnAttente
+            .oublier()
+            .catch(() => undefined)
+            .finally(() => {
+              router.replace('/');
+            });
         }}
       />
     </Ecran>

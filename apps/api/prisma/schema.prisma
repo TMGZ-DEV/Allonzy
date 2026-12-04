@@ -95,6 +95,8 @@ model JetonRafraichissement {
 }
 
 /// Lien d'invitation à un groupe (T14.4). Un seul lien actif par groupe : régénérer remplace l'ancien.
+/// En SQL seulement (migration 20261204180000_invitations) : index unique partiel
+/// « Invitation_un_actif_par_groupe » et contrainte « Invitation_expire_apres_creation ».
 model Invitation {
   id         String    @id @default(uuid()) @db.Uuid
   groupeId   String    @db.Uuid

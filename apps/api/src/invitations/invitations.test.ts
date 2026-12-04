@@ -148,23 +148,20 @@ describe.skipIf(!url)('liens d’invitation (allonzy_test)', () => {
     expect(await prisma.membre.count({ where: { groupeId } })).toBe(2);
   });
 
-  it('un ancien membre revient, sans retrouver un rôle d’administrateur', async () => {
+  it('un ancien membre (parti ou exclu) ne revient pas par un lien', async () => {
     const { groupeId, invitation } = await nouvelleInvitation();
     const ancien = await utilisateur();
+    const partiLe = new Date();
     await prisma.membre.create({
       data: {
         groupeId,
         utilisateurId: ancien.id,
-        role: RoleMembre.ADMIN,
         rejointLe: new Date(Date.now() - 60_000),
-        partiLe: new Date(),
+        partiLe,
       },
     });
-    await accepter(ancien.jeton, invitation.code).expect(200);
-    expect(await adhesion(groupeId, ancien.id)).toMatchObject({
-      role: RoleMembre.MEMBRE,
-      partiLe: null,
-    });
+    expect(code(await accepter(ancien.jeton, invitation.code).expect(409))).toBe('ANCIEN_MEMBRE');
+    expect(await adhesion(groupeId, ancien.id)).toMatchObject({ partiLe });
   });
 
   it('un lien régénéré est refusé avec un message clair ; le nouveau fonctionne', async () => {
@@ -208,6 +205,30 @@ describe.skipIf(!url)('liens d’invitation (allonzy_test)', () => {
     const invite = await utilisateur();
     await accepter(invite.jeton, invitation.code).send({ groupeId: randomUUID() }).expect(400);
   });
+});
+
+describe.skipIf(!url)('limite de débit des acceptations (allonzy_test)', () => {
+  it('refuse en 429 au-delà de la limite par IP, même avec des codes inconnus', async () => {
+    const prisma = preparerBaseDeTest(url);
+    const jetons = new JetonsAcces(SECRET);
+    const app = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(
+        routesInvitations(new ServiceInvitations(prisma), prisma, jetons, {
+          generationParIp: 1,
+          acceptationParIp: 2,
+        }),
+      );
+    });
+    const jeton = await jetons.signer(randomUUID());
+    const essai = () =>
+      request(app)
+        .post(`/api/v1/invitations/${'B'.repeat(22)}/accepter`)
+        .set('Authorization', `Bearer ${jeton}`);
+    await essai().expect(404);
+    await essai().expect(404);
+    expect(code(await essai().expect(429))).toBe('TROP_DE_TENTATIVES');
+    await prisma.$disconnect();
+  }, 60_000);
 });
 
 describe('lien sans URL_LIENS', () => {

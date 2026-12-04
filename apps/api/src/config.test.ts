@@ -39,6 +39,10 @@ describe('chargerConfig', () => {
       ANDROID_EMPREINTES_SHA256: [empreinte, empreinte],
     });
     expect(() => chargerConfig({ ...BASE, URL_LIENS: 'ftp://a.test' })).toThrow('URL_LIENS');
+    expect(chargerConfig({ ...BASE, URL_LIENS: 'http://a.test' }).URL_LIENS).toBe('http://a.test');
+    expect(() =>
+      chargerConfig({ ...BASE, NODE_ENV: 'production', URL_LIENS: 'http://a.test' }),
+    ).toThrow('URL_LIENS');
     expect(() => chargerConfig({ ...BASE, APPLE_TEAM_ID: 'abc' })).toThrow('APPLE_TEAM_ID');
     expect(() => chargerConfig({ ...BASE, ANDROID_EMPREINTES_SHA256: 'AB:CD' })).toThrow(
       'ANDROID_EMPREINTES_SHA256',

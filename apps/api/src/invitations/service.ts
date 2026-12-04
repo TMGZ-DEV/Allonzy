@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { type AdhesionInvitation, CHEMIN_INVITATION, DUREE_INVITATION_MS } from '@allonzy/shared';
 
-import { Prisma, type PrismaClient, RoleMembre } from '../base';
+import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
 
 /** Empreinte SHA-256 d'un code : seule forme stockée en base. */
@@ -74,7 +74,7 @@ export class ServiceInvitations {
 
   /**
    * Fait rejoindre le groupe du code à l'utilisateur connecté. Déjà membre : rien ne change.
-   * Ancien membre : il revient comme simple membre. Un code inconnu, expiré ou remplacé est refusé
+   * Ancien membre (parti ou exclu) : refusé. Un code inconnu, expiré ou remplacé est refusé
    * avec un message qui dit pourquoi (le code a 128 bits : distinguer ces cas ne révèle rien).
    */
   async accepter(code: string, utilisateurId: string): Promise<AdhesionInvitation> {
@@ -112,11 +112,15 @@ export class ServiceInvitations {
       select: { id: true, partiLe: true },
     });
     if (existant?.partiLe) {
-      await this.prisma.membre.updateMany({
-        where: { id: existant.id, partiLe: { not: null } },
-        data: { partiLe: null, rejointLe: this.maintenant(), role: RoleMembre.MEMBRE },
-      });
-    } else if (!existant) {
+      // Départ ou exclusion : le schéma ne les distingue pas encore. Le plus sûr est de refuser,
+      // pour qu'un membre exclu ne revienne pas avec un lien gardé ; l'administrateur le rajoute (#9).
+      throw new ErreurApi(
+        409,
+        'ANCIEN_MEMBRE',
+        'Tu as quitté ce groupe : demande à son administrateur de t’y ajouter à nouveau.',
+      );
+    }
+    if (!existant) {
       try {
         await this.prisma.membre.create({ data: { groupeId, utilisateurId } });
       } catch (err) {
