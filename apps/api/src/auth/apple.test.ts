@@ -138,6 +138,9 @@ const cleDeveloppeur = {
   clePrivee: await exportPKCS8(paireCle.privateKey),
 };
 
+/** Jeton d'identité rendu par Apple avec l'échange du code. */
+const jetonDuCode = await jetonApple();
+
 /** Faux serveur d'Apple : rend les réponses données dans l'ordre et garde les requêtes. */
 function fauxApple(...reponses: (Response | Error)[]) {
   const appels: { url: string; champs: URLSearchParams }[] = [];
@@ -155,10 +158,18 @@ function fauxApple(...reponses: (Response | Error)[]) {
 describe('RevocateurApple', () => {
   it('échange le code puis révoque le jeton obtenu, avec un secret client signé par notre clé', async () => {
     const apple = fauxApple(
-      Response.json({ refresh_token: 'rafraichissement-apple', access_token: 'acces' }),
+      Response.json({
+        refresh_token: 'rafraichissement-apple',
+        access_token: 'acces',
+        id_token: await jetonApple(),
+      }),
       new Response(null, { status: 200 }),
     );
-    await new RevocateurApple(cleDeveloppeur, apple.appeler).revoquer(BUNDLE, 'code-123');
+    await new RevocateurApple(cleDeveloppeur, apple.appeler).revoquer(
+      BUNDLE,
+      'code-123',
+      '001234.abcd',
+    );
 
     const [echange, revocation] = apple.appels;
     expect(echange?.url).toBe('https://appleid.apple.com/auth/token');
@@ -187,7 +198,7 @@ describe('RevocateurApple', () => {
   it('refuse (401) un code expiré ou déjà utilisé, sans rien révoquer', async () => {
     const apple = fauxApple(Response.json({ error: 'invalid_grant' }, { status: 400 }));
     await expect(
-      new RevocateurApple(cleDeveloppeur, apple.appeler).revoquer(BUNDLE, 'vieux'),
+      new RevocateurApple(cleDeveloppeur, apple.appeler).revoquer(BUNDLE, 'vieux', '001234.abcd'),
     ).rejects.toMatchObject({ statut: 401, code: 'CODE_APPLE_INVALIDE' });
     expect(apple.appels).toHaveLength(1);
   });
@@ -198,13 +209,35 @@ describe('RevocateurApple', () => {
     ['réponse sans jeton', [Response.json({})]],
     [
       'révocation refusée',
-      [Response.json({ refresh_token: 'r' }), new Response(null, { status: 500 })],
+      [
+        Response.json({ refresh_token: 'r', id_token: jetonDuCode }),
+        new Response(null, { status: 500 }),
+      ],
     ],
   ])('répond 503 si %s', async (_cas, reponses) => {
     const apple = fauxApple(...reponses);
     await expect(
-      new RevocateurApple(cleDeveloppeur, apple.appeler).revoquer(BUNDLE, 'code'),
+      new RevocateurApple(cleDeveloppeur, apple.appeler).revoquer(BUNDLE, 'code', '001234.abcd'),
     ).rejects.toMatchObject({ statut: 503, code: 'APPLE_INDISPONIBLE' });
+  });
+
+  it('refuse (403) un code d’un autre compte Apple, sans révoquer', async () => {
+    const apple = fauxApple(
+      Response.json({ refresh_token: 'r', id_token: await jetonApple({ sub: 'autre' }) }),
+    );
+    await expect(
+      new RevocateurApple(cleDeveloppeur, apple.appeler).revoquer(BUNDLE, 'code', '001234.abcd'),
+    ).rejects.toMatchObject({ statut: 403, code: 'IDENTITE_APPLE_AUTRE' });
+    expect(apple.appels).toHaveLength(1);
+  });
+
+  it('répond 503 avec une clé privée mal formée, sans appeler Apple', async () => {
+    const apple = fauxApple();
+    const cle = { ...cleDeveloppeur, clePrivee: '-----BEGIN PRIVATE KEY-----\nabc' };
+    await expect(
+      new RevocateurApple(cle, apple.appeler).revoquer(BUNDLE, 'code', '001234.abcd'),
+    ).rejects.toMatchObject({ statut: 503 });
+    expect(apple.appels).toHaveLength(0);
   });
 
   it('n’est créé qu’avec la clé complète', () => {
@@ -369,7 +402,7 @@ describe.skipIf(!url)('POST /auth/apple et révocation (allonzy_test)', () => {
         'code-frais',
         { revoquer } as unknown as RevocateurApple,
       );
-      expect(revoquer).toHaveBeenCalledWith(BUNDLE, 'code-frais');
+      expect(revoquer).toHaveBeenCalledWith(BUNDLE, 'code-frais', compte.sub);
       expect(await prisma.identiteExterne.count({ where: { sujet: compte.sub } })).toBe(0);
     });
 

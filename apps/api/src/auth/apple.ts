@@ -1,5 +1,6 @@
 import {
   createRemoteJWKSet,
+  decodeJwt,
   errors,
   importPKCS8,
   type JWTVerifyGetKey,
@@ -90,9 +91,9 @@ export interface CleApple {
 }
 
 /**
- * Révocation de l'accès Apple, exigée par l'App Store à la suppression du compte. Apple ne
- * révoque qu'un jeton de rafraîchissement : le code d'autorisation d'une connexion Apple
- * récente est échangé puis le jeton obtenu est révoqué aussitôt (aucun jeton Apple n'est gardé).
+ * Révocation de l'accès Apple, exigée par l'App Store à la suppression du compte. Apple révoque
+ * un jeton qu'il a émis : le code d'autorisation d'une connexion Apple récente est échangé
+ * contre un jeton de rafraîchissement, révoqué aussitôt (aucun jeton Apple n'est gardé).
  */
 export class RevocateurApple {
   constructor(
@@ -103,7 +104,10 @@ export class RevocateurApple {
 
   /** Secret client : JWT court signé par notre clé, exigé par Apple à chaque appel. */
   private async secretClient(clientId: string): Promise<string> {
-    const cle = await importPKCS8(this.cle.clePrivee, 'ES256');
+    // Clé mal formée : erreur de configuration, pas une erreur 500 brute pour l'utilisateur.
+    const cle = await importPKCS8(this.cle.clePrivee, 'ES256').catch(() => {
+      throw indisponible();
+    });
     return new SignJWT({})
       .setProtectedHeader({ alg: 'ES256', kid: this.cle.cleId })
       .setIssuer(this.cle.equipeId)
@@ -127,8 +131,11 @@ export class RevocateurApple {
     }
   }
 
-  /** Échange `codeAutorisation` (reçu par l'application `clientId`) et révoque le jeton obtenu. */
-  async revoquer(clientId: string, codeAutorisation: string): Promise<void> {
+  /**
+   * Échange `codeAutorisation` (reçu par l'application `clientId`) et révoque le jeton obtenu,
+   * seulement si le code appartient bien au compte Apple `sujet`.
+   */
+  async revoquer(clientId: string, codeAutorisation: string, sujet: string): Promise<void> {
     const secret = await this.secretClient(clientId);
     const echange = await this.poster('/auth/token', {
       client_id: clientId,
@@ -142,11 +149,21 @@ export class RevocateurApple {
     }
     if (!echange.ok) throw indisponible();
     const corps: unknown = await echange.json().catch(() => null);
-    const jeton =
-      corps && typeof corps === 'object' && 'refresh_token' in corps
-        ? corps.refresh_token
-        : undefined;
+    const { refresh_token: jeton, id_token: jetonIdentite } =
+      corps && typeof corps === 'object'
+        ? (corps as { refresh_token?: unknown; id_token?: unknown })
+        : {};
     if (typeof jeton !== 'string' || !jeton) throw indisponible();
+    // Jeton d'identité reçu directement d'Apple (HTTPS) : décodé sans revérifier la signature.
+    let sujetDuCode: unknown;
+    try {
+      sujetDuCode = typeof jetonIdentite === 'string' ? decodeJwt(jetonIdentite).sub : undefined;
+    } catch {
+      sujetDuCode = undefined;
+    }
+    if (sujetDuCode !== sujet) {
+      throw new ErreurApi(403, 'IDENTITE_APPLE_AUTRE', 'Ce compte Apple n’est pas relié au tien.');
+    }
 
     const revocation = await this.poster('/auth/revoke', {
       client_id: clientId,

@@ -138,6 +138,10 @@ const schemaConfigComplete = schemaConfig.superRefine((config, ctx) => {
   if (config.NODE_ENV === 'production' && config.URL_LIENS?.startsWith('http:')) {
     ctx.addIssue({ code: 'custom', path: ['URL_LIENS'], message: 'https exigé en production' });
   }
+  // Expo Go (bundle d'Expo) ne sert qu'aux essais : en production, seul notre bundle est admis.
+  if (config.NODE_ENV === 'production' && config.APPLE_CLIENT_IDS.includes('host.exp.Exponent')) {
+    ctx.addIssue({ code: 'custom', path: ['APPLE_CLIENT_IDS'], message: 'Expo Go interdit' });
+  }
   exigerToutesOuAucune(config, VARIABLES_S3, ctx);
   exigerToutesOuAucune(config, VARIABLES_CLE_APPLE, ctx, ['APPLE_CLE_ID', 'APPLE_CLE_PRIVEE']);
 });

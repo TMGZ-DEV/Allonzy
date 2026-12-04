@@ -207,7 +207,7 @@ export class ServiceAuth {
     if (!relie) {
       throw new ErreurApi(403, 'IDENTITE_APPLE_AUTRE', 'Ce compte Apple n’est pas relié au tien.');
     }
-    await revocateur.revoquer(identite.clientId, codeAutorisation);
+    await revocateur.revoquer(identite.clientId, codeAutorisation, identite.sujet);
     await this.prisma.identiteExterne.delete({ where: { id: relie.id } });
   }
 

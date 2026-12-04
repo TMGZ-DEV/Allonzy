@@ -1,5 +1,5 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { PRENOM_MAX } from '@allonzy/shared';
@@ -45,6 +45,8 @@ export function ConnexionApple({ plateforme = Platform.OS }: { plateforme?: type
 
 function BoutonApple() {
   const { connecterApple } = useSession();
+  // Apple ne donne le prénom qu'une fois : gardé jusqu'à une connexion réussie, pour un réessai.
+  const prenomRecu = useRef<string | null>(null);
   const theme = useTheme();
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -62,9 +64,12 @@ function BoutonApple() {
       });
       if (!reponse.identityToken) throw new Error('jeton Apple absent');
       // Apple ne donne le nom qu'à la première autorisation : l'API le garde à la création.
-      const prenom = reponse.fullName?.givenName?.trim().slice(0, PRENOM_MAX) ?? '';
+      const nom = Array.from(reponse.fullName?.givenName?.trim() ?? '')
+        .slice(0, PRENOM_MAX)
+        .join('');
+      if (nom !== '') prenomRecu.current = nom;
       // Succès : la session ouverte, la navigation quitte cet écran.
-      await connecterApple(reponse.identityToken, prenom === '' ? null : prenom);
+      await connecterApple(reponse.identityToken, prenomRecu.current);
     } catch (err) {
       if (!estAnnulation(err)) {
         setErreur(err instanceof ErreurClientApi ? err.message : ERREUR_GENERIQUE);

@@ -34,6 +34,9 @@ describe('chargerConfig', () => {
     expect(() => chargerConfig({ ...BASE, APPLE_CLIENT_IDS: 'pas un bundle' })).toThrow(
       'APPLE_CLIENT_IDS',
     );
+    expect(() =>
+      chargerConfig({ ...BASE, NODE_ENV: 'production', APPLE_CLIENT_IDS: 'host.exp.Exponent' }),
+    ).toThrow('APPLE_CLIENT_IDS');
     const cle = {
       APPLE_TEAM_ID: 'ABCDE12345',
       APPLE_CLE_ID: 'FGHIJ67890',

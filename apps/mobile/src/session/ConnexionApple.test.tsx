@@ -112,6 +112,24 @@ describe('Continuer avec Apple', () => {
     expect(screen).toHavePathname('/connexion');
   });
 
+  it('garde le prénom d’Apple pour un réessai après un refus de l’API', async () => {
+    await continuerAvecApple({ identityToken: 'apple-refuse', fullName: { givenName: 'Ana' } });
+    expect(await screen.findByText('Connexion Apple refusée.')).toBeTruthy();
+
+    apple.resultat = { identityToken: 'apple-nouveau', fullName: null };
+    await fireEvent.press(screen.getByText('Continuer avec Apple'));
+
+    expect(await screen.findByText('Crée ton profil')).toBeTruthy();
+    expect(corpsApple()).toEqual({ jetonIdentite: 'apple-refuse', prenom: 'Ana' });
+    const dernier = api.fetch.mock.calls.filter(
+      ([url]) => typeof url === 'string' && url.endsWith('/auth/apple'),
+    )[1];
+    expect(JSON.parse(dernier?.[1]?.body as string)).toEqual({
+      jetonIdentite: 'apple-nouveau',
+      prenom: 'Ana',
+    });
+  });
+
   it('ne dit rien quand la fenêtre d’Apple est fermée, et n’appelle pas l’API', async () => {
     await continuerAvecApple(Object.assign(new Error('annulé'), { code: 'ERR_REQUEST_CANCELED' }));
 
