@@ -110,10 +110,16 @@ export function creerTempsReel(
 
     socket.on('groupe:rejoindre', (corps, accuse) => {
       traiter(socket, limite, corps, accuse, async (groupeId) => {
-        const membre = await trouverAdhesion(prisma, groupeId, socket.data.utilisateurId);
+        const refus = echec('ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.');
         // Même réponse que le groupe existe ou non.
-        if (!membre) return echec('ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.');
+        if (!(await trouverAdhesion(prisma, groupeId, socket.data.utilisateurId))) return refus;
         await socket.join(salonGroupe(groupeId));
+        // Second contrôle après le join : une exclusion (retirerDuGroupe) passée entre les deux
+        // n'aurait pas retiré ce socket, encore hors du salon.
+        if (!(await trouverAdhesion(prisma, groupeId, socket.data.utilisateurId))) {
+          await socket.leave(salonGroupe(groupeId));
+          return refus;
+        }
         return { ok: true };
       });
     });

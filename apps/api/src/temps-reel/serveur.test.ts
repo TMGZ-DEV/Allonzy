@@ -101,7 +101,13 @@ describe('temps réel : connexion', () => {
 
   it('refuse un jeton invalide, signé par un autre secret ou mal formé', async () => {
     const autre = await new JetonsAcces('autre-secret-'.padEnd(48, 'y')).signer(randomUUID());
-    for (const auth of [{ jeton: 'abc' }, { jeton: autre }, { jeton: 42 }, { token: 'x' }]) {
+    for (const auth of [
+      { jeton: 'abc' },
+      { jeton: autre },
+      { jeton: 42 },
+      { token: 'x' },
+      { jeton: '' },
+    ]) {
       expect(await issue(garder(client(url, auth)))).toBe('NON_AUTHENTIFIE');
     }
   });

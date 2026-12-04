@@ -6,8 +6,13 @@ import { schemaIdentifiant } from './formats';
 /** Chemin Socket.IO, sous le préfixe de l'API. */
 export const CHEMIN_TEMPS_REEL = '/api/v1/temps-reel';
 
-/** Authentification au handshake : `io(url, { path: CHEMIN_TEMPS_REEL, auth: { jeton } })`, jeton d'accès. */
-export const schemaAuthTempsReel = z.strictObject({ jeton: z.string().min(1).max(4096) });
+/**
+ * Authentification au handshake par le jeton d'accès. Le serveur coupe la connexion à son
+ * expiration : passer `auth` en fonction pour relire le jeton renouvelé à chaque reconnexion,
+ * `io(url, { path: CHEMIN_TEMPS_REEL, auth: (cb) => cb({ jeton: jetonCourant() }) })`.
+ * Objet non strict : un champ ajouté plus tard ne cassera pas les anciens clients.
+ */
+export const schemaAuthTempsReel = z.object({ jeton: z.string().min(1).max(4096) });
 export type AuthTempsReel = z.infer<typeof schemaAuthTempsReel>;
 
 /** Corps des événements `groupe:rejoindre` et `groupe:quitter`. */
