@@ -19,7 +19,8 @@ export interface EtatRequeteProps<T> {
  */
 export function EtatRequete<T>({ requete, children, vide }: EtatRequeteProps<T>) {
   if (requete.isPending) return <Chargement />;
-  if (requete.isError) {
+  // Un rafraîchissement en échec garde les données déjà chargées à l'écran.
+  if (requete.isError && requete.data === undefined) {
     return (
       <EtatErreur
         message={messageErreur(requete.error)}
@@ -29,6 +30,7 @@ export function EtatRequete<T>({ requete, children, vide }: EtatRequeteProps<T>)
       />
     );
   }
+  if (requete.data === undefined) return <Chargement />;
   if (vide?.estVide(requete.data)) {
     const { estVide: _estVide, ...props } = vide;
     return <EtatVide {...props} />;

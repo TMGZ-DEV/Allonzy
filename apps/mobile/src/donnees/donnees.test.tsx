@@ -1,5 +1,5 @@
 import type { UtilisateurConnecte } from '@allonzy/shared';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -16,6 +16,7 @@ import {
   EtatRequete,
   FournisseurDonnees,
   messageErreur,
+  useCreerProfil,
   useMoi,
   useTirerPourRafraichir,
 } from '.';
@@ -24,6 +25,10 @@ const URL = 'http://api.test/api/v1';
 
 let api: ApiSimulee;
 let client: ClientApi;
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 beforeEach(() => {
   // Session déjà ouverte : un jeton de rafraîchissement valide est stocké.
@@ -204,7 +209,47 @@ describe('invalidation après une modification', () => {
   });
 });
 
+describe('création du profil', () => {
+  it('useCreerProfil relit l’utilisateur connecté', async () => {
+    api.profil = null;
+    function Creation() {
+      const creer = useCreerProfil();
+      return (
+        <Texte
+          onPress={() => {
+            creer.mutate({ pseudo: 'zoe', prenom: null, bio: null });
+          }}
+        >
+          Créer mon profil
+        </Texte>
+      );
+    }
+    await monter(
+      <>
+        <EcranMoi />
+        <Creation />
+      </>,
+    );
+    expect(await screen.findByText('voyageur_0a1b2c')).toBeTruthy();
+    const avant = appelsMoi();
+
+    await fireEvent.press(screen.getByText('Créer mon profil'));
+    expect(await screen.findByText('zoe')).toBeTruthy();
+    expect(appelsMoi()).toBeGreaterThan(avant);
+  });
+});
+
 describe('rafraîchissement', () => {
+  it('garde les données affichées si un rafraîchissement échoue', async () => {
+    await monter(<EcranMoi />);
+    expect(await screen.findByText('lea')).toBeTruthy();
+    api.fetch.mockRejectedValue(new TypeError('Network request failed'));
+
+    await act(tirerPourRafraichir);
+    expect(screen.getByText('lea')).toBeTruthy();
+    expect(screen.queryByText('Réessayer')).toBeNull();
+  });
+
   it('tirer-pour-rafraîchir relit les données', async () => {
     await monter(<EcranMoi />);
     expect(await screen.findByText('lea')).toBeTruthy();
@@ -234,7 +279,6 @@ describe('rafraîchissement', () => {
     });
     expect(await screen.findByText('lea_v')).toBeTruthy();
     expect(appelsMoi()).toBe(avant + 1);
-    jest.restoreAllMocks();
   });
 });
 
@@ -279,10 +323,12 @@ describe('session', () => {
       </>,
     );
     await screen.findByText('lea');
-    const [cache] = caches;
-    expect(cache?.getQueryData(cles.moi)).toBeTruthy();
+    const [ancien] = caches;
+    expect(ancien?.getQueryData(cles.moi)).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Se déconnecter'));
-    expect(cache?.getQueryData(cles.moi)).toBeUndefined();
+    expect(caches.at(-1)).not.toBe(ancien);
+    expect(caches.at(-1)?.getQueryData(cles.moi)).toBeUndefined();
+    expect(ancien?.getQueryData(cles.moi)).toBeUndefined();
   });
 });

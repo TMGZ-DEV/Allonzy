@@ -24,17 +24,25 @@ export function suivrePremierPlan(): void {
 
 /** Cache des requêtes partagé par tous les écrans, à placer sous FournisseurSession. */
 export function FournisseurDonnees({ children }: { children: ReactNode }) {
-  const [client] = useState(creerClientRequetes);
   const { connecte } = useSession();
+  const [etat, setEtat] = useState(() => ({ client: creerClientRequetes(), connecte }));
+  // Déconnexion ou session perdue : un cache neuf dès ce rendu, rien du compte précédent
+  // ne reste lisible (l'ancien est vidé juste après).
+  if (etat.connecte !== connecte) {
+    setEtat({ client: connecte ? etat.client : creerClientRequetes(), connecte });
+  }
+  const { client } = etat;
 
   useEffect(() => {
     suivrePremierPlan();
   }, []);
 
-  // Déconnexion ou session perdue : rien des données du compte précédent ne reste en cache.
-  useEffect(() => {
-    if (!connecte) client.clear();
-  }, [connecte, client]);
+  useEffect(
+    () => () => {
+      client.clear();
+    },
+    [client],
+  );
 
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

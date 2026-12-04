@@ -11,4 +11,6 @@ Décidé par l'agent (pilote auto)
 - Données fraîches 30 s ; nouvel essai (2 au plus) seulement sur erreur réseau ou 5xx ; relecture au retour au premier plan (`AppState`) ; `Ecran` accepte `rafraichir` pour le tirer-pour-rafraîchir.
 - Cache vidé à la déconnexion ou à la perte de session.
 
-**Raison** : bibliothèque standard de React Native, gère cache, invalidation et premier plan sans code maison ; gratuite, sans service externe. Pas de cache hors ligne persistant pour l'instant.
+**Raison** : bibliothèque standard de React Native, gère cache, invalidation et premier plan sans code maison ; gratuite, sans service externe. Écartés : SWR (mutations et invalidation par préfixe moins complètes), état maison (tout à réécrire).
+
+**Pas pour l'instant** : cache hors ligne persistant, relance à la reconnexion réseau (`onlineManager` demanderait NetInfo).
