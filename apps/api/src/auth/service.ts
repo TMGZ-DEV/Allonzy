@@ -29,12 +29,25 @@ const identifiantsInvalides = () =>
 const sessionInvalide = () =>
   new ErreurApi(401, 'SESSION_INVALIDE', 'Session expirée, reconnecte-toi.');
 
-const compteExistant = () =>
-  new ErreurApi(
+const NOMS_FOURNISSEURS: Record<FournisseurIdentite, string> = { GOOGLE: 'Google', APPLE: 'Apple' };
+
+/**
+ * Refus de relier une identité au compte qui porte déjà cet e-mail : on indique la méthode
+ * d'origine du compte (le message ne sort que si le fournisseur a prouvé posséder cet e-mail).
+ */
+function compteExistant(compte: {
+  motDePasseHash: string | null;
+  identites: { fournisseur: FournisseurIdentite }[];
+}): ErreurApi {
+  const methodes = compte.identites.map((i) => NOMS_FOURNISSEURS[i.fournisseur]);
+  if (compte.motDePasseHash) methodes.unshift('ton e-mail et ton mot de passe');
+  const methode = methodes.length > 0 ? methodes.join(' ou ') : 'ta méthode habituelle';
+  return new ErreurApi(
     409,
     'COMPTE_EXISTANT',
-    'Un compte existe déjà avec cet e-mail : connecte-toi avec ton e-mail et ton mot de passe.',
+    `Un compte existe déjà avec cet e-mail : connecte-toi avec ${methode}.`,
   );
+}
 
 /** Pseudo provisoire, remplacé à la création du profil (T01.1, #2). */
 function pseudoProvisoire(): string {
@@ -65,7 +78,9 @@ export class ServiceAuth {
   /**
    * Crée le compte si l'e-mail est libre. Ne dit jamais si l'e-mail existait déjà :
    * le client enchaîne avec la connexion, qui échoue sans plus de détail si le compte
-   * appartenait à quelqu'un d'autre.
+   * appartenait à quelqu'un d'autre. Un compte existant (créé par Google ou Apple notamment)
+   * n'est jamais modifié : aucun mot de passe ne lui est attribué ici (T15.3) ; seul un lien
+   * envoyé à l'adresse (T15.6) le permettra.
    */
   async inscrire({ email, motDePasse }: Inscription): Promise<void> {
     const motDePasseHash = await bcrypt.hash(motDePasse, this.cout);
@@ -109,7 +124,8 @@ export class ServiceAuth {
    * Connexion par une identité Google déjà vérifiée (voir `VerificateurGoogle`). Première fois :
    * compte créé sans mot de passe, avec l'e-mail vérifié par Google et un pseudo provisoire
    * (le mobile enchaîne sur la création du profil). Si l'e-mail appartient déjà à un compte
-   * qui n'est pas relié à ce compte Google, refus (409) : la fusion relève de T15.3 (#124).
+   * dont l'e-mail est vérifié, ce compte Google lui est relié (T15.3) ; sinon refus (409)
+   * invitant à se connecter avec la méthode d'origine.
    */
   async connecterAvecGoogle(identite: IdentiteGoogle): Promise<JetonsSession> {
     return this.connecterAvecIdentite(
@@ -154,22 +170,55 @@ export class ServiceAuth {
         if (relie.utilisateur.supprimeLe) throw identifiantsInvalides();
         return this.emettre(relie.utilisateur.id, randomUUID());
       }
-      // Création : un e-mail vérifié par le fournisseur est exigé.
+      // Fusion ou création : un e-mail vérifié par le fournisseur est exigé.
       const email = schemaEmail.safeParse(emailFournisseur);
       if (!email.success) throw jetonInvalide();
       const existant = await this.prisma.utilisateur.findUnique({
         where: { email: email.data },
-        select: { supprimeLe: true },
+        select: {
+          id: true,
+          supprimeLe: true,
+          emailVerifieLe: true,
+          motDePasseHash: true,
+          identites: { select: { fournisseur: true } },
+        },
       });
       // Compte supprimé dont l'e-mail n'aurait pas été effacé : pas de « connecte-toi avec ton mot de passe ».
       if (existant?.supprimeLe) throw identifiantsInvalides();
-      if (existant) throw compteExistant();
 
-      const pseudo = pseudoProvisoire();
       try {
+        if (existant) {
+          // Fusion automatique seulement si l'e-mail est vérifié des deux côtés (fournisseur et
+          // compte), et jamais un second compte du même fournisseur sur un même compte Allonzy.
+          // Autre compte du même fournisseur (adresse réattribuée ?) : refus sans lister les méthodes.
+          if (existant.identites.some((i) => i.fournisseur === fournisseur)) {
+            throw compteExistant({ motDePasseHash: null, identites: [] });
+          }
+          if (!existant.emailVerifieLe) throw compteExistant(existant);
+          const jetons = await this.prisma.$transaction(async (tx) => {
+            // Verrou sur le compte, relu : une suppression ou un retrait de la vérification
+            // concurrents passent avant ou après la fusion, jamais entre la lecture et le lien.
+            const verrou = await tx.$queryRaw<{ id: string }[]>`
+              SELECT "id" FROM "Utilisateur"
+              WHERE "id" = ${existant.id}::uuid AND "supprimeLe" IS NULL
+                AND "emailVerifieLe" IS NOT NULL AND "email" = ${email.data}
+              FOR UPDATE`;
+            if (verrou.length === 0) return null;
+            await tx.identiteExterne.create({
+              data: { ...cle, utilisateurId: existant.id },
+              select: { id: true },
+            });
+            return this.emettre(existant.id, randomUUID(), tx);
+          });
+          if (!jetons) throw identifiantsInvalides();
+          return jetons;
+        }
+
+        const pseudo = pseudoProvisoire();
         const cree = await this.prisma.utilisateur.create({
           data: {
             email: email.data,
+            emailVerifieLe: new Date(),
             pseudo,
             pseudoCle: pseudo,
             prenom,
