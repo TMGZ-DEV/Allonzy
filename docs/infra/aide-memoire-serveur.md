@@ -59,7 +59,7 @@ Services : `db`, `garage`, `uptime-kuma`, `api`.
 | Base | `allonzy_api` ; migrations appliquées à chaque démarrage |
 
 - Déployer la version de `develop` : `git -C ../app pull` puis `docker compose up -d --build api`.
-- Publication HTTPS (une fois, avec sudo) : `sudo tailscale serve --bg --https=8445 http://127.0.0.1:3000`. Jamais `tailscale funnel` sur ce port.
+- Publication HTTPS (faite, persistante avec `--bg`) : `sudo tailscale serve --bg --https=8445 http://127.0.0.1:3000`. Jamais `tailscale funnel` sur ce port.
 - Santé : `curl -s http://127.0.0.1:3000/api/v1/health`. Elle ne teste pas encore la base ; sonde Kuma « API » de type mot-clé sur cette adresse (`http://api:3000/...`).
 - Création de la base (déjà faite, une fois) : `docker compose exec db psql -U allonzy -d postgres -c "CREATE DATABASE allonzy_api OWNER allonzy"`.
 
