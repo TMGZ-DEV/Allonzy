@@ -17,6 +17,7 @@
     "@expo-google-fonts/dm-sans": "0.4.2",
     "@expo-google-fonts/nunito": "0.4.2",
     "expo": "58.0.16",
+    "expo-constants": "58.0.16",
     "expo-font": "58.0.9",
     "expo-linking": "58.0.17",
     "expo-router": "58.0.34",

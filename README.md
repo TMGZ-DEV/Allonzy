@@ -45,7 +45,7 @@ Depuis la racine :
 npm run start -w @allonzy/mobile
 ```
 
-Ou, depuis `apps/mobile/` : `npm run start`. Puis scannez le QR code affiché dans le terminal avec Expo Go.
+Ou, depuis `apps/mobile/` : `npm run start`. Puis scannez le QR code affiché dans le terminal avec Expo Go. L'app vise l'API du serveur de développement (Tailscale requis) ; `APP_ENV=local` vise l'API locale.
 
 ## API
 
@@ -71,4 +71,5 @@ Nouvelle migration : `npx prisma migrate dev --name <sujet>` dans `apps/api/`, s
 ## Documentation
 
 - [Serveur de développement](docs/infra/serveur-de-developpement.md) : rôle, architecture et impacts du serveur auto-hébergé.
+- [Installer l'app sur son téléphone](docs/infra/installer-app-telephone.md) : Expo Go, Tailscale et choix de l'API.
 - [Aide-mémoire du serveur](docs/infra/aide-memoire-serveur.md) : connexion, commandes et sauvegardes.
