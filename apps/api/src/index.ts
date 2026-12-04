@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 
 import { creerApplication } from './application';
+import { VerificateurApple } from './auth/apple';
 import { VerificateurGoogle } from './auth/google';
 import { JetonsAcces } from './auth/jetons';
 import { LIMITES_PAR_DEFAUT, routesAuth } from './auth/routes';
@@ -33,7 +34,11 @@ try {
         config.GOOGLE_CLIENT_IDS.length > 0
           ? new VerificateurGoogle(config.GOOGLE_CLIENT_IDS)
           : undefined;
-      api.use('/auth', routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google));
+      const apple =
+        config.APPLE_CLIENT_IDS.length > 0
+          ? new VerificateurApple(config.APPLE_CLIENT_IDS)
+          : undefined;
+      api.use('/auth', routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google, apple));
       api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
       api.use(
         routesInvitations(

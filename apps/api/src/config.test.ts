@@ -22,7 +22,34 @@ describe('chargerConfig', () => {
       S3_REGION: 'garage',
       ANDROID_EMPREINTES_SHA256: [],
       GOOGLE_CLIENT_IDS: [],
+      APPLE_CLIENT_IDS: [],
     });
+  });
+
+  it('lit la connexion Apple : bundles, clé de révocation complète ou absente', () => {
+    expect(
+      chargerConfig({ ...BASE, APPLE_CLIENT_IDS: 'com.tmgz.allonzy, host.exp.Exponent' })
+        .APPLE_CLIENT_IDS,
+    ).toEqual(['com.tmgz.allonzy', 'host.exp.Exponent']);
+    expect(() => chargerConfig({ ...BASE, APPLE_CLIENT_IDS: 'pas un bundle' })).toThrow(
+      'APPLE_CLIENT_IDS',
+    );
+    const cle = {
+      APPLE_TEAM_ID: 'ABCDE12345',
+      APPLE_CLE_ID: 'FGHIJ67890',
+      APPLE_CLE_PRIVEE: String.raw`-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----`,
+    };
+    expect(chargerConfig({ ...BASE, ...cle }).APPLE_CLE_PRIVEE).toBe(
+      '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----',
+    );
+    // Équipe seule : admise (liens d'invitation) ; clé incomplète : erreur sans la valeur.
+    expect(() => chargerConfig({ ...BASE, APPLE_TEAM_ID: 'ABCDE12345' })).not.toThrow();
+    expect(() => chargerConfig({ ...BASE, APPLE_CLE_PRIVEE: cle.APPLE_CLE_PRIVEE })).toThrow(
+      'APPLE_TEAM_ID (manquante), APPLE_CLE_ID (manquante).',
+    );
+    expect(() => chargerConfig({ ...BASE, ...cle, APPLE_CLE_PRIVEE: 'pas une clé' })).toThrow(
+      'APPLE_CLE_PRIVEE',
+    );
   });
 
   it('lit les identifiants clients Google et refuse ceux qui ne sont pas de Google', () => {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { Profil } from './profil';
+import { type Profil, schemaCreationProfil } from './profil';
 
 /** Longueur minimale du mot de passe, en caractères. */
 export const MOT_DE_PASSE_MIN = 10;
@@ -51,9 +51,19 @@ export const schemaConnexionGoogle = z.strictObject({
   jetonIdentite: z.string().min(1).max(4096),
 });
 
+/**
+ * Corps de POST /auth/apple : jeton d'identité rendu par Apple et prénom, qu'Apple ne transmet
+ * qu'à la première autorisation (gardé seulement à la création du compte).
+ */
+export const schemaConnexionApple = z.strictObject({
+  jetonIdentite: z.string().min(1).max(4096),
+  prenom: schemaCreationProfil.shape.prenom,
+});
+
 export type Inscription = z.infer<typeof schemaInscription>;
 export type Connexion = z.infer<typeof schemaConnexion>;
 export type ConnexionGoogle = z.infer<typeof schemaConnexionGoogle>;
+export type ConnexionApple = z.input<typeof schemaConnexionApple>;
 export type CorpsJetonRafraichissement = z.infer<typeof schemaJetonRafraichissement>;
 
 /** Réponse de la connexion et du renouvellement. */

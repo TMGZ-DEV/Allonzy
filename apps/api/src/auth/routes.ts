@@ -1,5 +1,6 @@
 import {
   schemaConnexion,
+  schemaConnexionApple,
   schemaConnexionGoogle,
   schemaInscription,
   schemaJetonRafraichissement,
@@ -9,6 +10,7 @@ import { ipKeyGenerator, rateLimit, type Options } from 'express-rate-limit';
 
 import { ErreurApi } from '../erreurs';
 import { entrees } from '../validation';
+import type { VerificateurApple } from './apple';
 import type { VerificateurGoogle } from './google';
 import type { JetonsAcces } from './jetons';
 import type { ServiceAuth } from './service';
@@ -98,6 +100,8 @@ export function routesAuth(
   limites: LimitesAuth = LIMITES_PAR_DEFAUT,
   /** Absent (GOOGLE_CLIENT_IDS vide) : la connexion Google répond 503. */
   google?: VerificateurGoogle,
+  /** Absent (APPLE_CLIENT_IDS vide) : la connexion Apple répond 503. */
+  apple?: VerificateurApple,
 ): Router {
   const routes = Router();
 
@@ -127,6 +131,14 @@ export function routesAuth(
     const identite = await google.verifier(jetonIdentite);
     if (!identite) throw new ErreurApi(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.');
     res.json(await service.connecterAvecGoogle(identite));
+  });
+
+  routes.post('/apple', limiteur(QUINZE_MINUTES, limites.connexionParIp), async (req, res) => {
+    const { jetonIdentite, prenom } = entrees(req, { corps: schemaConnexionApple }).corps;
+    if (!apple) throw new ErreurApi(503, 'APPLE_INDISPONIBLE', 'Connexion Apple indisponible.');
+    const identite = await apple.verifier(jetonIdentite);
+    if (!identite) throw new ErreurApi(401, 'JETON_APPLE_INVALIDE', 'Connexion Apple refusée.');
+    res.json(await service.connecterAvecApple(identite, prenom));
   });
 
   routes.post(

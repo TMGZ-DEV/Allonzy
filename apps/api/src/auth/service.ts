@@ -9,8 +9,9 @@ import {
 } from '@allonzy/shared';
 import bcrypt from 'bcryptjs';
 
-import { Prisma, type PrismaClient } from '../base';
+import { type FournisseurIdentite, Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
+import type { IdentiteApple, RevocateurApple } from './apple';
 import type { IdentiteGoogle } from './google';
 import {
   DUREE_ACCES_S,
@@ -111,10 +112,38 @@ export class ServiceAuth {
    * qui n'est pas relié à ce compte Google, refus (409) : la fusion relève de T15.3 (#124).
    */
   async connecterAvecGoogle(identite: IdentiteGoogle): Promise<JetonsSession> {
-    const email = schemaEmail.safeParse(identite.email);
-    if (!email.success)
-      throw new ErreurApi(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.');
-    const cle = { fournisseur: 'GOOGLE' as const, sujet: identite.sujet };
+    return this.connecterAvecIdentite(
+      'GOOGLE',
+      identite.sujet,
+      identite.email,
+      null,
+      () => new ErreurApi(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.'),
+    );
+  }
+
+  /**
+   * Connexion par une identité Apple déjà vérifiée (voir `VerificateurApple`), mêmes règles que
+   * Google. L'e-mail peut être un relais privé d'Apple. Apple ne donne le prénom qu'à la première
+   * autorisation : il est gardé dans le profil à la création du compte, ignoré ensuite.
+   */
+  async connecterAvecApple(identite: IdentiteApple, prenom: string | null): Promise<JetonsSession> {
+    return this.connecterAvecIdentite(
+      'APPLE',
+      identite.sujet,
+      identite.email,
+      prenom,
+      () => new ErreurApi(401, 'JETON_APPLE_INVALIDE', 'Connexion Apple refusée.'),
+    );
+  }
+
+  private async connecterAvecIdentite(
+    fournisseur: FournisseurIdentite,
+    sujet: string,
+    emailFournisseur: string | null,
+    prenom: string | null,
+    jetonInvalide: () => ErreurApi,
+  ): Promise<JetonsSession> {
+    const cle = { fournisseur, sujet };
 
     for (let essai = 0; essai < 3; essai++) {
       const relie = await this.prisma.identiteExterne.findUnique({
@@ -125,6 +154,9 @@ export class ServiceAuth {
         if (relie.utilisateur.supprimeLe) throw identifiantsInvalides();
         return this.emettre(relie.utilisateur.id, randomUUID());
       }
+      // Création : un e-mail vérifié par le fournisseur est exigé.
+      const email = schemaEmail.safeParse(emailFournisseur);
+      if (!email.success) throw jetonInvalide();
       const existant = await this.prisma.utilisateur.findUnique({
         where: { email: email.data },
         select: { supprimeLe: true },
@@ -136,7 +168,13 @@ export class ServiceAuth {
       const pseudo = pseudoProvisoire();
       try {
         const cree = await this.prisma.utilisateur.create({
-          data: { email: email.data, pseudo, pseudoCle: pseudo, identites: { create: cle } },
+          data: {
+            email: email.data,
+            pseudo,
+            pseudoCle: pseudo,
+            prenom,
+            identites: { create: cle },
+          },
           select: { id: true },
         });
         return await this.emettre(cree.id, randomUUID());
@@ -144,11 +182,33 @@ export class ServiceAuth {
         if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
           throw err;
         }
-        // Course (même compte Google ou même e-mail créé en parallèle) ou pseudo déjà pris :
+        // Course (même identité ou même e-mail créé en parallèle) ou pseudo déjà pris :
         // le tour suivant relit l'état de la base.
       }
     }
-    throw new Error('compte Google introuvable après 3 essais');
+    throw new Error(`compte ${fournisseur} introuvable après 3 essais`);
+  }
+
+  /**
+   * Révoque l'accès Apple d'un utilisateur, à appeler par la suppression du compte (T01.2, #3)
+   * avec une connexion Apple fraîche : `identite` (jeton vérifié) doit être celle reliée au compte,
+   * `codeAutorisation` vient de la même connexion. L'identité est ensuite déliée du compte.
+   */
+  async revoquerApple(
+    utilisateurId: string,
+    identite: IdentiteApple,
+    codeAutorisation: string,
+    revocateur: RevocateurApple,
+  ): Promise<void> {
+    const relie = await this.prisma.identiteExterne.findFirst({
+      where: { fournisseur: 'APPLE', sujet: identite.sujet, utilisateurId },
+      select: { id: true },
+    });
+    if (!relie) {
+      throw new ErreurApi(403, 'IDENTITE_APPLE_AUTRE', 'Ce compte Apple n’est pas relié au tien.');
+    }
+    await revocateur.revoquer(identite.clientId, codeAutorisation);
+    await this.prisma.identiteExterne.delete({ where: { id: relie.id } });
   }
 
   /**
