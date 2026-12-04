@@ -22,6 +22,8 @@ export interface Session {
   connecter: (identifiants: Connexion) => Promise<void>;
   /** Connexion avec le jeton d'identité Google ; le profil est à créer au premier passage. */
   connecterGoogle: (jetonIdentite: string) => Promise<void>;
+  /** Connexion avec le jeton d'identité Apple (prénom seulement à la première autorisation). */
+  connecterApple: (jetonIdentite: string, prenom: string | null) => Promise<void>;
   inscrire: (identifiants: Inscription) => Promise<void>;
   deconnecter: () => Promise<void>;
 }
@@ -84,6 +86,11 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
       },
       connecterGoogle: async (jetonIdentite) => {
         await client.connecterGoogle(jetonIdentite);
+        setUtilisateur(await lireUtilisateur(client));
+        setConnecte(true);
+      },
+      connecterApple: async (jetonIdentite, prenom) => {
+        await client.connecterApple(jetonIdentite, prenom);
         setUtilisateur(await lireUtilisateur(client));
         setConnecte(true);
       },

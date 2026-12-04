@@ -79,6 +79,29 @@ const schemaConfig = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().regex(/^[\w.-]+\.apps\.googleusercontent\.com$/))),
+  // Connexion Apple : identifiants d'application (bundle iOS, ex. com.tmgz.allonzy) admis comme
+  // audience du jeton, séparés par des virgules ; vide : connexion Apple refusée (503).
+  APPLE_CLIENT_IDS: z
+    .string()
+    .optional()
+    .transform((s) =>
+      (s ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/))),
+  // Clé « Sign in with Apple » (compte Apple Developer), pour révoquer l'accès à la suppression
+  // du compte : identifiant de la clé et contenu du .p8 (« \n » admis, secret), avec APPLE_TEAM_ID.
+  APPLE_CLE_ID: z
+    .string()
+    .regex(/^[A-Z0-9]{10}$/)
+    .optional(),
+  APPLE_CLE_PRIVEE: z
+    .string()
+    .transform((s) => s.replace(/\\n/g, '\n'))
+    .pipe(z.string().includes('-----BEGIN PRIVATE KEY-----'))
+    .optional(),
 });
 
 const VARIABLES_S3 = [
@@ -88,17 +111,39 @@ const VARIABLES_S3 = [
   'S3_SECRET_ACCESS_KEY',
 ] as const;
 
+/** Clé Apple : APPLE_TEAM_ID sert aussi seul (liens d'invitation), pas les deux autres. */
+const VARIABLES_CLE_APPLE = ['APPLE_TEAM_ID', 'APPLE_CLE_ID', 'APPLE_CLE_PRIVEE'] as const;
+
+/**
+ * Toutes ou aucune de `noms` dès qu'une de `declencheurs` est présente : une configuration
+ * à moitié remplie est une erreur, pas un service coupé.
+ */
+function exigerToutesOuAucune(
+  config: Record<string, unknown>,
+  noms: readonly string[],
+  ctx: z.RefinementCtx,
+  declencheurs: readonly string[] = noms,
+): void {
+  const presentes = noms.filter((nom) => config[nom] !== undefined);
+  if (presentes.length === noms.length) return;
+  if (!declencheurs.some((nom) => config[nom] !== undefined)) return;
+  for (const nom of noms) {
+    if (config[nom] === undefined)
+      ctx.addIssue({ code: 'custom', path: [nom], message: 'manquante' });
+  }
+}
+
 const schemaConfigComplete = schemaConfig.superRefine((config, ctx) => {
   // En production, un lien d'invitation en clair exposerait son code.
   if (config.NODE_ENV === 'production' && config.URL_LIENS?.startsWith('http:')) {
     ctx.addIssue({ code: 'custom', path: ['URL_LIENS'], message: 'https exigé en production' });
   }
-  const presentes = VARIABLES_S3.filter((nom) => config[nom] !== undefined);
-  if (presentes.length === 0 || presentes.length === VARIABLES_S3.length) return;
-  for (const nom of VARIABLES_S3) {
-    if (config[nom] === undefined)
-      ctx.addIssue({ code: 'custom', path: [nom], message: 'manquante' });
+  // Expo Go (bundle d'Expo) ne sert qu'aux essais : en production, seul notre bundle est admis.
+  if (config.NODE_ENV === 'production' && config.APPLE_CLIENT_IDS.includes('host.exp.Exponent')) {
+    ctx.addIssue({ code: 'custom', path: ['APPLE_CLIENT_IDS'], message: 'Expo Go interdit' });
   }
+  exigerToutesOuAucune(config, VARIABLES_S3, ctx);
+  exigerToutesOuAucune(config, VARIABLES_CLE_APPLE, ctx, ['APPLE_CLE_ID', 'APPLE_CLE_PRIVEE']);
 });
 
 export type Config = z.infer<typeof schemaConfig>;

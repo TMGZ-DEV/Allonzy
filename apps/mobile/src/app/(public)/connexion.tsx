@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 
 import configuration from '../../../app.json';
 import { Bouton, ChampSaisie, Ecran, Texte } from '../../composants';
+import { ConnexionApple } from '../../session/ConnexionApple';
 import { ConnexionGoogle } from '../../session/ConnexionGoogle';
 import { useFormulaireIdentifiants } from '../../session/formulaire';
 import { useSession } from '../../session/session';
@@ -46,6 +47,7 @@ export default function Connexion() {
           void f.valider();
         }}
       />
+      <ConnexionApple />
       <ConnexionGoogle />
       <Texte variante="legende" couleur="texteSecondaire">
         Pas encore de compte ?

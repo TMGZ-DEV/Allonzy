@@ -47,6 +47,8 @@ export function simulerApi(): ApiSimulee {
   const etat = {
     profil: { pseudo: 'lea', prenom: 'Léa', bio: null } as Profil | null,
     pseudosPris: new Set<string>(),
+    /** Prénom donné par Apple au premier passage, tant que le profil n'est pas créé. */
+    prenomApple: null as string | null,
   };
   const invitations: ApiSimulee['invitations'] = new Map();
 
@@ -92,6 +94,14 @@ export function simulerApi(): ApiSimulee {
           );
         }
         return Promise.resolve(erreur(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.'));
+      case '/auth/apple':
+        // « apple-nouveau » : premier passage, le prénom donné par Apple est gardé dans le profil.
+        if (corps.jetonIdentite === 'apple-nouveau') {
+          etat.profil = null;
+          etat.prenomApple = corps.prenom ?? null;
+          return Promise.resolve(reponse(200, emettre()));
+        }
+        return Promise.resolve(erreur(401, 'JETON_APPLE_INVALIDE', 'Connexion Apple refusée.'));
       case '/auth/rafraichir':
         if (corps.jetonRafraichissement && jetonsValides.delete(corps.jetonRafraichissement)) {
           return Promise.resolve(reponse(200, emettre()));
@@ -102,7 +112,11 @@ export function simulerApi(): ApiSimulee {
         return Promise.resolve(reponse(204));
       case '/auth/moi':
         if (accesValides.has(auth.replace('Bearer ', ''))) {
-          const profil = etat.profil ?? { pseudo: 'voyageur_0a1b2c', prenom: null, bio: null };
+          const profil = etat.profil ?? {
+            pseudo: 'voyageur_0a1b2c',
+            prenom: etat.prenomApple,
+            bio: null,
+          };
           return Promise.resolve(
             reponse(200, { id: 'u1', email: 'a@b.fr', ...profil, profilCree: !!etat.profil }),
           );

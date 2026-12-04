@@ -2,6 +2,7 @@
 export { type InfosApplication, NOM_APPLICATION, decrireApplication } from './application';
 export {
   type Connexion,
+  type ConnexionApple,
   type ConnexionGoogle,
   type CorpsJetonRafraichissement,
   type Inscription,
@@ -9,6 +10,7 @@ export {
   MOT_DE_PASSE_MAX_OCTETS,
   MOT_DE_PASSE_MIN,
   schemaConnexion,
+  schemaConnexionApple,
   schemaConnexionGoogle,
   schemaEmail,
   schemaInscription,
