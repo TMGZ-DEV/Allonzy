@@ -1,0 +1,14 @@
+/**
+ * Clés de requête de l'app, rangées par ressource : invalider un préfixe (ex. `cles.groupes.tous`)
+ * rafraîchit toutes les requêtes qui en dépendent. Toute nouvelle requête ajoute sa clé ici.
+ */
+export const cles = {
+  /** Utilisateur connecté (`GET /auth/moi`). */
+  moi: ['moi'] as const,
+  groupes: {
+    tous: ['groupes'] as const,
+    /** « Mes groupes » : à invalider après la création, l'arrivée ou le départ d'un groupe. */
+    liste: () => [...cles.groupes.tous, 'liste'] as const,
+    detail: (idGroupe: string) => [...cles.groupes.tous, idGroupe] as const,
+  },
+};

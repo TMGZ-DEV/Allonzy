@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { ErreurClientApi } from '../../api';
 import { Avatar, Bouton, ChampSaisie, Ecran, Texte } from '../../composants';
+import { useCreerProfil } from '../../donnees';
 import { useSession } from '../../session/session';
 
 type Champ = keyof CreationProfil;
@@ -11,7 +12,8 @@ type Erreurs = Partial<Record<Champ | 'general', string>>;
 
 /** Création du profil, juste après l'inscription : pseudo obligatoire, prénom et bio facultatifs. */
 export default function CreerProfil() {
-  const { creerProfil, deconnecter } = useSession();
+  const { deconnecter } = useSession();
+  const { mutateAsync: creerProfil } = useCreerProfil();
   const router = useRouter();
   const [valeurs, setValeurs] = useState({ pseudo: '', prenom: '', bio: '' });
   const [erreurs, setErreurs] = useState<Erreurs>({});

@@ -1,0 +1,49 @@
+import type { CreationProfil } from '@allonzy/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+
+import { useSession } from '../session/session';
+import { cles } from './cles';
+
+/**
+ * Requêtes et modifications de l'API, une fonction par besoin d'écran. Chaque modification
+ * invalide les clés qu'elle rend périmées (modèle : `useCreerProfil`).
+ */
+
+/**
+ * Utilisateur connecté, relu à l'API quand il est périmé ; celui de la session s'affiche
+ * en attendant, sans écran de chargement.
+ */
+export function useMoi() {
+  const { client, utilisateur } = useSession();
+  return useQuery({
+    queryKey: cles.moi,
+    queryFn: () => client.moi(),
+    placeholderData: utilisateur ?? undefined,
+  });
+}
+
+/** Création du profil : met à jour la session puis rafraîchit l'utilisateur connecté. */
+export function useCreerProfil() {
+  const { creerProfil } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (profil: CreationProfil) => creerProfil(profil),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.moi }),
+  });
+}
+
+/**
+ * Tirer-pour-rafraîchir : `rafraichissement` ne reflète que le geste de l'utilisateur,
+ * pas les rafraîchissements de fond (retour au premier plan).
+ */
+export function useTirerPourRafraichir(relancer: () => Promise<unknown>) {
+  const [rafraichissement, setRafraichissement] = useState(false);
+  const rafraichir = useCallback(() => {
+    setRafraichissement(true);
+    void relancer().finally(() => {
+      setRafraichissement(false);
+    });
+  }, [relancer]);
+  return { rafraichissement, rafraichir };
+}
