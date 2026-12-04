@@ -30,7 +30,10 @@ model Utilisateur {
   email          String?   @unique
   /// Empreinte du mot de passe (algorithme choisi par T13.3) ; null : connexion impossible.
   motDePasseHash String?
-  pseudo         String    @db.VarChar(30)
+  /// E-mail vérifié (T15.3) : par Google ou Apple à la création, par lien (T15.6) pour un compte
+  /// e-mail. Seule condition qui permet de relier une nouvelle méthode de connexion au compte.
+  emailVerifieLe DateTime? @db.Timestamptz(3)
+  pseudo        String    @db.VarChar(30)
   /// Pseudo en minuscules (unicité sans casse) ; compte supprimé : « ~ » + id sans tirets.
   pseudoCle      String    @unique @db.VarChar(40)
   prenom         String?   @db.VarChar(50)
@@ -62,7 +65,8 @@ model IdentiteExterne {
   utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
 
   @@unique([fournisseur, sujet])
-  @@index([utilisateurId])
+  /// Un seul compte de chaque fournisseur par utilisateur (T15.3) : la fusion n'en ajoute pas un second.
+  @@unique([utilisateurId, fournisseur])
 }
 
 model Groupe {
