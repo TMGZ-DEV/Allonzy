@@ -1,4 +1,5 @@
 import type {
+  AdhesionInvitation,
   Connexion,
   CreationProfil,
   Inscription,
@@ -103,6 +104,14 @@ export class ClientApi {
   /** Remplace le pseudo provisoire de l'inscription par le profil choisi (une seule fois). */
   creerProfil(profil: CreationProfil): Promise<Profil> {
     return this.requete<Profil>('/profil', { methode: 'POST', corps: profil, authentifie: true });
+  }
+
+  /** Rejoint le groupe d'un lien d'invitation (le code est validé par l'API). */
+  accepterInvitation(code: string): Promise<AdhesionInvitation> {
+    return this.requete<AdhesionInvitation>(`/invitations/${encodeURIComponent(code)}/accepter`, {
+      methode: 'POST',
+      authentifie: true,
+    });
   }
 
   async requete<T = unknown>(chemin: string, options: OptionsRequete = {}): Promise<T> {

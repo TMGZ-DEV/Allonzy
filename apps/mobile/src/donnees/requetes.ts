@@ -33,6 +33,16 @@ export function useCreerProfil() {
   });
 }
 
+/** Rejoindre un groupe par lien d'invitation : « Mes groupes » est à relire. */
+export function useAccepterInvitation() {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) => api.accepterInvitation(code),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.liste() }),
+  });
+}
+
 /**
  * Tirer-pour-rafraîchir : `rafraichissement` ne reflète que le geste de l'utilisateur,
  * pas les rafraîchissements de fond (retour au premier plan).

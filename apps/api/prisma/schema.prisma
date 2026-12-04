@@ -38,8 +38,9 @@ model Utilisateur {
   /// Compte supprimé (T01.2) : données personnelles effacées, ligne gardée pour les dépenses.
   supprimeLe     DateTime? @db.Timestamptz(3)
 
-  jetons  JetonRafraichissement[] @relation("JetonsUtilisateur")
-  groupes Membre[]
+  jetons      JetonRafraichissement[] @relation("JetonsUtilisateur")
+  groupes     Membre[]
+  invitations Invitation[]
 }
 
 model Groupe {
@@ -55,7 +56,8 @@ model Groupe {
   creeLe    DateTime @default(now()) @db.Timestamptz(3)
   modifieLe DateTime @updatedAt @db.Timestamptz(3)
 
-  membres Membre[]
+  membres     Membre[]
+  invitations Invitation[]
 }
 
 model Membre {
@@ -70,7 +72,7 @@ model Membre {
   groupe      Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
   utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
 
-  /// Une seule adhésion par personne et par groupe : un retour efface `partiLe`.
+  /// Une seule adhésion par personne et par groupe : un retour (par l'administrateur, #9) efface `partiLe`.
   @@unique([groupeId, utilisateurId])
   @@index([utilisateurId])
 }
@@ -90,4 +92,25 @@ model JetonRafraichissement {
 
   @@index([utilisateurId])
   @@index([familleId])
+}
+
+/// Lien d'invitation à un groupe (T14.4). Un seul lien actif par groupe : régénérer remplace l'ancien.
+/// En SQL seulement (migration 20261204180000_invitations) : index unique partiel
+/// « Invitation_un_actif_par_groupe » et contrainte « Invitation_expire_apres_creation ».
+model Invitation {
+  id         String    @id @default(uuid()) @db.Uuid
+  groupeId   String    @db.Uuid
+  /// Empreinte SHA-256 du code : le code lui-même n'est jamais stocké.
+  empreinte  String    @unique @db.Char(64)
+  /// Compte qui a créé le lien ; null s'il a été supprimé depuis.
+  creeParId  String?   @db.Uuid
+  creeLe     DateTime  @default(now()) @db.Timestamptz(3)
+  expireLe   DateTime  @db.Timestamptz(3)
+  /// Renseigné quand un nouveau lien remplace celui-ci : l'ancien code est alors refusé.
+  remplaceLe DateTime? @db.Timestamptz(3)
+
+  groupe  Groupe       @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  creePar Utilisateur? @relation(fields: [creeParId], references: [id], onDelete: SetNull)
+
+  @@index([groupeId])
 }

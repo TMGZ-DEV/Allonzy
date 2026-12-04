@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { type ClientApi, clientApi } from '../api';
+import { invitationEnAttente } from '../invitation/attente';
 
 export interface Session {
   /** Client de l'API de la session : les requêtes de `donnees/` passent par lui. */
@@ -49,6 +50,8 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
   useEffect(() => {
     let actif = true;
     client.quandSessionPerdue(() => {
+      // Comme à la déconnexion : l'invitation gardée ne doit pas servir au compte suivant.
+      void invitationEnAttente.oublier().catch(() => undefined);
       if (actif) setConnecte(false);
     });
     void client
@@ -95,6 +98,8 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
         try {
           await client.deconnecter();
         } finally {
+          // Une invitation gardée ne doit pas servir au compte suivant sur ce téléphone.
+          await invitationEnAttente.oublier().catch(() => undefined);
           setConnecte(false);
           setUtilisateur(null);
         }

@@ -26,6 +26,14 @@ export const CHEMINS_MASQUES = [
 
 const ID_REQUETE_VALIDE = /^[A-Za-z0-9._-]{8,64}$/;
 
+/** Segment qui suit /invitation/ ou /invitations/ : un code d'invitation, à ne jamais journaliser. */
+const CODE_DANS_CHEMIN = /(\/invitations?\/)[^/]+/g;
+
+/** Chemin journalisé : sans query string ni code d'invitation. */
+export function cheminJournalise(url: string): string {
+  return (url.split('?')[0] ?? '').replace(CODE_DANS_CHEMIN, '$1[masqué]');
+}
+
 /**
  * Erreurs journalisées sans leur message : celui de Prisma ou de pg peut citer les valeurs
  * de la requête (e-mail, empreinte). Restent le type, le code et la pile sans sa 1re ligne.
@@ -71,12 +79,12 @@ export function middlewareJournal(logger: Logger) {
   return pinoHttp({
     logger,
     genReqId: idRequete,
-    // Seuls l'id, la méthode et le chemin sont journalisés : ni en-têtes, ni query string.
+    // Seuls l'id, la méthode et le chemin sont journalisés : ni en-têtes, ni query string, ni code d'invitation.
     serializers: {
       req: (req: { id: string; method: string; url: string }) => ({
         id: req.id,
         method: req.method,
-        url: req.url.split('?')[0],
+        url: cheminJournalise(req.url),
       }),
       res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
       err: serialiserErreur,

@@ -23,6 +23,13 @@ export {
   schemaMontantCentimes,
 } from './formats';
 export {
+  type AdhesionInvitation,
+  CHEMIN_INVITATION,
+  DUREE_INVITATION_MS,
+  type Invitation,
+  schemaCodeInvitation,
+} from './invitations';
+export {
   type DemandeEnvoiPhoto,
   type EnvoiPhoto,
   PHOTO_TAILLE_MAX,

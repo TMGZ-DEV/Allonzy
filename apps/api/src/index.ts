@@ -5,6 +5,9 @@ import { JetonsAcces } from './auth/jetons';
 import { routesAuth } from './auth/routes';
 import { ServiceAuth } from './auth/service';
 import { creerClientPrisma } from './base';
+import { pagesInvitation } from './invitations/pages';
+import { routesInvitations } from './invitations/routes';
+import { ServiceInvitations } from './invitations/service';
 import { ServiceProfil } from './profil/service';
 import { routesProfil } from './profil/routes';
 import { chargerConfig, ErreurConfiguration } from './config';
@@ -27,8 +30,21 @@ try {
     (api) => {
       api.use('/auth', routesAuth(serviceAuth, jetonsAcces));
       api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
+      api.use(
+        routesInvitations(
+          new ServiceInvitations(prisma, { urlLiens: config.URL_LIENS }),
+          prisma,
+          jetonsAcces,
+        ),
+      );
     },
-    { originesCors: config.CORS_ORIGINES },
+    {
+      originesCors: config.CORS_ORIGINES,
+      pages: pagesInvitation({
+        appleTeamId: config.APPLE_TEAM_ID,
+        empreintesAndroid: config.ANDROID_EMPREINTES_SHA256,
+      }),
+    },
   );
   app.set('trust proxy', config.TRUST_PROXY);
   const serveur = createServer(app);

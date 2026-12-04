@@ -23,6 +23,8 @@ export function descriptionApi(): string {
 export interface OptionsApplication {
   /** Origines web admises par CORS ; vide (défaut) : aucune requête d'un navigateur tiers. */
   originesCors?: readonly string[];
+  /** Pages publiques servies hors de /api/v1 (page de repli des invitations, /.well-known). */
+  pages?: Router;
 }
 
 /**
@@ -44,7 +46,7 @@ function origineAdmise(origines: ReadonlySet<string>): RequestHandler {
 export function creerApplication(
   logger: Logger,
   monter?: (api: Router) => void,
-  { originesCors = [] }: OptionsApplication = {},
+  { originesCors = [], pages }: OptionsApplication = {},
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -61,6 +63,7 @@ export function creerApplication(
     res.json({ statut: 'ok' });
   });
   monter?.(api);
+  if (pages) app.use(pages);
   app.use('/api/v1', api);
 
   app.use(routeNonTrouvee);
