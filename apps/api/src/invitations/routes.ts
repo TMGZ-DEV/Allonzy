@@ -16,7 +16,10 @@ export interface LimitesInvitations {
   acceptationParIp: number;
 }
 
-export const LIMITES_INVITATIONS: LimitesInvitations = { generationParIp: 20, acceptationParIp: 30 };
+export const LIMITES_INVITATIONS: LimitesInvitations = {
+  generationParIp: 20,
+  acceptationParIp: 30,
+};
 
 /** Routes des invitations (montées à la racine de /api/v1). */
 export function routesInvitations(

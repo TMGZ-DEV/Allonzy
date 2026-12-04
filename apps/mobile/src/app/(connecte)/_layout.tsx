@@ -2,15 +2,18 @@ import { Redirect, Stack, useSegments } from 'expo-router';
 import { useState } from 'react';
 
 import { Bouton, Chargement, Ecran, EtatErreur } from '../../composants';
+import { useInvitationEnAttente } from '../../invitation/attente';
 import { useSession } from '../../session/session';
 
 /**
  * Partie « connecté » : sans session, retour à la connexion, sans retour arrière possible.
- * Tant que le profil n'est pas créé, tout écran mène à sa création.
+ * Tant que le profil n'est pas créé, tout écran mène à sa création. Ensuite, une invitation
+ * gardée pendant l'inscription (voir `invitation/[code]`) ramène à son lien pour rejoindre le groupe.
  */
 export default function DispositionConnectee() {
   const { connecte, utilisateur } = useSession();
   const segments = useSegments();
+  const invitation = useInvitationEnAttente();
   if (!connecte) {
     return <Redirect href="/connexion" />;
   }
@@ -21,6 +24,9 @@ export default function DispositionConnectee() {
   const surCreation = segments.at(-1) === 'creer-profil';
   if (!utilisateur.profilCree && !surCreation) {
     return <Redirect href="/creer-profil" />;
+  }
+  if (utilisateur.profilCree && invitation) {
+    return <Redirect href={`/invitation/${invitation}`} />;
   }
   return <Stack screenOptions={{ headerShown: false }} />;
 }

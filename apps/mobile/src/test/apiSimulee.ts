@@ -23,6 +23,8 @@ export interface ApiSimulee {
   profil: Profil | null;
   /** Pseudos déjà pris par d'autres (en minuscules). */
   pseudosPris: Set<string>;
+  /** Codes d'invitation : groupe rejoint, ou erreur renvoyée (statut, code, message). */
+  invitations: Map<string, { groupeId: string } | [number, string, string]>;
 }
 
 function reponse(status: number, corps?: unknown): Response {
@@ -45,6 +47,7 @@ export function simulerApi(): ApiSimulee {
     profil: { pseudo: 'lea', prenom: 'Léa', bio: null } as Profil | null,
     pseudosPris: new Set<string>(),
   };
+  const invitations: ApiSimulee['invitations'] = new Map();
 
   function emettre() {
     n += 1;
@@ -108,8 +111,22 @@ export function simulerApi(): ApiSimulee {
         };
         return Promise.resolve(reponse(201, etat.profil));
       }
-      default:
+      default: {
+        const invitation = /^\/invitations\/([^/]+)\/accepter$/.exec(chemin);
+        if (invitation) {
+          if (!accesValides.has(auth.replace('Bearer ', ''))) {
+            return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+          }
+          const issue = invitations.get(invitation[1] ?? '');
+          if (!issue) {
+            return Promise.resolve(
+              erreur(404, 'INVITATION_INCONNUE', 'Ce lien d’invitation n’existe pas.'),
+            );
+          }
+          return Promise.resolve(Array.isArray(issue) ? erreur(...issue) : reponse(200, issue));
+        }
         return Promise.resolve(erreur(404, 'NON_TROUVE', 'Ressource introuvable.'));
+      }
     }
   });
 
@@ -125,6 +142,7 @@ export function simulerApi(): ApiSimulee {
       etat.profil = valeur;
     },
     pseudosPris: etat.pseudosPris,
+    invitations,
     appels: () => fetchSimule.mock.calls.map(([e]) => (e as string).replace(/^.*\/api\/v1/, '')),
   };
 }

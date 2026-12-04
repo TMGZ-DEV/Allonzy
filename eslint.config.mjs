@@ -53,12 +53,14 @@ export default defineConfig(
       'no-restricted-syntax': [
         'error',
         {
-          selector: 'MemberExpression[property.name=/^(body|params|query)$/]',
+          // Sauf la sortie validée d'entrees() (ses champs portent le même nom).
+          selector:
+            "MemberExpression[property.name=/^(body|params|query)$/]:not([object.callee.name='entrees'])",
           message: 'Lire les entrées avec entrees() de src/validation.ts (validation Zod).',
         },
         {
           selector:
-            'VariableDeclarator > ObjectPattern > Property[key.name=/^(body|params|query)$/]',
+            "VariableDeclarator:not([init.callee.name='entrees']) > ObjectPattern > Property[key.name=/^(body|params|query)$/]",
           message: 'Lire les entrées avec entrees() de src/validation.ts (validation Zod).',
         },
       ],

@@ -26,9 +26,40 @@ export function resoudreUrlApi(env: Record<string, string | undefined>): string 
   return URLS_API[nom as EnvironnementApp];
 }
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
-  ...config,
-  name: config.name ?? 'Allonzy',
-  slug: config.slug ?? 'allonzy',
-  extra: { ...config.extra, urlApi: resoudreUrlApi(process.env) },
-});
+/**
+ * Liens universels (iOS) et App Links (Android) des invitations : `https://<hôte>/invitation/…`
+ * ouvre l'app. `ALLONZY_LIENS_HOTE` (ex. allonzy.app) doit servir les fichiers d'association
+ * (docs/infra/liens-invitation.md) ; absent, seuls les liens `allonzy://` ouvrent l'app.
+ * Effet seulement dans un build natif (pas dans Expo Go).
+ */
+export function liensUniversels(hote: string | undefined): Pick<ExpoConfig, 'ios' | 'android'> {
+  if (!hote) return {};
+  if (!/^[a-z0-9.-]+$/.test(hote)) {
+    throw new Error(`ALLONZY_LIENS_HOTE invalide : « ${hote} » (nom d'hôte seul, sans https://)`);
+  }
+  return {
+    ios: { associatedDomains: [`applinks:${hote}`] },
+    android: {
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [{ scheme: 'https', host: hote, pathPrefix: '/invitation/' }],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
+    },
+  };
+}
+
+export default ({ config }: ConfigContext): ExpoConfig => {
+  const liens = liensUniversels(process.env.ALLONZY_LIENS_HOTE);
+  return {
+    ...config,
+    name: config.name ?? 'Allonzy',
+    slug: config.slug ?? 'allonzy',
+    ios: { ...config.ios, ...liens.ios },
+    android: { ...config.android, ...liens.android },
+    extra: { ...config.extra, urlApi: resoudreUrlApi(process.env) },
+  };
+};

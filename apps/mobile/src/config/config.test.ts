@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import configExpo, { resoudreUrlApi, URLS_API } from '../../app.config';
+import configExpo, { liensUniversels, resoudreUrlApi, URLS_API } from '../../app.config';
 import { lireUrlApi, URL_API } from '.';
 
 describe('Adresse de l’API par environnement', () => {
@@ -62,5 +62,25 @@ describe('Identifiants des applications', () => {
     };
     expect(expo.ios.bundleIdentifier).toBe('com.tmgz.allonzy');
     expect(expo.android.package).toBe('com.tmgz.allonzy');
+  });
+});
+
+describe('Liens universels des invitations', () => {
+  it('sans hôte, rien n’est ajouté (liens allonzy:// seulement)', () => {
+    expect(liensUniversels(undefined)).toEqual({});
+    expect(liensUniversels('')).toEqual({});
+  });
+
+  it('associe le domaine aux chemins /invitation sur iOS et Android', () => {
+    const liens = liensUniversels('allonzy.exemple');
+    expect(liens.ios?.associatedDomains).toEqual(['applinks:allonzy.exemple']);
+    expect(liens.android?.intentFilters?.[0]).toMatchObject({
+      autoVerify: true,
+      data: [{ scheme: 'https', host: 'allonzy.exemple', pathPrefix: '/invitation/' }],
+    });
+  });
+
+  it('refuse une adresse complète à la place du nom d’hôte', () => {
+    expect(() => liensUniversels('https://allonzy.exemple')).toThrow('ALLONZY_LIENS_HOTE');
   });
 });
