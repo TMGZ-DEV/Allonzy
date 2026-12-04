@@ -1,6 +1,7 @@
 import type {
   AdhesionInvitation,
   Connexion,
+  ConnexionApple,
   ConnexionGoogle,
   CreationProfil,
   Inscription,
@@ -88,6 +89,16 @@ export class ClientApi {
   async connecterGoogle(jetonIdentite: string): Promise<void> {
     const corps: ConnexionGoogle = { jetonIdentite };
     const jetons = await this.requete<JetonsSession>('/auth/google', { methode: 'POST', corps });
+    await this.enregistrer(jetons);
+  }
+
+  /**
+   * Ouvre la session avec le jeton d'identité rendu par Apple ; `prenom` n'est donné par Apple
+   * qu'à la première autorisation (gardé par l'API à la création du compte).
+   */
+  async connecterApple(jetonIdentite: string, prenom: string | null): Promise<void> {
+    const corps: ConnexionApple = { jetonIdentite, prenom };
+    const jetons = await this.requete<JetonsSession>('/auth/apple', { methode: 'POST', corps });
     await this.enregistrer(jetons);
   }
 

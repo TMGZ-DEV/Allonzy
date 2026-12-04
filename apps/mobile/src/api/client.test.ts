@@ -26,6 +26,18 @@ describe('ClientApi', () => {
     });
   });
 
+  it('ouvre la session avec un jeton Apple et transmet le prénom', async () => {
+    const api = simulerApi();
+    const stockage = stockageMemoire();
+    const client = new ClientApi(URL, stockage, api.fetch);
+    await client.connecterApple('apple-nouveau', 'Ana');
+    expect(stockage.valeur).toBe('rafraichissement-1');
+    expect(JSON.parse(api.fetch.mock.calls[0]?.[1]?.body as string)).toEqual({
+      jetonIdentite: 'apple-nouveau',
+      prenom: 'Ana',
+    });
+  });
+
   it('rend l’erreur de l’API quand l’e-mail Google appartient déjà à un compte', async () => {
     const api = simulerApi();
     const stockage = stockageMemoire();

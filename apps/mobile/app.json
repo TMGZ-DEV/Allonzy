@@ -8,7 +8,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.tmgz.allonzy"
+      "bundleIdentifier": "com.tmgz.allonzy",
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
@@ -24,6 +25,6 @@
       "favicon": "./assets/favicon.png"
     },
     "scheme": "allonzy",
-    "plugins": ["expo-router", "expo-secure-store"]
+    "plugins": ["expo-router", "expo-secure-store", "expo-apple-authentication"]
   }
 }

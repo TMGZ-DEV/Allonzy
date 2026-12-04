@@ -141,8 +141,9 @@ const cleDeveloppeur = {
 /** Faux serveur d'Apple : rend les réponses données dans l'ordre et garde les requêtes. */
 function fauxApple(...reponses: (Response | Error)[]) {
   const appels: { url: string; champs: URLSearchParams }[] = [];
-  const appeler = vi.fn((url: string | URL | Request, init?: RequestInit) => {
-    appels.push({ url: String(url), champs: new URLSearchParams(String(init?.body)) });
+  // Le révocateur appelle toujours fetch avec une URL texte et un corps texte.
+  const appeler = vi.fn((url: string, init?: { body?: string }) => {
+    appels.push({ url, champs: new URLSearchParams(init?.body) });
     const reponse = reponses.shift();
     return reponse instanceof Error || !reponse
       ? Promise.reject(reponse ?? new Error('appel inattendu'))

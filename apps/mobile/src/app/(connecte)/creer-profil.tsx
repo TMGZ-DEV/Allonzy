@@ -10,12 +10,19 @@ import { useSession } from '../../session/session';
 type Champ = keyof CreationProfil;
 type Erreurs = Partial<Record<Champ | 'general', string>>;
 
-/** Création du profil, juste après l'inscription : pseudo obligatoire, prénom et bio facultatifs. */
+/**
+ * Création du profil, juste après l'inscription : pseudo obligatoire, prénom et bio facultatifs.
+ * Le prénom est prérempli s'il est déjà connu (donné par Apple à la première connexion).
+ */
 export default function CreerProfil() {
-  const { deconnecter } = useSession();
+  const { deconnecter, utilisateur } = useSession();
   const { mutateAsync: creerProfil } = useCreerProfil();
   const router = useRouter();
-  const [valeurs, setValeurs] = useState({ pseudo: '', prenom: '', bio: '' });
+  const [valeurs, setValeurs] = useState({
+    pseudo: '',
+    prenom: utilisateur?.prenom ?? '',
+    bio: '',
+  });
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [envoi, setEnvoi] = useState(false);
 
