@@ -1,5 +1,7 @@
 import { createRemoteJWKSet, errors, type JWTVerifyGetKey, jwtVerify } from 'jose';
 
+import { ErreurApi } from '../erreurs';
+
 /** Clés publiques de Google qui signent les jetons d'identité (mises en cache par jose). */
 const URL_CLES_GOOGLE = new URL('https://www.googleapis.com/oauth2/v3/certs');
 const EMETTEURS_GOOGLE = ['https://accounts.google.com', 'accounts.google.com'];
@@ -26,7 +28,10 @@ export class VerificateurGoogle {
     this.cles = cles ?? createRemoteJWKSet(URL_CLES_GOOGLE);
   }
 
-  /** Renvoie l'identité, ou null si le jeton est invalide, expiré, pour une autre application ou sans e-mail vérifié. */
+  /**
+   * Renvoie l'identité, ou null si le jeton est invalide ; 503 si les clés de Google sont injoignables.
+   * shortcut: pas de `nonce` (le jeton voyage en HTTPS, audience imposée) : rejeu possible jusqu'à son expiration.
+   */
   async verifier(jeton: string): Promise<IdentiteGoogle | null> {
     try {
       const { payload } = await jwtVerify(jeton, this.cles, {
@@ -40,8 +45,14 @@ export class VerificateurGoogle {
       if (typeof email !== 'string' || emailVerifie !== true) return null;
       return { sujet: sub, email: email.trim().toLowerCase() };
     } catch (err) {
-      // Clés de Google injoignables : panne de notre côté, pas un jeton invalide.
-      if (err instanceof errors.JWKSTimeout || !(err instanceof errors.JOSEError)) throw err;
+      // Clés de Google injoignables (délai, réseau, réponse illisible) : panne, pas un jeton invalide.
+      if (
+        err instanceof errors.JWKSTimeout ||
+        err instanceof errors.JWKSInvalid ||
+        !(err instanceof errors.JOSEError)
+      ) {
+        throw new ErreurApi(503, 'GOOGLE_INDISPONIBLE', 'Connexion Google indisponible.');
+      }
       return null;
     }
   }

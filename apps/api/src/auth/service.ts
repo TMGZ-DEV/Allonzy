@@ -127,8 +127,10 @@ export class ServiceAuth {
       }
       const existant = await this.prisma.utilisateur.findUnique({
         where: { email: email.data },
-        select: { id: true },
+        select: { supprimeLe: true },
       });
+      // Compte supprimé dont l'e-mail n'aurait pas été effacé : pas de « connecte-toi avec ton mot de passe ».
+      if (existant?.supprimeLe) throw identifiantsInvalides();
       if (existant) throw compteExistant();
 
       const pseudo = pseudoProvisoire();

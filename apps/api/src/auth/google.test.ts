@@ -2,7 +2,14 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Express } from 'express';
-import { createLocalJWKSet, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose';
+import {
+  createLocalJWKSet,
+  errors,
+  exportJWK,
+  generateKeyPair,
+  type JWTPayload,
+  SignJWT,
+} from 'jose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -93,6 +100,17 @@ describe('VerificateurGoogle', () => {
     ['du texte quelconque', () => Promise.resolve('pas-un-jeton')],
   ])('refuse %s', async (_cas, fabriquer) => {
     expect(await verificateur.verifier(await fabriquer())).toBeNull();
+  });
+
+  it.each([
+    ['délai dépassé', new errors.JWKSTimeout()],
+    ['erreur réseau', new TypeError('fetch failed')],
+  ])('répond 503 quand les clés de Google sont injoignables (%s)', async (_cas, panne) => {
+    const enPanne = new VerificateurGoogle([CLIENT_IOS], () => Promise.reject(panne));
+    await expect(enPanne.verifier(await jetonGoogle({ email }))).rejects.toMatchObject({
+      statut: 503,
+      code: 'GOOGLE_INDISPONIBLE',
+    });
   });
 });
 
@@ -223,6 +241,21 @@ describe.skipIf(!url)('POST /auth/google (allonzy_test)', () => {
       data: { supprimeLe: new Date() },
     });
     expect((await connexionGoogle(a, await jetonGoogle(compte))).status).toBe(401);
+  });
+
+  it('refuse (401) l’e-mail d’un compte supprimé, sans le relier', async () => {
+    const a = app();
+    const compte = nouveauCompteGoogle();
+    await request(a)
+      .post('/api/v1/auth/inscription')
+      .send({ email: compte.email, motDePasse: 'motdepasse-solide' })
+      .expect(202);
+    await prisma.utilisateur.update({
+      where: { email: compte.email },
+      data: { supprimeLe: new Date() },
+    });
+    expect((await connexionGoogle(a, await jetonGoogle(compte))).status).toBe(401);
+    expect(await prisma.identiteExterne.count({ where: { sujet: compte.sub } })).toBe(0);
   });
 
   it('refuse (401) un jeton invalide sans créer de compte', async () => {
