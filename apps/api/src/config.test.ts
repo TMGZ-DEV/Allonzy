@@ -20,7 +20,29 @@ describe('chargerConfig', () => {
       TRUST_PROXY: 0,
       CORS_ORIGINES: [],
       S3_REGION: 'garage',
+      ANDROID_EMPREINTES_SHA256: [],
     });
+  });
+
+  it('lit la configuration des liens d’invitation et refuse les valeurs mal formées', () => {
+    const empreinte = Array.from({ length: 32 }, () => 'AB').join(':');
+    expect(
+      chargerConfig({
+        ...BASE,
+        URL_LIENS: 'https://allonzy.exemple',
+        APPLE_TEAM_ID: 'ABCDE12345',
+        ANDROID_EMPREINTES_SHA256: ` ${empreinte} ,${empreinte}`,
+      }),
+    ).toMatchObject({
+      URL_LIENS: 'https://allonzy.exemple',
+      APPLE_TEAM_ID: 'ABCDE12345',
+      ANDROID_EMPREINTES_SHA256: [empreinte, empreinte],
+    });
+    expect(() => chargerConfig({ ...BASE, URL_LIENS: 'ftp://a.test' })).toThrow('URL_LIENS');
+    expect(() => chargerConfig({ ...BASE, APPLE_TEAM_ID: 'abc' })).toThrow('APPLE_TEAM_ID');
+    expect(() => chargerConfig({ ...BASE, ANDROID_EMPREINTES_SHA256: 'AB:CD' })).toThrow(
+      'ANDROID_EMPREINTES_SHA256',
+    );
   });
 
   it('lit la liste des origines CORS et refuse un joker ou un chemin', () => {
