@@ -10,12 +10,24 @@ import { FournisseurDonnees } from '../donnees/FournisseurDonnees';
 import { FournisseurSession, useSession } from '../session/session';
 import { type ApiSimulee, simulerApi, stockageMemoire } from '../test/apiSimulee';
 import { ServeurTempsReelSimule } from '../test/serveurTempsReelSimule';
-import { ATTENTE_APRES_REFUS_MS, ConnexionTempsReel, origineApi } from './connexion';
+import {
+  ATTENTE_APRES_REFUS_MS,
+  ATTENTE_COUPURE_MS,
+  ConnexionTempsReel,
+  DUREE_CONNEXION_STABLE_MS,
+  origineApi,
+} from './connexion';
 import { FournisseurTempsReel, useSalonGroupe } from './FournisseurTempsReel';
 
 const URL = 'https://api.test:8445/api/v1';
 const G1 = '00000000-0000-4000-8000-000000000001';
 const G2 = '00000000-0000-4000-8000-000000000002';
+
+/** Fait comme si la connexion était ouverte depuis longtemps (coupure à l'expiration du jeton). */
+function plusTard() {
+  const maintenant = Date.now() + DUREE_CONNEXION_STABLE_MS;
+  jest.spyOn(Date, 'now').mockReturnValue(maintenant);
+}
 
 /** Laisse passer les promesses en attente (jeton demandé de façon asynchrone). */
 const attendre = () => act(() => new Promise<void>((resoudre) => setTimeout(resoudre, 0)));
@@ -44,6 +56,10 @@ describe('ConnexionTempsReel', () => {
     jetons = ['acces-1'];
     renouvellements = [];
     rappels = { resynchroniser: jest.fn(), groupeRetire: jest.fn() };
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   function connecter() {
@@ -114,6 +130,7 @@ describe('ConnexionTempsReel', () => {
     connexion.rejoindreGroupe(G1);
     expect(serveur.socket.salons()).toEqual([G1]);
 
+    plusTard();
     serveur.socket.couperParServeur();
     await attendre();
     await attendre();
@@ -122,6 +139,48 @@ describe('ConnexionTempsReel', () => {
     expect(serveur.socket.connected).toBe(true);
     expect(serveur.socket.salons()).toEqual([G1]);
     expect(rappels.resynchroniser).toHaveBeenCalledTimes(1);
+  });
+
+  it('resynchronise une fois les salons rejoints, pas avant', async () => {
+    serveur.jetonsValides.add('acces-1');
+    const connexion = connecter();
+    await attendre();
+    connexion.rejoindreGroupe(G1);
+    serveur.accusesDifferes = true;
+
+    serveur.socket.perdreReseau();
+    serveur.socket.retablirReseau();
+    await attendre();
+    expect(rappels.resynchroniser).not.toHaveBeenCalled();
+    serveur.libererAccuses();
+    await attendre();
+    expect(rappels.resynchroniser).toHaveBeenCalledTimes(1);
+  });
+
+  it('coupures serveur rapides et répétées : attente croissante, sans boucle', async () => {
+    jest.useFakeTimers();
+    try {
+      for (let i = 1; i <= 5; i += 1) serveur.jetonsValides.add(`acces-${String(i)}`);
+      connecter();
+      await act(() => jest.advanceTimersByTimeAsync(0));
+      const essais = () => serveur.jetonsRecus.length;
+
+      // Première coupure rapide : 1 s d'attente, puis 2 s à la suivante.
+      serveur.socket.couperParServeur();
+      await act(() => jest.advanceTimersByTimeAsync(ATTENTE_COUPURE_MS - 1));
+      expect(essais()).toBe(1);
+      await act(() => jest.advanceTimersByTimeAsync(1));
+      expect(essais()).toBe(2);
+
+      serveur.socket.couperParServeur();
+      await act(() => jest.advanceTimersByTimeAsync(2 * ATTENTE_COUPURE_MS - 1));
+      expect(essais()).toBe(2);
+      await act(() => jest.advanceTimersByTimeAsync(1));
+      expect(essais()).toBe(3);
+      expect(serveur.socket.connected).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('perte de réseau : la reconnexion de Socket.IO rejoint les salons et resynchronise', async () => {
@@ -285,6 +344,7 @@ describe('FournisseurTempsReel', () => {
     // Jeton d'accès révoqué et session close côté serveur.
     api.accesValides.clear();
     api.jetonsValides.clear();
+    plusTard();
     await act(() => {
       serveur.socket.couperParServeur();
     });

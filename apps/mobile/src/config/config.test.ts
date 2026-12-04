@@ -53,6 +53,12 @@ describe('Lecture de l’adresse dans l’app', () => {
     expect(() => lireUrlApi(undefined)).toThrow('extra.urlApi');
     expect(() => lireUrlApi({ urlApi: '' })).toThrow('extra.urlApi');
   });
+
+  it('exige HTTPS hors développement', () => {
+    expect(lireUrlApi({ urlApi: 'http://127.0.0.1:3000/api/v1' }, true)).toContain('http://');
+    expect(() => lireUrlApi({ urlApi: 'http://127.0.0.1:3000/api/v1' }, false)).toThrow('HTTPS');
+    expect(lireUrlApi({ urlApi: 'https://x/api/v1' }, false)).toBe('https://x/api/v1');
+  });
 });
 
 describe('Identifiants des applications', () => {

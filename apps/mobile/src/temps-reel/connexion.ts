@@ -24,6 +24,10 @@ export interface RappelsTempsReel {
 
 /** Délai avant un nouvel essai quand le serveur refuse même un jeton tout juste renouvelé. */
 export const ATTENTE_APRES_REFUS_MS = 30_000;
+/** Une connexion coupée par le serveur avant cette durée compte comme une coupure rapide. */
+export const DUREE_CONNEXION_STABLE_MS = 10_000;
+/** Premier délai après des coupures rapides répétées, doublé à chaque fois (30 s au plus). */
+export const ATTENTE_COUPURE_MS = 1_000;
 
 /** Schéma, hôte et port de l'API (`https://hote:8445/api/v1` → `https://hote:8445`). */
 export function origineApi(urlApi: string): string {
@@ -46,6 +50,10 @@ export class ConnexionTempsReel {
   private renouvelerJeton = false;
   private dernierEssaiRenouvele = false;
   private dejaConnecte = false;
+  private connecteDepuis = 0;
+  private coupuresRapides = 0;
+  /** Change à chaque essai relancé à la main : le jeton d'un essai abandonné n'est pas envoyé. */
+  private essai = 0;
   private fermee = false;
   private minuterie: ReturnType<typeof setTimeout> | null = null;
 
@@ -63,11 +71,12 @@ export class ConnexionTempsReel {
         const renouveler = this.renouvelerJeton;
         this.renouvelerJeton = false;
         this.dernierEssaiRenouvele = renouveler;
+        const essai = this.essai;
         // Sans jeton (hors ligne), le serveur refuse : le refus est traité plus bas.
         void obtenirJeton(renouveler)
           .catch(() => null)
           .then((jeton) => {
-            rappel({ jeton: jeton ?? '' });
+            if (essai === this.essai && !this.fermee) rappel({ jeton: jeton ?? '' });
           });
       },
     });
@@ -76,6 +85,7 @@ export class ConnexionTempsReel {
   /** Ouvre la connexion (de nouveau après `fermer`). */
   demarrer(): void {
     this.fermee = false;
+    this.essai += 1;
     this.ecouter();
     this.socket.connect();
   }
@@ -88,6 +98,7 @@ export class ConnexionTempsReel {
       return;
     }
     this.annulerRelance();
+    this.essai += 1;
     // Coupe l'attente de Socket.IO entre deux essais : on réessaie tout de suite.
     this.socket.disconnect();
     this.socket.connect();
@@ -97,7 +108,7 @@ export class ConnexionTempsReel {
   rejoindreGroupe(groupeId: string): () => void {
     const nombre = this.groupes.get(groupeId) ?? 0;
     this.groupes.set(groupeId, nombre + 1);
-    if (nombre === 0 && this.socket.connected) this.rejoindre(groupeId);
+    if (nombre === 0 && this.socket.connected) void this.rejoindre(groupeId);
     let libere = false;
     return () => {
       if (libere) return;
@@ -115,6 +126,7 @@ export class ConnexionTempsReel {
   /** Déconnexion de l'utilisateur (ou démontage) : ferme la connexion sans nouvel essai. */
   fermer(): void {
     this.fermee = true;
+    this.essai += 1;
     this.annulerRelance();
     this.groupes.clear();
     this.socket.removeAllListeners();
@@ -124,9 +136,16 @@ export class ConnexionTempsReel {
   private ecouter(): void {
     this.socket.removeAllListeners();
     this.socket.on('connect', () => {
-      for (const groupeId of this.groupes.keys()) this.rejoindre(groupeId);
-      if (this.dejaConnecte) this.rappels.resynchroniser();
-      this.dejaConnecte = true;
+      this.connecteDepuis = Date.now();
+      const salons = [...this.groupes.keys()].map((groupeId) => this.rejoindre(groupeId));
+      if (!this.dejaConnecte) {
+        this.dejaConnecte = true;
+        return;
+      }
+      // Relire seulement une fois dans les salons : rien ne se perd entre la relecture et l'entrée.
+      void Promise.all(salons).then(() => {
+        if (!this.fermee) this.rappels.resynchroniser();
+      });
     });
     this.socket.on('connect_error', () => {
       // Socket encore actif : panne réseau, Socket.IO réessaie seul.
@@ -136,7 +155,15 @@ export class ConnexionTempsReel {
     });
     this.socket.on('disconnect', (raison) => {
       // Coupure par le serveur (expiration du jeton) : Socket.IO ne se reconnecte pas seul.
-      if (raison === 'io server disconnect') this.relancer(0);
+      if (raison !== 'io server disconnect') return;
+      // Coupures rapides répétées (horloge décalée, autre motif) : attente croissante, sans boucle.
+      const rapide = Date.now() - this.connecteDepuis < DUREE_CONNEXION_STABLE_MS;
+      this.coupuresRapides = rapide ? this.coupuresRapides + 1 : 0;
+      this.relancer(
+        this.coupuresRapides === 0
+          ? 0
+          : Math.min(ATTENTE_COUPURE_MS * 2 ** (this.coupuresRapides - 1), ATTENTE_APRES_REFUS_MS),
+      );
     });
     this.socket.on('groupe:retire', (corps) => {
       const lu = schemaSalonGroupe.safeParse(corps);
@@ -146,12 +173,16 @@ export class ConnexionTempsReel {
     });
   }
 
-  private rejoindre(groupeId: string): void {
-    this.socket.emit('groupe:rejoindre', { groupeId }, (reponse) => {
-      // shortcut: les autres échecs (débit, erreur interne) attendent la prochaine reconnexion.
-      if (reponse.ok || reponse.erreur.code !== 'ACCES_REFUSE') return;
-      if (!this.groupes.delete(groupeId)) return;
-      this.rappels.groupeRetire(groupeId);
+  /** Rejoint un salon ; la promesse se résout à l'accusé, quel qu'il soit. */
+  private rejoindre(groupeId: string): Promise<void> {
+    return new Promise((resoudre) => {
+      this.socket.emit('groupe:rejoindre', { groupeId }, (reponse) => {
+        resoudre();
+        // shortcut: les autres échecs (débit, erreur interne) attendent la prochaine reconnexion.
+        if (reponse.ok || reponse.erreur.code !== 'ACCES_REFUSE') return;
+        if (!this.groupes.delete(groupeId)) return;
+        this.rappels.groupeRetire(groupeId);
+      });
     });
   }
 

@@ -46,6 +46,8 @@ export class ClientApi {
   private jetonAcces: string | null = null;
   private renouvellementEnCours: Promise<Renouvellement> | null = null;
   private surSessionPerdue: () => void = () => undefined;
+  /** Change à chaque déconnexion : un renouvellement commencé avant ne rouvre pas la session. */
+  private generation = 0;
 
   constructor(
     private readonly urlBase: string,
@@ -84,6 +86,7 @@ export class ClientApi {
   /** Révoque la session côté serveur ; les jetons locaux sont effacés même hors ligne. */
   async deconnecter(): Promise<void> {
     const jeton = await this.stockage.lire();
+    this.generation += 1;
     this.jetonAcces = null;
     await this.stockage.effacer();
     if (!jeton) return;
@@ -148,6 +151,7 @@ export class ClientApi {
   }
 
   private async faireRenouvellement(): Promise<Renouvellement> {
+    const generation = this.generation;
     const jeton = await this.stockage.lire();
     if (!jeton) return 'refuse';
     try {
@@ -155,6 +159,8 @@ export class ClientApi {
         methode: 'POST',
         corps: { jetonRafraichissement: jeton },
       });
+      // Déconnecté pendant le renouvellement : les nouveaux jetons ne sont pas gardés.
+      if (generation !== this.generation) return 'refuse';
       await this.enregistrer(jetons);
       return 'ok';
     } catch (err) {

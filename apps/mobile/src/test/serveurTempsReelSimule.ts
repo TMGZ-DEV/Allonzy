@@ -58,8 +58,15 @@ export class SocketSimule {
     return this;
   }
 
-  emit(evenement: string, corps: SalonGroupe, accuse: (r: AccuseTempsReel) => void): this {
+  emit(evenement: string, corps: SalonGroupe, accuseDirect: (r: AccuseTempsReel) => void): this {
     this.serveur.emissions.push({ evenement, groupeId: corps.groupeId });
+    const accuse = (r: AccuseTempsReel) => {
+      if (this.serveur.accusesDifferes)
+        this.serveur.accusesEnAttente.push(() => {
+          accuseDirect(r);
+        });
+      else accuseDirect(r);
+    };
     const salons = this.serveur.salons.get(this) ?? new Set<string>();
     this.serveur.salons.set(this, salons);
     if (evenement === 'groupe:quitter') {
@@ -121,6 +128,9 @@ export class ServeurTempsReelSimule {
   readonly salons = new Map<SocketSimule, Set<string>>();
   readonly sockets: SocketSimule[] = [];
   reseauCoupe = false;
+  /** Accusés gardés jusqu'à `libererAccuses` (réponse lente du serveur). */
+  accusesDifferes = false;
+  readonly accusesEnAttente: (() => void)[] = [];
 
   readonly fabrique: FabriqueSocket = (url, options) => {
     const socket = new SocketSimule(this, url, options);
@@ -130,6 +140,10 @@ export class ServeurTempsReelSimule {
 
   /** Contrôle du jeton au handshake (remplaçable pour suivre l'API simulée). */
   accepter: (jeton: string) => boolean = (jeton) => this.jetonsValides.has(jeton);
+
+  libererAccuses(): void {
+    for (const accuse of this.accusesEnAttente.splice(0)) accuse();
+  }
 
   /** Dernier socket créé. */
   get socket(): SocketSimule {
