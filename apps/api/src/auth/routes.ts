@@ -7,7 +7,7 @@ import { entrees } from '../validation';
 import type { JetonsAcces } from './jetons';
 import type { ServiceAuth } from './service';
 
-const QUINZE_MINUTES = 15 * 60 * 1000;
+export const QUINZE_MINUTES = 15 * 60 * 1000;
 const UNE_HEURE = 60 * 60 * 1000;
 
 /** Nombre de requêtes admises par fenêtre (abaissables dans les tests). */
@@ -26,7 +26,11 @@ export const LIMITES_PAR_DEFAUT: LimitesAuth = {
 };
 
 // shortcut: compteurs en mémoire (un seul processus d'API) ; un magasin partagé sera nécessaire à plusieurs instances.
-function limiteur(windowMs: number, limit: number, extra: Partial<Options> = {}): RequestHandler {
+export function limiteur(
+  windowMs: number,
+  limit: number,
+  extra: Partial<Options> = {},
+): RequestHandler {
   return rateLimit({
     windowMs,
     limit,

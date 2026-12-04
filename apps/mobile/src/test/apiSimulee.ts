@@ -1,7 +1,8 @@
 // API d'authentification simulée en mémoire pour les tests (aucun appel réseau).
+import type { Profil } from '@allonzy/shared';
 import { jest } from '@jest/globals';
 
-interface Corps {
+interface Corps extends Partial<Profil> {
   email?: string;
   motDePasse?: string;
   jetonRafraichissement?: string;
@@ -15,6 +16,13 @@ export interface ApiSimulee {
   /** Jetons d'accès acceptés par /auth/moi. */
   accesValides: Set<string>;
   appels: () => string[];
+  /**
+   * Profil du dernier compte connu (un seul utilisateur simulé à la fois) : celui du compte
+   * de départ, null juste après l'inscription d'un nouveau compte.
+   */
+  profil: Profil | null;
+  /** Pseudos déjà pris par d'autres (en minuscules). */
+  pseudosPris: Set<string>;
 }
 
 function reponse(status: number, corps?: unknown): Response {
@@ -33,6 +41,10 @@ export function simulerApi(): ApiSimulee {
   const jetonsValides = new Set<string>();
   const accesValides = new Set<string>();
   let n = 0;
+  const etat = {
+    profil: { pseudo: 'lea', prenom: 'Léa', bio: null } as Profil | null,
+    pseudosPris: new Set<string>(),
+  };
 
   function emettre() {
     n += 1;
@@ -54,6 +66,7 @@ export function simulerApi(): ApiSimulee {
       case '/auth/inscription':
         if (corps.email && !comptes.has(corps.email)) {
           comptes.set(corps.email, corps.motDePasse ?? '');
+          etat.profil = null;
         }
         return Promise.resolve(reponse(202, { message: 'ok' }));
       case '/auth/connexion':
@@ -73,9 +86,28 @@ export function simulerApi(): ApiSimulee {
         return Promise.resolve(reponse(204));
       case '/auth/moi':
         if (accesValides.has(auth.replace('Bearer ', ''))) {
-          return Promise.resolve(reponse(200, { id: 'u1', email: 'a@b.fr', pseudo: 'voyageur' }));
+          const profil = etat.profil ?? { pseudo: 'voyageur_0a1b2c', prenom: null, bio: null };
+          return Promise.resolve(
+            reponse(200, { id: 'u1', email: 'a@b.fr', ...profil, profilCree: !!etat.profil }),
+          );
         }
         return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+      case '/profil': {
+        if (!accesValides.has(auth.replace('Bearer ', ''))) {
+          return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+        }
+        if (etat.pseudosPris.has((corps.pseudo ?? '').toLowerCase())) {
+          return Promise.resolve(
+            erreur(409, 'PSEUDO_PRIS', 'Ce pseudo est déjà pris, choisis-en un autre.'),
+          );
+        }
+        etat.profil = {
+          pseudo: corps.pseudo ?? '',
+          prenom: corps.prenom ?? null,
+          bio: corps.bio ?? null,
+        };
+        return Promise.resolve(reponse(201, etat.profil));
+      }
       default:
         return Promise.resolve(erreur(404, 'NON_TROUVE', 'Ressource introuvable.'));
     }
@@ -86,6 +118,13 @@ export function simulerApi(): ApiSimulee {
     comptes,
     jetonsValides,
     accesValides,
+    get profil() {
+      return etat.profil;
+    },
+    set profil(valeur) {
+      etat.profil = valeur;
+    },
+    pseudosPris: etat.pseudosPris,
     appels: () => fetchSimule.mock.calls.map(([e]) => (e as string).replace(/^.*\/api\/v1/, '')),
   };
 }

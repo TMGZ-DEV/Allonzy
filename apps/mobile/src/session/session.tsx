@@ -1,4 +1,4 @@
-import type { Connexion, Inscription } from '@allonzy/shared';
+import type { Connexion, CreationProfil, Inscription, UtilisateurConnecte } from '@allonzy/shared';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -8,9 +8,26 @@ export interface Session {
   /** Vrai tant que la session stockée n'a pas été vérifiée au démarrage. */
   chargement: boolean;
   connecte: boolean;
+  /**
+   * Utilisateur connecté, lu à l'ouverture de la session ; null s'il n'a pas pu être lu
+   * (hors ligne au démarrage).
+   */
+  utilisateur: UtilisateurConnecte | null;
+  creerProfil: (profil: CreationProfil) => Promise<void>;
+  /** Nouvel essai de lecture de l'utilisateur ; vrai si elle a réussi. */
+  relireUtilisateur: () => Promise<boolean>;
   connecter: (identifiants: Connexion) => Promise<void>;
   inscrire: (identifiants: Inscription) => Promise<void>;
   deconnecter: () => Promise<void>;
+}
+
+/** Lit l'utilisateur connecté ; null si le réseau manque (la session reste ouverte). */
+async function lireUtilisateur(client: ClientApi): Promise<UtilisateurConnecte | null> {
+  try {
+    return await client.moi();
+  } catch {
+    return null;
+  }
 }
 
 const ContexteSession = createContext<Session | null>(null);
@@ -25,6 +42,7 @@ export interface FournisseurSessionProps {
 export function FournisseurSession({ children, client = clientApi }: FournisseurSessionProps) {
   const [chargement, setChargement] = useState(true);
   const [connecte, setConnecte] = useState(false);
+  const [utilisateur, setUtilisateur] = useState<UtilisateurConnecte | null>(null);
 
   useEffect(() => {
     let actif = true;
@@ -34,8 +52,10 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
     void client
       .restaurer()
       .catch(() => false)
-      .then((restauree) => {
+      .then(async (restauree) => {
+        const lu = restauree ? await lireUtilisateur(client) : null;
         if (!actif) return;
+        setUtilisateur(lu);
         setConnecte(restauree);
         setChargement(false);
       });
@@ -48,23 +68,36 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
     () => ({
       chargement,
       connecte,
+      utilisateur,
       connecter: async (identifiants) => {
         await client.connecter(identifiants);
+        setUtilisateur(await lireUtilisateur(client));
         setConnecte(true);
       },
       inscrire: async (identifiants) => {
         await client.inscrire(identifiants);
+        setUtilisateur(await lireUtilisateur(client));
         setConnecte(true);
+      },
+      relireUtilisateur: async () => {
+        const lu = await lireUtilisateur(client);
+        setUtilisateur(lu);
+        return lu !== null;
+      },
+      creerProfil: async (profil) => {
+        const cree = await client.creerProfil(profil);
+        setUtilisateur((avant) => (avant ? { ...avant, ...cree, profilCree: true } : avant));
       },
       deconnecter: async () => {
         try {
           await client.deconnecter();
         } finally {
           setConnecte(false);
+          setUtilisateur(null);
         }
       },
     }),
-    [chargement, connecte, client],
+    [chargement, connecte, utilisateur, client],
   );
   return <ContexteSession.Provider value={session}>{children}</ContexteSession.Provider>;
 }

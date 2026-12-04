@@ -141,10 +141,17 @@ export class ServiceAuth {
   async moi(utilisateurId: string): Promise<UtilisateurConnecte> {
     const utilisateur = await this.prisma.utilisateur.findFirst({
       where: { id: utilisateurId, supprimeLe: null },
-      select: { id: true, email: true, pseudo: true },
+      select: { id: true, email: true, pseudo: true, prenom: true, bio: true, profilCreeLe: true },
     });
     if (!utilisateur?.email) throw sessionInvalide();
-    return { id: utilisateur.id, email: utilisateur.email, pseudo: utilisateur.pseudo };
+    return {
+      id: utilisateur.id,
+      email: utilisateur.email,
+      pseudo: utilisateur.pseudo,
+      prenom: utilisateur.prenom,
+      bio: utilisateur.bio,
+      profilCree: utilisateur.profilCreeLe !== null,
+    };
   }
 
   private async revoquerFamille(familleId: string): Promise<void> {

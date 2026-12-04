@@ -143,7 +143,14 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
         .set('Authorization', `Bearer ${jetons.jetonAcces}`)
         .expect(200);
       expect(moiDe(moi).email).toBe(email);
-      expect(Object.keys(moiDe(moi)).sort()).toEqual(['email', 'id', 'pseudo']);
+      expect(Object.keys(moiDe(moi)).sort()).toEqual([
+        'bio',
+        'email',
+        'id',
+        'prenom',
+        'profilCree',
+        'pseudo',
+      ]);
       const stocke = await prisma.jetonRafraichissement.findMany({
         where: { utilisateurId: moiDe(moi).id },
       });
@@ -328,7 +335,14 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
         .get('/api/v1/auth/moi')
         .set('Authorization', `Bearer ${jetons.jetonAcces}`)
         .expect(200);
-      expect(Object.keys(moi.body as object).sort()).toEqual(['email', 'id', 'pseudo']);
+      expect(Object.keys(moi.body as object).sort()).toEqual([
+        'bio',
+        'email',
+        'id',
+        'prenom',
+        'profilCree',
+        'pseudo',
+      ]);
       const renouvele = await request(a)
         .post('/api/v1/auth/rafraichir')
         .send({ jetonRafraichissement: jetons.jetonRafraichissement })

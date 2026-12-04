@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { router } from 'expo-router';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import path from 'node:path';
 
 import { type ApiSimulee, simulerApi } from './test/apiSimulee';
@@ -39,11 +40,11 @@ async function remplir(email: string, motDePasse: string) {
   await fireEvent.changeText(screen.getByLabelText('Mot de passe'), motDePasse);
 }
 
-async function seConnecter() {
+async function seConnecter(ecranAttendu = 'Mes groupes') {
   await renderRouter(routes, { initialUrl: '/' });
   await remplir('lea@exemple.fr', MOT_DE_PASSE);
   await fireEvent.press(screen.getByText('Se connecter'));
-  await screen.findByText('Mes groupes');
+  await screen.findByText(ecranAttendu);
 }
 
 describe('Navigation', () => {
@@ -78,15 +79,110 @@ describe('Navigation', () => {
     expect(screen).toHavePathname('/');
   });
 
-  it('mène aussi à Mes groupes après inscription', async () => {
+  it('mène à la création du profil après inscription', async () => {
     await renderRouter(routes, { initialUrl: '/inscription' });
 
     await remplir('  Nouveau@Exemple.fr ', 'un-mot-de-passe');
     await fireEvent.press(screen.getByText('Créer mon compte'));
-    expect(await screen.findByText('Mes groupes')).toBeTruthy();
-    expect(screen).toHavePathname('/');
+    expect(await screen.findByText('Crée ton profil')).toBeTruthy();
+    expect(screen).toHavePathname('/creer-profil');
     expect(api.comptes.get('nouveau@exemple.fr')).toBe('un-mot-de-passe');
     expect(await SecureStore.getItemAsync(CLE)).toBe('rafraichissement-1');
+  });
+
+  describe('création du profil', () => {
+    async function surCreation() {
+      api.profil = null;
+      await seConnecter('Crée ton profil');
+    }
+
+    it('ramène à la création tant que le profil n’existe pas', async () => {
+      api.profil = null;
+      await SecureStore.setItemAsync(CLE, 'stocke');
+      api.jetonsValides.add('stocke');
+      await renderRouter(routes, { initialUrl: '/groupes/exemple' });
+      expect(await screen.findByText('Crée ton profil')).toBeTruthy();
+      expect(screen).toHavePathname('/creer-profil');
+    });
+
+    it('enregistre le profil puis l’affiche, avec retour à Mes groupes', async () => {
+      await surCreation();
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), '  Zoé-Martin ');
+      expect(screen.getByText('ZM')).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText('Prénom (facultatif)'), 'Zoé');
+      await fireEvent.changeText(screen.getByLabelText('Bio (facultatif)'), 'Toujours partante.');
+      await fireEvent.press(screen.getByText('Enregistrer mon profil'));
+
+      expect(await screen.findByText('Mon profil')).toBeTruthy();
+      expect(screen).toHavePathname('/profil');
+      expect(screen.getByText('Zoé-Martin')).toBeTruthy();
+      expect(screen.getByText('Zoé')).toBeTruthy();
+      expect(screen.getByText('Toujours partante.')).toBeTruthy();
+      expect(screen.getByText('ZM')).toBeTruthy();
+      expect(api.profil).toEqual({
+        pseudo: 'Zoé-Martin',
+        prenom: 'Zoé',
+        bio: 'Toujours partante.',
+      });
+
+      await act(() => {
+        router.back();
+      });
+      expect(await screen.findByText('Aucun groupe')).toBeTruthy();
+    });
+
+    it('accepte le seul pseudo, prénom et bio étant facultatifs', async () => {
+      await surCreation();
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'zoe_42');
+      await fireEvent.press(screen.getByText('Enregistrer mon profil'));
+      expect(await screen.findByText('Mon profil')).toBeTruthy();
+      expect(api.profil).toEqual({ pseudo: 'zoe_42', prenom: null, bio: null });
+    });
+
+    it('permet de se déconnecter depuis la création', async () => {
+      await surCreation();
+      await fireEvent.press(screen.getByText('Se déconnecter'));
+      expect(await screen.findByText('Connexion')).toBeTruthy();
+    });
+
+    it('propose un nouvel essai si l’utilisateur ne peut pas être lu', async () => {
+      api.profil = null;
+      const normal = api.fetch.getMockImplementation();
+      let panne = true;
+      api.fetch.mockImplementation((entree, init) =>
+        panne && (entree as string).endsWith('/auth/moi')
+          ? Promise.reject(new Error('hors ligne'))
+          : (normal?.(entree, init) ?? Promise.reject(new Error('sans simulation'))),
+      );
+      await seConnecter('Connexion au serveur impossible. Réessaie.');
+      expect(screen.queryByText('Mes groupes')).toBeNull();
+
+      panne = false;
+      await fireEvent.press(screen.getByText('Réessayer'));
+      expect(await screen.findByText('Crée ton profil')).toBeTruthy();
+    });
+
+    it('valide les champs avant l’envoi', async () => {
+      await surCreation();
+      const appelsAvant = api.appels().length;
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'zo');
+      await fireEvent.press(screen.getByText('Enregistrer mon profil'));
+      expect(await screen.findByText('Au moins 3 caractères')).toBeTruthy();
+
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'zoé martin');
+      await fireEvent.press(screen.getByText('Enregistrer mon profil'));
+      expect(await screen.findByText('Lettres, chiffres, « - » et « _ » seulement')).toBeTruthy();
+      expect(api.appels().length).toBe(appelsAvant);
+    });
+
+    it('affiche un message clair si le pseudo est déjà pris', async () => {
+      api.pseudosPris.add('zoe');
+      await surCreation();
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'Zoe');
+      await fireEvent.press(screen.getByText('Enregistrer mon profil'));
+      expect(await screen.findByText('Ce pseudo est déjà pris, choisis-en un autre.')).toBeTruthy();
+      expect(screen).toHavePathname('/creer-profil');
+    });
   });
 
   it('refuse un formulaire invalide sans appeler l’API', async () => {
@@ -152,7 +248,9 @@ describe('Navigation', () => {
     await seConnecter();
 
     await fireEvent.press(screen.getByText('Mon profil'));
-    await fireEvent.press(await screen.findByText('Se déconnecter'));
+    expect(await screen.findByText('lea')).toBeTruthy();
+    expect(screen.getByText('Léa')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Se déconnecter'));
     expect(await screen.findByText('Connexion')).toBeTruthy();
     expect(screen).toHavePathname('/connexion');
     expect(api.appels()).toContain('/auth/deconnexion');

@@ -32,6 +32,17 @@ export {
   type UrlPhoto,
 } from './photos';
 export {
+  BIO_MAX,
+  clePseudo,
+  type CreationProfil,
+  PRENOM_MAX,
+  type Profil,
+  PSEUDO_MAX,
+  PSEUDO_MIN,
+  schemaCreationProfil,
+  schemaPseudo,
+} from './profil';
+export {
   type AccuseTempsReel,
   type AuthTempsReel,
   CHEMIN_TEMPS_REEL,
