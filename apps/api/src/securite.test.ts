@@ -183,4 +183,23 @@ describe('données sensibles dans les logs', () => {
     expect(journal).toContain('erreur inattendue');
     expect(journal).not.toMatch(/SECRET|alice/);
   });
+
+  it('masque le code d’invitation dans les chemins journalisés', async () => {
+    const lignes: string[] = [];
+    const logger = creerJournal(
+      { LOG_LEVEL: 'info' },
+      new Writable({
+        write(chunk: Buffer, _enc, cb) {
+          lignes.push(chunk.toString());
+          cb();
+        },
+      }),
+    );
+    const app = creerApplication(logger);
+    await request(app).post('/api/v1/invitations/CODE-SECRET-123/accepter');
+    await request(app).get('/invitation/CODE-SECRET-456');
+    const journal = lignes.join('');
+    expect(journal).toContain('/invitations/[masqué]/accepter');
+    expect(journal).not.toMatch(/CODE-SECRET/);
+  });
 });

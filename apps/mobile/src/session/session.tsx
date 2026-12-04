@@ -50,6 +50,8 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
   useEffect(() => {
     let actif = true;
     client.quandSessionPerdue(() => {
+      // Comme à la déconnexion : l'invitation gardée ne doit pas servir au compte suivant.
+      void invitationEnAttente.oublier().catch(() => undefined);
       if (actif) setConnecte(false);
     });
     void client

@@ -46,7 +46,11 @@ const schemaConfig = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   // Adresse web des liens d'invitation (`<URL_LIENS>/invitation/<code>`), servie par cette API.
   // Absente : liens directs vers l'app (allonzy://), sans page de repli.
-  URL_LIENS: z.url({ protocol: /^https?$/ }).optional(),
+  // Origine seule : les fichiers d'association (/.well-known) ne valent qu'à la racine du domaine.
+  URL_LIENS: z
+    .url({ protocol: /^https?$/ })
+    .refine((url) => new URL(url).origin === url.replace(/\/+$/, ''), 'origine seule, sans chemin')
+    .optional(),
   // Liens universels iOS : Team ID du compte Apple Developer (10 caractères).
   APPLE_TEAM_ID: z
     .string()

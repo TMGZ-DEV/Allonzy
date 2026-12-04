@@ -72,7 +72,7 @@ model Membre {
   groupe      Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
   utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
 
-  /// Une seule adhésion par personne et par groupe : un retour efface `partiLe`.
+  /// Une seule adhésion par personne et par groupe : un retour (par l'administrateur, #9) efface `partiLe`.
   @@unique([groupeId, utilisateurId])
   @@index([utilisateurId])
 }
