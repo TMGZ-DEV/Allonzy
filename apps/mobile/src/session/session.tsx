@@ -14,6 +14,8 @@ export interface Session {
    */
   utilisateur: UtilisateurConnecte | null;
   creerProfil: (profil: CreationProfil) => Promise<void>;
+  /** Nouvel essai de lecture de l'utilisateur ; vrai si elle a réussi. */
+  relireUtilisateur: () => Promise<boolean>;
   connecter: (identifiants: Connexion) => Promise<void>;
   inscrire: (identifiants: Inscription) => Promise<void>;
   deconnecter: () => Promise<void>;
@@ -76,6 +78,11 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
         await client.inscrire(identifiants);
         setUtilisateur(await lireUtilisateur(client));
         setConnecte(true);
+      },
+      relireUtilisateur: async () => {
+        const lu = await lireUtilisateur(client);
+        setUtilisateur(lu);
+        return lu !== null;
       },
       creerProfil: async (profil) => {
         const cree = await client.creerProfil(profil);

@@ -139,6 +139,29 @@ describe('Navigation', () => {
       expect(api.profil).toEqual({ pseudo: 'zoe_42', prenom: null, bio: null });
     });
 
+    it('permet de se déconnecter depuis la création', async () => {
+      await surCreation();
+      await fireEvent.press(screen.getByText('Se déconnecter'));
+      expect(await screen.findByText('Connexion')).toBeTruthy();
+    });
+
+    it('propose un nouvel essai si l’utilisateur ne peut pas être lu', async () => {
+      api.profil = null;
+      const normal = api.fetch.getMockImplementation();
+      let panne = true;
+      api.fetch.mockImplementation((entree, init) =>
+        panne && (entree as string).endsWith('/auth/moi')
+          ? Promise.reject(new Error('hors ligne'))
+          : (normal?.(entree, init) ?? Promise.reject(new Error('sans simulation'))),
+      );
+      await seConnecter('Connexion au serveur impossible. Réessaie.');
+      expect(screen.queryByText('Mes groupes')).toBeNull();
+
+      panne = false;
+      await fireEvent.press(screen.getByText('Réessayer'));
+      expect(await screen.findByText('Crée ton profil')).toBeTruthy();
+    });
+
     it('valide les champs avant l’envoi', async () => {
       await surCreation();
       const appelsAvant = api.appels().length;

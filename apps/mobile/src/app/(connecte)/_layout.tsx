@@ -1,5 +1,7 @@
 import { Redirect, Stack, useSegments } from 'expo-router';
+import { useState } from 'react';
 
+import { Bouton, Chargement, Ecran, EtatErreur } from '../../composants';
 import { useSession } from '../../session/session';
 
 /**
@@ -12,10 +14,42 @@ export default function DispositionConnectee() {
   if (!connecte) {
     return <Redirect href="/connexion" />;
   }
-  // shortcut: hors ligne au démarrage (utilisateur inconnu), pas de redirection ; elle aura lieu à la prochaine ouverture.
+  // Sans l'utilisateur (réseau absent), on ne sait pas si le profil existe : on attend un nouvel essai.
+  if (!utilisateur) {
+    return <UtilisateurIndisponible />;
+  }
   const surCreation = segments.at(-1) === 'creer-profil';
-  if (utilisateur && !utilisateur.profilCree && !surCreation) {
+  if (!utilisateur.profilCree && !surCreation) {
     return <Redirect href="/creer-profil" />;
   }
   return <Stack screenOptions={{ headerShown: false }} />;
+}
+
+function UtilisateurIndisponible() {
+  const { relireUtilisateur, deconnecter } = useSession();
+  const [essai, setEssai] = useState(false);
+  return (
+    <Ecran>
+      {essai ? (
+        <Chargement />
+      ) : (
+        <EtatErreur
+          message="Connexion au serveur impossible. Réessaie."
+          onReessayer={() => {
+            setEssai(true);
+            void relireUtilisateur().finally(() => {
+              setEssai(false);
+            });
+          }}
+        />
+      )}
+      <Bouton
+        libelle="Se déconnecter"
+        variante="contour"
+        onPress={() => {
+          void deconnecter();
+        }}
+      />
+    </Ecran>
+  );
 }

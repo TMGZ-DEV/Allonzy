@@ -9,7 +9,7 @@ import type { JetonsSession, Profil, UtilisateurConnecte } from '@allonzy/shared
 
 import { creerApplication } from '../application';
 import { JetonsAcces } from '../auth/jetons';
-import { routesAuth } from '../auth/routes';
+import { LIMITES_PAR_DEFAUT, routesAuth } from '../auth/routes';
 import { ServiceAuth } from '../auth/service';
 import type { PrismaClient } from '../base';
 import type { CorpsErreur } from '../erreurs';
@@ -37,8 +37,11 @@ describe.skipIf(!url)('création du profil (allonzy_test)', () => {
     const jetonsAcces = new JetonsAcces(SECRET);
     const service = new ServiceAuth({ prisma, jetonsAcces, coutBcrypt: 4 });
     app = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
-      api.use('/auth', routesAuth(service, jetonsAcces));
-      api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
+      api.use(
+        '/auth',
+        routesAuth(service, jetonsAcces, { ...LIMITES_PAR_DEFAUT, inscriptionParIp: 1000 }),
+      );
+      api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces, 1000));
     });
   }, 60_000);
 
@@ -104,6 +107,21 @@ describe.skipIf(!url)('création du profil (allonzy_test)', () => {
     expect(await moi(jeton)).toMatchObject({ profilCree: false });
   });
 
+  it('compare les majuscules accentuées comme la base (unicité et contrainte)', async () => {
+    const pseudo = `éloïse_${marque}`;
+    await creer(await nouveauCompte(), { pseudo }).expect(201);
+    const res = await creer(await nouveauCompte(), { pseudo: pseudo.toUpperCase() }).expect(409);
+    expect(erreur(res).code).toBe('PSEUDO_PRIS');
+  });
+
+  it('refuse la création à un compte supprimé', async () => {
+    const jeton = await nouveauCompte();
+    const { id } = await moi(jeton);
+    await prisma.utilisateur.update({ where: { id }, data: { supprimeLe: new Date() } });
+    const res = await creer(jeton, { pseudo: `parti-${marque}` }).expect(401);
+    expect(erreur(res).code).toBe('SESSION_INVALIDE');
+  });
+
   it('refuse une deuxième création (la modification relève de T01.6)', async () => {
     const jeton = await nouveauCompte();
     await creer(jeton, { pseudo: `une-${marque}` }).expect(201);
@@ -128,6 +146,22 @@ describe.skipIf(!url)('création du profil (allonzy_test)', () => {
       expect(erreur(res).code).toBe('ENTREE_INVALIDE');
     }
     expect(await moi(jeton)).toMatchObject({ profilCree: false });
+  });
+
+  it('limite le nombre d’essais de création', async () => {
+    const jetonsAcces = new JetonsAcces(SECRET);
+    const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces, 1));
+    });
+    const jeton = await nouveauCompte();
+    const envoi = () =>
+      request(limitee)
+        .post('/api/v1/profil')
+        .set('Authorization', `Bearer ${jeton}`)
+        .send({ pseudo: 'ab' });
+    await envoi().expect(400);
+    const res = await envoi().expect(429);
+    expect(erreur(res).code).toBe('TROP_DE_TENTATIVES');
   });
 
   it('exige d’être connecté', async () => {
