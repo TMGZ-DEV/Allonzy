@@ -49,6 +49,27 @@ describe('ClientApi', () => {
     expect(stockage.valeur).toBeNull();
   });
 
+  it('jeton temps réel : renouvelé sur demande, null et session perdue si refusé', async () => {
+    const { api, client } = await clientConnecte();
+    const perdue = jest.fn();
+    client.quandSessionPerdue(perdue);
+
+    expect(await client.jetonTempsReel()).toBe('acces-1');
+    expect(await client.jetonTempsReel(true)).toBe('acces-2');
+    api.jetonsValides.clear();
+    expect(await client.jetonTempsReel(true)).toBeNull();
+    expect(perdue).toHaveBeenCalledTimes(1);
+  });
+
+  it('un renouvellement en cours ne rouvre pas la session après la déconnexion', async () => {
+    const { stockage, client } = await clientConnecte();
+    const jeton = client.jetonTempsReel(true);
+    await client.deconnecter();
+
+    expect(await jeton).toBeNull();
+    expect(stockage.valeur).toBeNull();
+  });
+
   it('restaure la session au démarrage avec le jeton stocké', async () => {
     const api = simulerApi();
     api.jetonsValides.add('stocke');
