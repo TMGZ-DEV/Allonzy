@@ -31,6 +31,11 @@ export class JetonsAcces {
 
   /** Renvoie l'identifiant de l'utilisateur, ou null si le jeton est invalide, expiré ou d'un autre algorithme. */
   async verifier(jeton: string): Promise<string | null> {
+    return (await this.lire(jeton))?.utilisateurId ?? null;
+  }
+
+  /** Comme `verifier`, avec en plus l'instant d'expiration (ms depuis l'epoch). */
+  async lire(jeton: string): Promise<{ utilisateurId: string; expireLe: number } | null> {
     try {
       const { payload } = await jwtVerify(jeton, this.cle, {
         algorithms: [ALGORITHME],
@@ -38,7 +43,8 @@ export class JetonsAcces {
         audience: AUDIENCE,
         requiredClaims: ['sub', 'exp'],
       });
-      return payload.sub ?? null;
+      if (!payload.sub || payload.exp === undefined) return null;
+      return { utilisateurId: payload.sub, expireLe: payload.exp * 1000 };
     } catch {
       return null;
     }

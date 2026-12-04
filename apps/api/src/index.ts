@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+
 import { creerApplication } from './application';
 import { JetonsAcces } from './auth/jetons';
 import { routesAuth } from './auth/routes';
@@ -5,6 +7,7 @@ import { ServiceAuth } from './auth/service';
 import { creerClientPrisma } from './base';
 import { chargerConfig, ErreurConfiguration } from './config';
 import { creerJournal } from './journal';
+import { creerTempsReel } from './temps-reel/serveur';
 
 function refuser(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -25,7 +28,15 @@ try {
     { originesCors: config.CORS_ORIGINES },
   );
   app.set('trust proxy', config.TRUST_PROXY);
-  const serveur = app.listen(config.PORT, config.HOST, () => {
+  const serveur = createServer(app);
+  // Socket.IO partage le port et le serveur HTTP de l'API.
+  creerTempsReel(serveur, {
+    prisma,
+    jetonsAcces,
+    logger,
+    originesCors: config.CORS_ORIGINES,
+  });
+  serveur.listen(config.PORT, config.HOST, () => {
     logger.info({ hote: config.HOST, port: config.PORT }, 'API démarrée');
   });
   // Ex. EADDRINUSE : sans ce gestionnaire, l'erreur resterait non traitée.
