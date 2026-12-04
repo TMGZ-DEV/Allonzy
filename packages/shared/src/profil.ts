@@ -31,7 +31,9 @@ function texteFacultatif(max: number, message: string) {
     .trim()
     .max(max, message)
     .nullish()
-    .transform((valeur) => (valeur ? valeur : null));
+    .transform((valeur) =>
+      valeur === undefined || valeur === null || valeur === '' ? null : valeur,
+    );
 }
 
 /** Corps de POST /profil (création du profil après l'inscription). */

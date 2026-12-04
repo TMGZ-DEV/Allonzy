@@ -1,4 +1,11 @@
-import type { Connexion, Inscription, JetonsSession, UtilisateurConnecte } from '@allonzy/shared';
+import type {
+  Connexion,
+  CreationProfil,
+  Inscription,
+  JetonsSession,
+  Profil,
+  UtilisateurConnecte,
+} from '@allonzy/shared';
 
 /** Stockage du jeton de rafraîchissement (expo-secure-store en vrai, mémoire dans les tests). */
 export interface StockageJeton {
@@ -91,6 +98,11 @@ export class ClientApi {
 
   moi(): Promise<UtilisateurConnecte> {
     return this.requete<UtilisateurConnecte>('/auth/moi', { authentifie: true });
+  }
+
+  /** Remplace le pseudo provisoire de l'inscription par le profil choisi (une seule fois). */
+  creerProfil(profil: CreationProfil): Promise<Profil> {
+    return this.requete<Profil>('/profil', { methode: 'POST', corps: profil, authentifie: true });
   }
 
   async requete<T = unknown>(chemin: string, options: OptionsRequete = {}): Promise<T> {

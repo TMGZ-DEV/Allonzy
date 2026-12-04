@@ -1,16 +1,31 @@
 import { useRouter } from 'expo-router';
+import { View } from 'react-native';
 
-import { Bouton, Ecran, Texte } from '../../composants';
+import { Avatar, Bouton, Ecran, Texte } from '../../composants';
 import { useSession } from '../../session/session';
+import { useTheme } from '../../theme';
 
-/** Écran « Mon profil », vide jusqu'à T01.6 ; il porte déjà la déconnexion. */
+/** Écran « Mon profil » : avatar, pseudo, prénom et bio (modification : T01.6), et la déconnexion. */
 export default function Profil() {
-  const { deconnecter } = useSession();
+  const { deconnecter, utilisateur } = useSession();
   const router = useRouter();
+  const theme = useTheme();
 
   return (
     <Ecran>
       <Texte variante="titreEcran">Mon profil</Texte>
+      {utilisateur ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.espacements.m }}>
+          <Avatar nom={utilisateur.pseudo} />
+          <View style={{ flex: 1, gap: theme.espacements.xs }}>
+            <Texte variante="corpsFort">{utilisateur.pseudo}</Texte>
+            {utilisateur.prenom ? (
+              <Texte couleur="texteSecondaire">{utilisateur.prenom}</Texte>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+      {utilisateur?.bio ? <Texte>{utilisateur.bio}</Texte> : null}
       <Bouton
         libelle="Se déconnecter"
         variante="contour"
