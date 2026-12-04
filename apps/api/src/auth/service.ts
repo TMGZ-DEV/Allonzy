@@ -190,13 +190,28 @@ export class ServiceAuth {
         if (existant) {
           // Fusion automatique seulement si l'e-mail est vérifié des deux côtés (fournisseur et
           // compte), et jamais un second compte du même fournisseur sur un même compte Allonzy.
-          const dejaRelie = existant.identites.some((i) => i.fournisseur === fournisseur);
-          if (!existant.emailVerifieLe || dejaRelie) throw compteExistant(existant);
-          await this.prisma.identiteExterne.create({
-            data: { ...cle, utilisateurId: existant.id },
-            select: { id: true },
+          // Autre compte du même fournisseur (adresse réattribuée ?) : refus sans lister les méthodes.
+          if (existant.identites.some((i) => i.fournisseur === fournisseur)) {
+            throw compteExistant({ motDePasseHash: null, identites: [] });
+          }
+          if (!existant.emailVerifieLe) throw compteExistant(existant);
+          const jetons = await this.prisma.$transaction(async (tx) => {
+            // Verrou sur le compte, relu : une suppression ou un retrait de la vérification
+            // concurrents passent avant ou après la fusion, jamais entre la lecture et le lien.
+            const verrou = await tx.$queryRaw<{ id: string }[]>`
+              SELECT "id" FROM "Utilisateur"
+              WHERE "id" = ${existant.id}::uuid AND "supprimeLe" IS NULL
+                AND "emailVerifieLe" IS NOT NULL AND "email" = ${email.data}
+              FOR UPDATE`;
+            if (verrou.length === 0) return null;
+            await tx.identiteExterne.create({
+              data: { ...cle, utilisateurId: existant.id },
+              select: { id: true },
+            });
+            return this.emettre(existant.id, randomUUID(), tx);
           });
-          return await this.emettre(existant.id, randomUUID());
+          if (!jetons) throw identifiantsInvalides();
+          return jetons;
         }
 
         const pseudo = pseudoProvisoire();

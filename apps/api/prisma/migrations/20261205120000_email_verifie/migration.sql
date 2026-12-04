@@ -7,5 +7,5 @@ CREATE UNIQUE INDEX "IdentiteExterne_utilisateurId_fournisseur_key" ON "Identite
 
 -- Comptes déjà créés par Google ou Apple : leur e-mail a été vérifié par le fournisseur.
 UPDATE "Utilisateur" u SET "emailVerifieLe" = u."creeLe"
-WHERE u."email" IS NOT NULL
+WHERE u."email" IS NOT NULL AND u."motDePasseHash" IS NULL
   AND EXISTS (SELECT 1 FROM "IdentiteExterne" i WHERE i."utilisateurId" = u."id");

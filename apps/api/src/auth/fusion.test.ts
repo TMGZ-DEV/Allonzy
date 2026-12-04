@@ -168,12 +168,12 @@ describe.skipIf(!url)('Fusion des méthodes de connexion (allonzy_test)', () => 
 
   it('refuse (409) un second compte du même fournisseur sur le même compte', async () => {
     const email = nouvelEmail();
-    const id = await idDe(await google(email, 'g-premier'.concat(email)));
-    const res = await google(email, 'g-second'.concat(email));
+    const id = await idDe(await google(email, `g-premier-${email}`));
+    const res = await google(email, `g-second-${email}`);
     expect(res.status).toBe(409);
-    expect((res.body as CorpsErreur).erreur.message).toContain('Google');
+    expect((res.body as CorpsErreur).erreur.message).toContain('ta méthode habituelle');
     expect(await identites(email)).toEqual([{ fournisseur: 'GOOGLE' }]);
-    expect(await idDe(await google(email, 'g-premier'.concat(email)))).toBe(id);
+    expect(await idDe(await google(email, `g-premier-${email}`))).toBe(id);
   });
 
   it('refuse une fusion par Apple avec un e-mail non vérifié par Apple', async () => {
@@ -190,6 +190,15 @@ describe.skipIf(!url)('Fusion des méthodes de connexion (allonzy_test)', () => 
       });
     expect(res.status).toBe(401);
     expect(await identites(email)).toEqual([{ fournisseur: 'GOOGLE' }]);
+  });
+
+  it('deux fusions Apple simultanées donnent le même compte et une seule identité', async () => {
+    const email = nouvelEmail();
+    const id = await idDe(await google(email));
+    const [r1, r2] = await Promise.all([apple(email), apple(email)]);
+    expect(await idDe(r1)).toBe(id);
+    expect(await idDe(r2)).toBe(id);
+    expect(await identites(email)).toEqual([{ fournisseur: 'GOOGLE' }, { fournisseur: 'APPLE' }]);
   });
 
   it('n’attribue jamais de mot de passe à un compte créé par Google ou Apple', async () => {
