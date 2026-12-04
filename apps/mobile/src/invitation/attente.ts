@@ -1,5 +1,6 @@
-import * as SecureStore from 'expo-secure-store';
 import { useEffect, useSyncExternalStore } from 'react';
+
+import { stockage } from '../stockage';
 
 const CLE = 'allonzy.invitationEnAttente';
 
@@ -21,15 +22,16 @@ function changer(nouvelle: string | null) {
 export const invitationEnAttente = {
   async garder(code: string) {
     changer(code);
-    await SecureStore.setItemAsync(CLE, code);
+    await stockage.ecrire(CLE, code);
   },
   async oublier() {
     changer(null);
-    await SecureStore.deleteItemAsync(CLE);
+    await stockage.effacer(CLE);
   },
   /** Relit le stockage (démarrage de l'app, tests). */
   charger(): Promise<void> {
-    lecture = SecureStore.getItemAsync(CLE)
+    lecture = stockage
+      .lire(CLE)
       .catch(() => null)
       .then((lu) => {
         changer(lu);
