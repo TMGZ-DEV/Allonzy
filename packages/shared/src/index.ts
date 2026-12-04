@@ -23,6 +23,15 @@ export {
   schemaMontantCentimes,
 } from './formats';
 export {
+  type DemandeEnvoiPhoto,
+  type EnvoiPhoto,
+  PHOTO_TAILLE_MAX,
+  schemaDemandeEnvoiPhoto,
+  TYPES_PHOTO,
+  type TypePhoto,
+  type UrlPhoto,
+} from './photos';
+export {
   type AccuseTempsReel,
   type AuthTempsReel,
   CHEMIN_TEMPS_REEL,

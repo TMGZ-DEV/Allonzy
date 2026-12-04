@@ -78,6 +78,7 @@ Service dans `compose.yaml` (`db` a un healthcheck `pg_isready`) :
    DATABASE_URL: ${API_DATABASE_URL:?API_DATABASE_URL manquant dans .env}
    JWT_SECRET: ${API_JWT_SECRET:?API_JWT_SECRET manquant dans .env}
    TRUST_PROXY: 1
+   # S3_ENDPOINT (http://garage:3900), S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY : ${…} depuis .env
   ports: ["127.0.0.1:3000:3000"]
 ```
 
@@ -98,9 +99,10 @@ Service dans `compose.yaml` (`db` a un healthcheck `pg_isready`) :
 |---|---|
 | Endpoint | `127.0.0.1:3900` (`http://garage:3900` depuis les conteneurs) |
 | Région | `garage` |
-| Bucket | `allonzy-photos` |
-| Clé | `allonzy-api` |
+| Bucket | `allonzy-photos` (privé) ; `allonzy-photos-test` pour les tests du stockage |
+| Clé | `allonzy-api` : lecture et écriture sur ces deux buckets, sans droit propriétaire |
 | Adressage | path-style |
+| Accès des téléphones | aucun tant que Garage n'est pas publié sur le tailnet (`S3_URL_PUBLIQUE`, voir la fiche de décision du stockage des photos) |
 
 Raccourci à taper dans `~/allonzy` :
 
