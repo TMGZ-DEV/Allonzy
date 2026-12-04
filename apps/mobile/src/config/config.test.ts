@@ -13,16 +13,24 @@ describe('Adresse de l’API par environnement', () => {
     expect(resoudreUrlApi({ APP_ENV: 'local' })).toBe(URLS_API.local);
   });
 
-  it('préfère API_URL quand elle est donnée', () => {
+  it('préfère ALLONZY_API_URL quand elle est donnée', () => {
     const url = 'http://192.168.1.10:3000/api/v1';
-    expect(resoudreUrlApi({ APP_ENV: 'local', API_URL: url })).toBe(url);
+    expect(resoudreUrlApi({ APP_ENV: 'local', ALLONZY_API_URL: url })).toBe(url);
   });
 
-  it('refuse un environnement inconnu', () => {
+  it('prend le défaut si APP_ENV est vide', () => {
+    expect(resoudreUrlApi({ APP_ENV: '' })).toBe(URLS_API.dev);
+  });
+
+  it('refuse un environnement inconnu, y compris une clé héritée', () => {
     expect(() => resoudreUrlApi({ APP_ENV: 'prod' })).toThrow('APP_ENV inconnu');
+    expect(() => resoudreUrlApi({ APP_ENV: 'toString' })).toThrow('APP_ENV inconnu');
   });
 
   it('place l’adresse dans extra.urlApi sans perdre app.json', () => {
+    const sauvegarde = { ...process.env };
+    delete process.env.APP_ENV;
+    delete process.env.ALLONZY_API_URL;
     const config = configExpo({
       config: { name: 'Allonzy', slug: 'allonzy', android: { package: 'com.tmgz.allonzy' } },
       projectRoot: '.',
@@ -30,7 +38,8 @@ describe('Adresse de l’API par environnement', () => {
       packageJsonPath: null,
     });
     expect(config.android?.package).toBe('com.tmgz.allonzy');
-    expect(config.extra?.urlApi).toMatch(/^https?:\/\//);
+    expect(config.extra?.urlApi).toBe(URLS_API.dev);
+    process.env = sauvegarde;
   });
 });
 
