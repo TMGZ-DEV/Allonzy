@@ -1,0 +1,57 @@
+import { describe, expect, it } from '@jest/globals';
+
+import configExpo, { resoudreUrlApi, URLS_API } from '../../app.config';
+import { lireUrlApi, URL_API } from '.';
+
+describe('Adresse de l’API par environnement', () => {
+  it('vise le serveur de développement par défaut', () => {
+    expect(resoudreUrlApi({})).toBe(URLS_API.dev);
+    expect(resoudreUrlApi({ APP_ENV: 'dev' })).toBe(URLS_API.dev);
+  });
+
+  it('vise l’API locale avec APP_ENV=local', () => {
+    expect(resoudreUrlApi({ APP_ENV: 'local' })).toBe(URLS_API.local);
+  });
+
+  it('préfère API_URL quand elle est donnée', () => {
+    const url = 'http://192.168.1.10:3000/api/v1';
+    expect(resoudreUrlApi({ APP_ENV: 'local', API_URL: url })).toBe(url);
+  });
+
+  it('refuse un environnement inconnu', () => {
+    expect(() => resoudreUrlApi({ APP_ENV: 'prod' })).toThrow('APP_ENV inconnu');
+  });
+
+  it('place l’adresse dans extra.urlApi sans perdre app.json', () => {
+    const config = configExpo({
+      config: { name: 'Allonzy', slug: 'allonzy', android: { package: 'com.tmgz.allonzy' } },
+      projectRoot: '.',
+      staticConfigPath: null,
+      packageJsonPath: null,
+    });
+    expect(config.android?.package).toBe('com.tmgz.allonzy');
+    expect(config.extra?.urlApi).toMatch(/^https?:\/\//);
+  });
+});
+
+describe('Lecture de l’adresse dans l’app', () => {
+  it('lit extra.urlApi de la configuration Expo', () => {
+    expect(URL_API).toBe('http://api.test/api/v1');
+    expect(lireUrlApi({ urlApi: 'https://x/api/v1' })).toBe('https://x/api/v1');
+  });
+
+  it('échoue clairement si l’adresse manque', () => {
+    expect(() => lireUrlApi(undefined)).toThrow('extra.urlApi');
+    expect(() => lireUrlApi({ urlApi: '' })).toThrow('extra.urlApi');
+  });
+});
+
+describe('Identifiants des applications', () => {
+  it('fixe le paquet Android et l’identifiant iOS', () => {
+    const { expo } = require('../../app.json') as {
+      expo: { ios: { bundleIdentifier: string }; android: { package: string } };
+    };
+    expect(expo.ios.bundleIdentifier).toBe('com.tmgz.allonzy');
+    expect(expo.android.package).toBe('com.tmgz.allonzy');
+  });
+});
