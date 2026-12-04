@@ -1,0 +1,31 @@
+# Installer Allonzy sur son téléphone (équipe)
+
+L'app de développement tourne dans **Expo Go** et appelle l'API du serveur de développement via Tailscale ([décision](../decisions/2026-12-04-installation-telephones.md)).
+
+## Une fois pour toutes
+1. **Tailscale** : installer l'app Tailscale (Play Store ou App Store), puis accepter l'invitation au tailnet ou le partage de `allonzy-server` envoyé par Tomicho. Vérifier dans le navigateur du téléphone, Tailscale actif, que `https://allonzy-server.tail2cdbdb.ts.net:8445/api/v1/health` répond.
+2. **Expo Go** : l'installer depuis le Play Store (Android) ou l'App Store (iPhone). Il doit prendre en charge le SDK 58 d'Expo (version de `expo` dans `apps/mobile/package.json`) ; les magasins ne proposent que la dernière version d'Expo Go.
+3. **Sur l'ordinateur** : cloner le dépôt, Node 22, puis `npm ci` à la racine.
+
+## À chaque séance
+1. Ordinateur et téléphone sur le même Wi-Fi ; Tailscale actif sur le téléphone.
+2. À la racine du dépôt : `npm run start -w @allonzy/mobile`.
+3. Scanner le QR code : avec Expo Go sur Android, avec l'appareil photo sur iPhone.
+4. L'app s'ouvre sur la connexion : créer un compte, il est enregistré dans la base `allonzy_api` du serveur de développement (jamais de données réelles).
+
+Réseau qui bloque le Wi-Fi local (entreprise, partage de connexion) : `npx expo start --tunnel` depuis `apps/mobile/`.
+
+## Choisir l'API
+L'adresse est fixée au lancement par `apps/mobile/app.config.ts` et lue par l'app dans `extra.urlApi` :
+
+| Commande | API visée |
+| --- | --- |
+| `npm run start -w @allonzy/mobile` | serveur de développement (par défaut, `APP_ENV=dev`) |
+| `APP_ENV=local npm run start -w @allonzy/mobile` | API locale `127.0.0.1:3000` (simulateur ou navigateur) |
+| `API_URL=http://<ip-de-l-ordinateur>:3000/api/v1 npm run start -w @allonzy/mobile` | API locale depuis un vrai téléphone |
+
+Après un changement de variable, relancer avec `--clear` si l'ancienne adresse reste en cache.
+
+## En cas de souci
+- « Erreur réseau » à la connexion : Tailscale coupé sur le téléphone, ou appareil absent du tailnet.
+- « Project is incompatible with this version of Expo Go » : mettre Expo Go à jour, ou attendre la montée de SDK du projet.

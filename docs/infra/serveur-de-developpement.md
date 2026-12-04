@@ -58,5 +58,5 @@ Garage remplace MinIO. MinIO ne publie plus d'image Docker gratuite depuis fin 2
 - L'API utilise un client S3 en adressage path-style.
 - L'application mobile réduit les photos avant envoi (environ 1600 px, qualité 75 %, miniature 300 px).
 - L'API est un service de `compose.yaml`, construit depuis `apps/api/Dockerfile`, avec sa propre base `allonzy_api` ([décision](../decisions/2026-12-03-deploiement-api-dev.md)).
-- L'application mobile joint l'API depuis n'importe quel réseau via Tailscale, ce qui permet de tester sur téléphone : `EXPO_PUBLIC_API_URL=https://allonzy-server.tail2cdbdb.ts.net:8445/api/v1`.
+- L'application mobile joint l'API depuis n'importe quel réseau via Tailscale, ce qui permet de tester sur téléphone : adresse par défaut de l'app (`APP_ENV=dev`), voir [l'installation sur téléphone](installer-app-telephone.md).
 - L'hébergement de production reste à décider. Un VPS est recommandé.
