@@ -5,7 +5,7 @@ import { ClientApi, type StockageJeton } from './client';
 export { ClientApi, ErreurClientApi, type StockageJeton } from './client';
 
 const CLE_JETON = 'allonzy.jetonRafraichissement';
-
+/** Jeton de rafraîchissement dans le trousseau (iOS) ou le Keystore (Android) ; en clair dans l’aperçu web (`stockage.web.ts`). */
 /** Jeton de rafraîchissement dans le trousseau (iOS) ou le Keystore (Android), jamais en clair. */
 export const stockageSecurise: StockageJeton = {
   lire: () => stockage.lire(CLE_JETON),
