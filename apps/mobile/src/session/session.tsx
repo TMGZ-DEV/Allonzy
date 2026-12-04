@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { type ClientApi, clientApi } from '../api';
 
 export interface Session {
+  /** Client de l'API de la session : les requêtes de `donnees/` passent par lui. */
+  client: ClientApi;
   /** Vrai tant que la session stockée n'a pas été vérifiée au démarrage. */
   chargement: boolean;
   connecte: boolean;
@@ -66,6 +68,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
 
   const session = useMemo<Session>(
     () => ({
+      client,
       chargement,
       connecte,
       utilisateur,
