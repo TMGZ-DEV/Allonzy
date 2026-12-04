@@ -19,6 +19,7 @@ describe('chargerConfig', () => {
       LOG_LEVEL: 'info',
       TRUST_PROXY: 0,
       CORS_ORIGINES: [],
+      S3_REGION: 'garage',
     });
   });
 

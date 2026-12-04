@@ -36,6 +36,30 @@ const schemaConfig = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().refine(estOrigine, 'origine invalide'))),
+  // Stockage des photos (S3 sur Garage, adressage path-style) : toutes les variables ou aucune.
+  S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  // Adresse joignable par les téléphones, utilisée dans les URL présignées (défaut : S3_ENDPOINT).
+  S3_URL_PUBLIQUE: z.url({ protocol: /^https?$/ }).optional(),
+  S3_REGION: z.string().min(1).default('garage'),
+  S3_BUCKET: z.string().min(3).optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+});
+
+const VARIABLES_S3 = [
+  'S3_ENDPOINT',
+  'S3_BUCKET',
+  'S3_ACCESS_KEY_ID',
+  'S3_SECRET_ACCESS_KEY',
+] as const;
+
+const schemaConfigComplete = schemaConfig.superRefine((config, ctx) => {
+  const presentes = VARIABLES_S3.filter((nom) => config[nom] !== undefined);
+  if (presentes.length === 0 || presentes.length === VARIABLES_S3.length) return;
+  for (const nom of VARIABLES_S3) {
+    if (config[nom] === undefined)
+      ctx.addIssue({ code: 'custom', path: [nom], message: 'manquante' });
+  }
 });
 
 export type Config = z.infer<typeof schemaConfig>;
@@ -47,7 +71,7 @@ export class ErreurConfiguration extends Error {}
  * variables fautives, jamais leurs valeurs (elles pourront contenir des secrets).
  */
 export function chargerConfig(env: NodeJS.ProcessEnv): Config {
-  const resultat = schemaConfig.safeParse(env);
+  const resultat = schemaConfigComplete.safeParse(env);
   if (resultat.success) return resultat.data;
 
   const problemes = resultat.error.issues.map((p) => {
