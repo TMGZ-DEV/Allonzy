@@ -1,0 +1,85 @@
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { createContext, useContext, useEffect, useMemo } from 'react';
+import type { ReactNode } from 'react';
+import { AppState } from 'react-native';
+
+import { URL_API } from '../config';
+import { cles } from '../donnees/cles';
+import { useSession } from '../session/session';
+import { ConnexionTempsReel, type FabriqueSocket, type RappelsTempsReel } from './connexion';
+
+const ContexteTempsReel = createContext<ConnexionTempsReel | null>(null);
+
+/** Mises à jour du cache des requêtes déclenchées par le temps réel. */
+export function rappelsCache(cache: QueryClient): RappelsTempsReel {
+  return {
+    // Des événements ont pu être manqués : on relit les données des groupes affichées.
+    resynchroniser: () => {
+      void cache.invalidateQueries({ queryKey: cles.groupes.tous });
+    },
+    // Plus membre : rien du groupe ne reste en cache ; un écran encore ouvert relit son
+    // groupe et affiche le refus de l'API.
+    groupeRetire: (groupeId) => {
+      cache.removeQueries({ queryKey: cles.groupes.detail(groupeId), type: 'inactive' });
+      void cache.invalidateQueries({ queryKey: cles.groupes.detail(groupeId) });
+      void cache.invalidateQueries({ queryKey: cles.groupes.liste() });
+    },
+  };
+}
+
+export interface FournisseurTempsReelProps {
+  children: ReactNode;
+  /** Adresse de l'API (celle de la configuration par défaut). */
+  urlApi?: string;
+  /** Création du socket (serveur simulé dans les tests). */
+  fabrique?: FabriqueSocket;
+}
+
+/**
+ * Connexion temps réel de la session, à placer sous FournisseurDonnees : ouverte à la connexion,
+ * fermée à la déconnexion, relancée au retour de l'app au premier plan.
+ */
+export function FournisseurTempsReel({
+  children,
+  urlApi = URL_API,
+  fabrique,
+}: FournisseurTempsReelProps) {
+  const { connecte, client } = useSession();
+  const cache = useQueryClient();
+  // Créée au rendu sans rien ouvrir : l'effet l'ouvre, et la ferme à la déconnexion.
+  const connexion = useMemo(
+    () =>
+      connecte
+        ? new ConnexionTempsReel(
+            urlApi,
+            (renouveler) => client.jetonTempsReel(renouveler),
+            rappelsCache(cache),
+            fabrique,
+          )
+        : null,
+    [connecte, client, cache, urlApi, fabrique],
+  );
+
+  useEffect(() => {
+    if (!connexion) return;
+    connexion.demarrer();
+    const abonnement = AppState.addEventListener('change', (etat) => {
+      if (etat === 'active') connexion.premierPlan();
+    });
+    return () => {
+      abonnement.remove();
+      connexion.fermer();
+    };
+  }, [connexion]);
+
+  return <ContexteTempsReel.Provider value={connexion}>{children}</ContexteTempsReel.Provider>;
+}
+
+/** Reçoit en direct les nouveautés d'un groupe tant que l'écran qui l'appelle est affiché. */
+export function useSalonGroupe(groupeId: string | undefined): void {
+  const connexion = useContext(ContexteTempsReel);
+  useEffect(() => {
+    if (!connexion || !groupeId) return;
+    return connexion.rejoindreGroupe(groupeId);
+  }, [connexion, groupeId]);
+}

@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { Chargement, Ecran } from '../composants';
 import { FournisseurDonnees } from '../donnees';
 import { FournisseurSession, useSession } from '../session/session';
+import { FournisseurTempsReel } from '../temps-reel';
 import { usePolices } from '../theme';
 
 /**
@@ -24,7 +25,9 @@ export default function Racine() {
   return (
     <FournisseurSession>
       <FournisseurDonnees>
-        <Navigation />
+        <FournisseurTempsReel>
+          <Navigation />
+        </FournisseurTempsReel>
       </FournisseurDonnees>
     </FournisseurSession>
   );

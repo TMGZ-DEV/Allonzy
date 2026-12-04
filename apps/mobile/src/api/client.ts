@@ -114,6 +114,20 @@ export class ClientApi {
     });
   }
 
+  /**
+   * Jeton d'accès pour le handshake temps réel, renouvelé s'il manque ou si `renouveler`
+   * (le serveur a refusé ou coupé la connexion). null si le réseau manque ou si la session
+   * est finie (le rappel de session perdue est alors appelé, comme pour une requête).
+   */
+  async jetonTempsReel(renouveler = false): Promise<string | null> {
+    if (renouveler || !this.jetonAcces) {
+      const issue = await this.renouveler();
+      if (issue === 'refuse') this.surSessionPerdue();
+      if (issue !== 'ok') return null;
+    }
+    return this.jetonAcces;
+  }
+
   async requete<T = unknown>(chemin: string, options: OptionsRequete = {}): Promise<T> {
     const reponse = await this.envoyer(chemin, options);
     if (reponse.status !== 401 || !options.authentifie) return this.lireReponse<T>(reponse);
