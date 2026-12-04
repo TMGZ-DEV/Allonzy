@@ -18,6 +18,18 @@ function accesRefuse(): ErreurApi {
   return new ErreurApi(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.');
 }
 
+/** Adhésion active (`partiLe` nul, compte non supprimé) d'un utilisateur à un groupe, ou null. */
+export function trouverAdhesion(
+  prisma: PrismaClient,
+  groupeId: string,
+  utilisateurId: string,
+): Promise<MembreCourant | null> {
+  return prisma.membre.findFirst({
+    where: { groupeId, utilisateurId, partiLe: null, utilisateur: { supprimeLe: null } },
+    select: { id: true, groupeId: true, role: true },
+  });
+}
+
 /**
  * Exige que l'utilisateur connecté soit membre actif (`partiLe` nul, compte non supprimé)
  * du groupe `:groupeId`. À placer après `exigerAuthentification`. Avec `admin`, exige
@@ -33,16 +45,7 @@ export function exigerMembre(
     if (!('groupeId' in req.params)) throw new Error('exigerMembre exige une route avec :groupeId');
     const groupeId = valider(schemaIdentifiant, req.params.groupeId);
     /* eslint-enable no-restricted-syntax */
-    prisma.membre
-      .findFirst({
-        where: {
-          groupeId,
-          utilisateurId: utilisateurId(res),
-          partiLe: null,
-          utilisateur: { supprimeLe: null },
-        },
-        select: { id: true, groupeId: true, role: true },
-      })
+    trouverAdhesion(prisma, groupeId, utilisateurId(res))
       .then((membre) => {
         if (!membre) throw accesRefuse();
         if (admin && membre.role !== RoleMembre.ADMIN) {
