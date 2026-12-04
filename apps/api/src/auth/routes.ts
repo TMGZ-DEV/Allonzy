@@ -1,9 +1,15 @@
-import { schemaConnexion, schemaInscription, schemaJetonRafraichissement } from '@allonzy/shared';
+import {
+  schemaConnexion,
+  schemaConnexionGoogle,
+  schemaInscription,
+  schemaJetonRafraichissement,
+} from '@allonzy/shared';
 import { type RequestHandler, type Response, Router } from 'express';
 import { ipKeyGenerator, rateLimit, type Options } from 'express-rate-limit';
 
 import { ErreurApi } from '../erreurs';
 import { entrees } from '../validation';
+import type { VerificateurGoogle } from './google';
 import type { JetonsAcces } from './jetons';
 import type { ServiceAuth } from './service';
 
@@ -90,6 +96,8 @@ export function routesAuth(
   service: ServiceAuth,
   jetonsAcces: JetonsAcces,
   limites: LimitesAuth = LIMITES_PAR_DEFAUT,
+  /** Absent (GOOGLE_CLIENT_IDS vide) : la connexion Google répond 503. */
+  google?: VerificateurGoogle,
 ): Router {
   const routes = Router();
 
@@ -110,6 +118,16 @@ export function routesAuth(
       res.json(await service.connecter(entrees(req, { corps: schemaConnexion }).corps));
     },
   );
+
+  routes.post('/google', limiteur(QUINZE_MINUTES, limites.connexionParIp), async (req, res) => {
+    const { jetonIdentite } = entrees(req, { corps: schemaConnexionGoogle }).corps;
+    if (!google) {
+      throw new ErreurApi(503, 'GOOGLE_INDISPONIBLE', 'Connexion Google indisponible.');
+    }
+    const identite = await google.verifier(jetonIdentite);
+    if (!identite) throw new ErreurApi(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.');
+    res.json(await service.connecterAvecGoogle(identite));
+  });
 
   routes.post(
     '/rafraichir',

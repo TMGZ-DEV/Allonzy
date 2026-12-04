@@ -67,6 +67,18 @@ const schemaConfig = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/))),
+  // Connexion Google : identifiants clients OAuth (iOS, Android, web) admis comme audience du jeton,
+  // séparés par des virgules. Publics mais propres à chaque environnement ; vide : connexion Google refusée (503).
+  GOOGLE_CLIENT_IDS: z
+    .string()
+    .optional()
+    .transform((s) =>
+      (s ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^[\w.-]+\.apps\.googleusercontent\.com$/))),
 });
 
 const VARIABLES_S3 = [
