@@ -15,6 +15,27 @@ async function clientConnecte() {
 }
 
 describe('ClientApi', () => {
+  it('ouvre la session avec un jeton Google et garde le jeton de rafraîchissement', async () => {
+    const api = simulerApi();
+    const stockage = stockageMemoire();
+    const client = new ClientApi(URL, stockage, api.fetch);
+    await client.connecterGoogle('google-nouveau');
+    expect(stockage.valeur).toBe('rafraichissement-1');
+    expect(JSON.parse(api.fetch.mock.calls[0]?.[1]?.body as string)).toEqual({
+      jetonIdentite: 'google-nouveau',
+    });
+  });
+
+  it('rend l’erreur de l’API quand l’e-mail Google appartient déjà à un compte', async () => {
+    const api = simulerApi();
+    const stockage = stockageMemoire();
+    const client = new ClientApi(URL, stockage, api.fetch);
+    const echec = client.connecterGoogle('google-pris');
+    await expect(echec).rejects.toBeInstanceOf(ErreurClientApi);
+    await expect(echec).rejects.toMatchObject({ statut: 409, code: 'COMPTE_EXISTANT' });
+    expect(stockage.valeur).toBeNull();
+  });
+
   it('garde le jeton de rafraîchissement dans le stockage sécurisé à la connexion', async () => {
     const { stockage } = await clientConnecte();
     expect(stockage.valeur).toBe('rafraichissement-1');

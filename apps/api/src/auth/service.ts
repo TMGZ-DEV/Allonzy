@@ -112,7 +112,8 @@ export class ServiceAuth {
    */
   async connecterAvecGoogle(identite: IdentiteGoogle): Promise<JetonsSession> {
     const email = schemaEmail.safeParse(identite.email);
-    if (!email.success) throw new ErreurApi(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.');
+    if (!email.success)
+      throw new ErreurApi(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.');
     const cle = { fournisseur: 'GOOGLE' as const, sujet: identite.sujet };
 
     for (let essai = 0; essai < 3; essai++) {

@@ -6,6 +6,7 @@ interface Corps extends Partial<Profil> {
   email?: string;
   motDePasse?: string;
   jetonRafraichissement?: string;
+  jetonIdentite?: string;
 }
 
 export interface ApiSimulee {
@@ -79,6 +80,18 @@ export function simulerApi(): ApiSimulee {
         return Promise.resolve(
           erreur(401, 'IDENTIFIANTS_INVALIDES', 'E-mail ou mot de passe incorrect.'),
         );
+      case '/auth/google':
+        // « google-nouveau » : premier passage (profil à créer) ; « google-pris » : e-mail déjà utilisé.
+        if (corps.jetonIdentite === 'google-nouveau') {
+          etat.profil = null;
+          return Promise.resolve(reponse(200, emettre()));
+        }
+        if (corps.jetonIdentite === 'google-pris') {
+          return Promise.resolve(
+            erreur(409, 'COMPTE_EXISTANT', 'Un compte existe déjà avec cet e-mail.'),
+          );
+        }
+        return Promise.resolve(erreur(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.'));
       case '/auth/rafraichir':
         if (corps.jetonRafraichissement && jetonsValides.delete(corps.jetonRafraichissement)) {
           return Promise.resolve(reponse(200, emettre()));

@@ -1,7 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
 
-import configExpo, { liensUniversels, resoudreUrlApi, URLS_API } from '../../app.config';
-import { lireUrlApi, URL_API } from '.';
+import configExpo, {
+  identifiantsGoogle,
+  liensUniversels,
+  resoudreUrlApi,
+  schemasApp,
+  URLS_API,
+} from '../../app.config';
+import { lireConfigGoogle, lireUrlApi, URL_API } from '.';
 
 describe('Adresse de l’API par environnement', () => {
   it('vise le serveur de développement par défaut', () => {
@@ -88,5 +94,38 @@ describe('Liens universels des invitations', () => {
 
   it('refuse une adresse complète à la place du nom d’hôte', () => {
     expect(() => liensUniversels('https://allonzy.exemple')).toThrow('ALLONZY_LIENS_HOTE');
+  });
+});
+
+describe('Connexion Google', () => {
+  const ios = '1-ios.apps.googleusercontent.com';
+  const web = '1-web.apps.googleusercontent.com';
+
+  it('ne garde que les identifiants clients fournis', () => {
+    expect(identifiantsGoogle({})).toEqual({});
+    expect(
+      identifiantsGoogle({
+        ALLONZY_GOOGLE_IOS_CLIENT_ID: ios,
+        ALLONZY_GOOGLE_ANDROID_CLIENT_ID: '',
+        ALLONZY_GOOGLE_WEB_CLIENT_ID: web,
+      }),
+    ).toEqual({ iosClientId: ios, webClientId: web });
+  });
+
+  it('déclare le schéma de retour iOS de Google à côté de celui de l’app', () => {
+    expect(schemasApp('allonzy', undefined)).toEqual(['allonzy']);
+    expect(schemasApp('allonzy', '1-ios.apps.googleusercontent.com')).toEqual([
+      'allonzy',
+      'com.googleusercontent.apps.1-ios',
+    ]);
+  });
+
+  it('n’active Google que si la plateforme a son identifiant', () => {
+    const extra = { google: { iosClientId: ios, webClientId: web, autre: 1 } };
+    expect(lireConfigGoogle(extra, 'ios')).toEqual({ iosClientId: ios, webClientId: web });
+    expect(lireConfigGoogle(extra, 'web')).not.toBeNull();
+    expect(lireConfigGoogle(extra, 'android')).toBeNull();
+    expect(lireConfigGoogle({ google: {} }, 'ios')).toBeNull();
+    expect(lireConfigGoogle(undefined, 'ios')).toBeNull();
   });
 });

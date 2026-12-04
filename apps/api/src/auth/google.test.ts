@@ -138,7 +138,11 @@ describe.skipIf(!url)('POST /auth/google (allonzy_test)', () => {
     const res = await connexionGoogle(a, await jetonGoogle(compte));
     expect(res.status).toBe(200);
     const jetons = res.body as JetonsSession;
-    expect(Object.keys(jetons).sort()).toEqual(['expireDans', 'jetonAcces', 'jetonRafraichissement']);
+    expect(Object.keys(jetons).sort()).toEqual([
+      'expireDans',
+      'jetonAcces',
+      'jetonRafraichissement',
+    ]);
 
     const moi = await request(a)
       .get('/api/v1/auth/moi')
@@ -185,7 +189,7 @@ describe.skipIf(!url)('POST /auth/google (allonzy_test)', () => {
   it('ne permet pas de se connecter par mot de passe à un compte créé par Google', async () => {
     const a = app();
     const compte = nouveauCompteGoogle();
-    await connexionGoogle(a, await jetonGoogle(compte)).then((r) => expect(r.status).toBe(200));
+    expect((await connexionGoogle(a, await jetonGoogle(compte))).status).toBe(200);
     // L'inscription par e-mail ne fait rien (e-mail pris) : aucun mot de passe n'est posé.
     await request(a)
       .post('/api/v1/auth/inscription')
@@ -213,7 +217,7 @@ describe.skipIf(!url)('POST /auth/google (allonzy_test)', () => {
   it('refuse un compte supprimé', async () => {
     const a = app();
     const compte = nouveauCompteGoogle();
-    await connexionGoogle(a, await jetonGoogle(compte)).then((r) => expect(r.status).toBe(200));
+    expect((await connexionGoogle(a, await jetonGoogle(compte))).status).toBe(200);
     await prisma.utilisateur.update({
       where: { email: compte.email },
       data: { supprimeLe: new Date() },

@@ -1,6 +1,7 @@
 import type {
   AdhesionInvitation,
   Connexion,
+  ConnexionGoogle,
   CreationProfil,
   Inscription,
   JetonsSession,
@@ -80,6 +81,13 @@ export class ClientApi {
       methode: 'POST',
       corps: identifiants,
     });
+    await this.enregistrer(jetons);
+  }
+
+  /** Ouvre la session avec le jeton d'identité rendu par Google (compte créé au premier passage). */
+  async connecterGoogle(jetonIdentite: string): Promise<void> {
+    const corps: ConnexionGoogle = { jetonIdentite };
+    const jetons = await this.requete<JetonsSession>('/auth/google', { methode: 'POST', corps });
     await this.enregistrer(jetons);
   }
 

@@ -20,6 +20,8 @@ export interface Session {
   /** Nouvel essai de lecture de l'utilisateur ; vrai si elle a réussi. */
   relireUtilisateur: () => Promise<boolean>;
   connecter: (identifiants: Connexion) => Promise<void>;
+  /** Connexion avec le jeton d'identité Google ; le profil est à créer au premier passage. */
+  connecterGoogle: (jetonIdentite: string) => Promise<void>;
   inscrire: (identifiants: Inscription) => Promise<void>;
   deconnecter: () => Promise<void>;
 }
@@ -77,6 +79,11 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
       utilisateur,
       connecter: async (identifiants) => {
         await client.connecter(identifiants);
+        setUtilisateur(await lireUtilisateur(client));
+        setConnecte(true);
+      },
+      connecterGoogle: async (jetonIdentite) => {
+        await client.connecterGoogle(jetonIdentite);
         setUtilisateur(await lireUtilisateur(client));
         setConnecte(true);
       },

@@ -28,10 +28,9 @@ describe('chargerConfig', () => {
   it('lit les identifiants clients Google et refuse ceux qui ne sont pas de Google', () => {
     const ios = '123-ios.apps.googleusercontent.com';
     const web = '123-web.apps.googleusercontent.com';
-    expect(chargerConfig({ ...BASE, GOOGLE_CLIENT_IDS: ` ${ios} ,${web}` }).GOOGLE_CLIENT_IDS).toEqual([
-      ios,
-      web,
-    ]);
+    expect(
+      chargerConfig({ ...BASE, GOOGLE_CLIENT_IDS: ` ${ios} ,${web}` }).GOOGLE_CLIENT_IDS,
+    ).toEqual([ios, web]);
     expect(() => chargerConfig({ ...BASE, GOOGLE_CLIENT_IDS: 'pirate.exemple' })).toThrow(
       'GOOGLE_CLIENT_IDS',
     );
