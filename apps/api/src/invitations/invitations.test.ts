@@ -175,6 +175,19 @@ describe.skipIf(!url)('liens d’invitation (allonzy_test)', () => {
     await accepter(invite.jeton, nouveau.code).expect(200);
   });
 
+  it('des régénérations simultanées laissent un seul lien actif (les autres : 409)', async () => {
+    const { admin, groupeId } = await nouvelleInvitation();
+    const reponses = await Promise.all(
+      Array.from({ length: 5 }, () => generer(admin.jeton, groupeId)),
+    );
+    for (const res of reponses) {
+      expect([201, 409]).toContain(res.status);
+      if (res.status === 409) expect(code(res)).toBe('INVITATION_EN_COURS');
+    }
+    expect(reponses.some((res) => res.status === 201)).toBe(true);
+    expect(await prisma.invitation.count({ where: { groupeId, remplaceLe: null } })).toBe(1);
+  });
+
   it('un lien expiré est refusé avec un message clair', async () => {
     const { groupeId, invitation } = await nouvelleInvitation();
     const invite = await utilisateur();

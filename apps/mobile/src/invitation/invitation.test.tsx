@@ -113,6 +113,20 @@ describe('Lien d’invitation', () => {
     expect(acceptations()).toHaveLength(1);
   });
 
+  it('lien régénéré : message clair de l’API, sans « Réessayer »', async () => {
+    api.invitations.set(CODE, [
+      410,
+      'INVITATION_REGENEREE',
+      'Ce lien d’invitation a été remplacé par un nouveau. Demande le dernier lien à l’administrateur du groupe.',
+    ]);
+    await sessionOuverte();
+    await renderRouter(routes, { initialUrl: `/invitation/${CODE}` });
+
+    expect(await screen.findByText(/a été remplacé par un nouveau/)).toBeTruthy();
+    expect(screen.queryByText('Réessayer')).toBeNull();
+    expect(screen.getByText('Aller à mes groupes')).toBeTruthy();
+  });
+
   it('lien mal formé : refusé sans appel à l’API', async () => {
     await sessionOuverte();
     await renderRouter(routes, { initialUrl: '/invitation/pas-un-code' });
