@@ -46,8 +46,14 @@ export const schemaJetonRafraichissement = z.strictObject({
   jetonRafraichissement: z.string().min(1).max(200),
 });
 
+/** Corps de POST /auth/google : jeton d'identité (JWT) rendu par Google au téléphone. */
+export const schemaConnexionGoogle = z.strictObject({
+  jetonIdentite: z.string().min(1).max(4096),
+});
+
 export type Inscription = z.infer<typeof schemaInscription>;
 export type Connexion = z.infer<typeof schemaConnexion>;
+export type ConnexionGoogle = z.infer<typeof schemaConnexionGoogle>;
 export type CorpsJetonRafraichissement = z.infer<typeof schemaJetonRafraichissement>;
 
 /** Réponse de la connexion et du renouvellement. */

@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 
 import { creerApplication } from './application';
+import { VerificateurGoogle } from './auth/google';
 import { JetonsAcces } from './auth/jetons';
-import { routesAuth } from './auth/routes';
+import { LIMITES_PAR_DEFAUT, routesAuth } from './auth/routes';
 import { ServiceAuth } from './auth/service';
 import { creerClientPrisma } from './base';
 import { pagesInvitation } from './invitations/pages';
@@ -28,7 +29,11 @@ try {
   const app = creerApplication(
     logger,
     (api) => {
-      api.use('/auth', routesAuth(serviceAuth, jetonsAcces));
+      const google =
+        config.GOOGLE_CLIENT_IDS.length > 0
+          ? new VerificateurGoogle(config.GOOGLE_CLIENT_IDS)
+          : undefined;
+      api.use('/auth', routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google));
       api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
       api.use(
         routesInvitations(

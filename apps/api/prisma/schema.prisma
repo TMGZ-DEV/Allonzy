@@ -13,6 +13,12 @@ datasource db {
   provider = "postgresql"
 }
 
+/// Fournisseur d'identité externe (T15.1 Google, T15.2 Apple).
+enum FournisseurIdentite {
+  GOOGLE
+  APPLE
+}
+
 enum RoleMembre {
   ADMIN
   MEMBRE
@@ -41,6 +47,22 @@ model Utilisateur {
   jetons      JetonRafraichissement[] @relation("JetonsUtilisateur")
   groupes     Membre[]
   invitations Invitation[]
+  identites   IdentiteExterne[]
+}
+
+/// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
+model IdentiteExterne {
+  id            String              @id @default(uuid()) @db.Uuid
+  utilisateurId String              @db.Uuid
+  fournisseur   FournisseurIdentite
+  /// Identifiant stable du compte chez le fournisseur (champ `sub` du jeton d'identité).
+  sujet         String              @db.VarChar(255)
+  creeLe        DateTime            @default(now()) @db.Timestamptz(3)
+
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@unique([fournisseur, sujet])
+  @@index([utilisateurId])
 }
 
 model Groupe {

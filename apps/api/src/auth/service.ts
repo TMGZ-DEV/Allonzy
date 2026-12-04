@@ -1,10 +1,17 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import type { Connexion, Inscription, JetonsSession, UtilisateurConnecte } from '@allonzy/shared';
+import {
+  type Connexion,
+  type Inscription,
+  type JetonsSession,
+  schemaEmail,
+  type UtilisateurConnecte,
+} from '@allonzy/shared';
 import bcrypt from 'bcryptjs';
 
 import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
+import type { IdentiteGoogle } from './google';
 import {
   DUREE_ACCES_S,
   DUREE_RAFRAICHISSEMENT_MS,
@@ -20,6 +27,13 @@ const identifiantsInvalides = () =>
   new ErreurApi(401, 'IDENTIFIANTS_INVALIDES', 'E-mail ou mot de passe incorrect.');
 const sessionInvalide = () =>
   new ErreurApi(401, 'SESSION_INVALIDE', 'Session expirée, reconnecte-toi.');
+
+const compteExistant = () =>
+  new ErreurApi(
+    409,
+    'COMPTE_EXISTANT',
+    'Un compte existe déjà avec cet e-mail : connecte-toi avec ton e-mail et ton mot de passe.',
+  );
 
 /** Pseudo provisoire, remplacé à la création du profil (T01.1, #2). */
 function pseudoProvisoire(): string {
@@ -88,6 +102,53 @@ export class ServiceAuth {
       throw identifiantsInvalides();
     }
     return this.emettre(utilisateur.id, randomUUID());
+  }
+
+  /**
+   * Connexion par une identité Google déjà vérifiée (voir `VerificateurGoogle`). Première fois :
+   * compte créé sans mot de passe, avec l'e-mail vérifié par Google et un pseudo provisoire
+   * (le mobile enchaîne sur la création du profil). Si l'e-mail appartient déjà à un compte
+   * qui n'est pas relié à ce compte Google, refus (409) : la fusion relève de T15.3 (#124).
+   */
+  async connecterAvecGoogle(identite: IdentiteGoogle): Promise<JetonsSession> {
+    const email = schemaEmail.safeParse(identite.email);
+    if (!email.success)
+      throw new ErreurApi(401, 'JETON_GOOGLE_INVALIDE', 'Connexion Google refusée.');
+    const cle = { fournisseur: 'GOOGLE' as const, sujet: identite.sujet };
+
+    for (let essai = 0; essai < 3; essai++) {
+      const relie = await this.prisma.identiteExterne.findUnique({
+        where: { fournisseur_sujet: cle },
+        select: { utilisateur: { select: { id: true, supprimeLe: true } } },
+      });
+      if (relie) {
+        if (relie.utilisateur.supprimeLe) throw identifiantsInvalides();
+        return this.emettre(relie.utilisateur.id, randomUUID());
+      }
+      const existant = await this.prisma.utilisateur.findUnique({
+        where: { email: email.data },
+        select: { supprimeLe: true },
+      });
+      // Compte supprimé dont l'e-mail n'aurait pas été effacé : pas de « connecte-toi avec ton mot de passe ».
+      if (existant?.supprimeLe) throw identifiantsInvalides();
+      if (existant) throw compteExistant();
+
+      const pseudo = pseudoProvisoire();
+      try {
+        const cree = await this.prisma.utilisateur.create({
+          data: { email: email.data, pseudo, pseudoCle: pseudo, identites: { create: cle } },
+          select: { id: true },
+        });
+        return await this.emettre(cree.id, randomUUID());
+      } catch (err) {
+        if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
+          throw err;
+        }
+        // Course (même compte Google ou même e-mail créé en parallèle) ou pseudo déjà pris :
+        // le tour suivant relit l'état de la base.
+      }
+    }
+    throw new Error('compte Google introuvable après 3 essais');
   }
 
   /**

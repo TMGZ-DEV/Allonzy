@@ -52,14 +52,49 @@ export function liensUniversels(hote: string | undefined): Pick<ExpoConfig, 'ios
   };
 }
 
+/**
+ * Identifiants clients OAuth Google (publics, mais propres au projet Google Cloud : hors du dépôt).
+ * Seuls ceux fournis sont gardés ; aucun : pas de bouton Google dans l'app.
+ */
+export function identifiantsGoogle(
+  env: Record<string, string | undefined>,
+): Partial<Record<'iosClientId' | 'androidClientId' | 'webClientId', string>> {
+  const identifiants = {
+    iosClientId: env.ALLONZY_GOOGLE_IOS_CLIENT_ID,
+    androidClientId: env.ALLONZY_GOOGLE_ANDROID_CLIENT_ID,
+    webClientId: env.ALLONZY_GOOGLE_WEB_CLIENT_ID,
+  };
+  return Object.fromEntries(Object.entries(identifiants).filter(([, valeur]) => !!valeur));
+}
+
+/**
+ * Schémas d'URL de l'app : sur iOS, Google revient vers l'identifiant client inversé
+ * (`com.googleusercontent.apps.<id>`), qui doit être déclaré dans le build natif.
+ */
+export function schemasApp(
+  schema: ExpoConfig['scheme'],
+  iosClientId: string | undefined,
+): string[] {
+  const schemas = schema === undefined ? [] : Array.isArray(schema) ? schema : [schema];
+  if (!iosClientId) return schemas;
+  const inverse = iosClientId.split('.').reverse().join('.');
+  return [...schemas, inverse];
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const liens = liensUniversels(process.env.ALLONZY_LIENS_HOTE);
+  const google = identifiantsGoogle(process.env);
   return {
     ...config,
     name: config.name ?? 'Allonzy',
     slug: config.slug ?? 'allonzy',
+    scheme: schemasApp(config.scheme, google.iosClientId),
     ios: { ...config.ios, ...liens.ios },
     android: { ...config.android, ...liens.android },
-    extra: { ...config.extra, urlApi: resoudreUrlApi(process.env) },
+    extra: {
+      ...config.extra,
+      urlApi: resoudreUrlApi(process.env),
+      google,
+    },
   };
 };
