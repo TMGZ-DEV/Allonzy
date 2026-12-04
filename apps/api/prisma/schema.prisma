@@ -31,6 +31,8 @@ model Utilisateur {
   bio            String?   @db.VarChar(160)
   /// Clé de l'objet dans le stockage S3 (Garage), jamais une URL.
   photoCle       String?
+  /// Profil créé (T01.1) : null juste après l'inscription, tant que le pseudo est provisoire.
+  profilCreeLe   DateTime? @db.Timestamptz(3)
   creeLe         DateTime  @default(now()) @db.Timestamptz(3)
   modifieLe      DateTime  @updatedAt @db.Timestamptz(3)
   /// Compte supprimé (T01.2) : données personnelles effacées, ligne gardée pour les dépenses.

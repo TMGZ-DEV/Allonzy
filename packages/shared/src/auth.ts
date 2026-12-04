@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { Profil } from './profil';
+
 /** Longueur minimale du mot de passe, en caractères. */
 export const MOT_DE_PASSE_MIN = 10;
 /** bcrypt ignore tout ce qui dépasse 72 octets : on refuse plutôt que tronquer en silence. */
@@ -57,8 +59,9 @@ export interface JetonsSession {
 }
 
 /** Réponse de GET /auth/moi. */
-export interface UtilisateurConnecte {
+export interface UtilisateurConnecte extends Profil {
   id: string;
   email: string;
-  pseudo: string;
+  /** Faux juste après l'inscription : le pseudo est provisoire tant que le profil n'est pas créé. */
+  profilCree: boolean;
 }

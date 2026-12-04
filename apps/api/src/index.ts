@@ -5,6 +5,8 @@ import { JetonsAcces } from './auth/jetons';
 import { routesAuth } from './auth/routes';
 import { ServiceAuth } from './auth/service';
 import { creerClientPrisma } from './base';
+import { ServiceProfil } from './profil/service';
+import { routesProfil } from './profil/routes';
 import { chargerConfig, ErreurConfiguration } from './config';
 import { creerJournal } from './journal';
 import { creerTempsReel } from './temps-reel/serveur';
@@ -24,6 +26,7 @@ try {
     logger,
     (api) => {
       api.use('/auth', routesAuth(serviceAuth, jetonsAcces));
+      api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
     },
     { originesCors: config.CORS_ORIGINES },
   );
