@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -106,6 +106,19 @@ describe('ExpediteurCapture', () => {
     expect(lignes.join('')).not.toMatch(/secret|tom@/);
   });
 
+  it('journalise un échec d’écriture sans faire échouer l’envoi', async () => {
+    const dossier = await mkdtemp(join(tmpdir(), 'allonzy-emails-'));
+    try {
+      const fichierBloquant = join(dossier, 'fichier');
+      await writeFile(fichierBloquant, '');
+      const capture = new ExpediteurCapture({ dossier: fichierBloquant, logger: silencieux });
+      await expect(capture.envoyer(email)).resolves.toBeUndefined();
+      expect(capture.envoyes).toEqual([email]);
+    } finally {
+      await rm(dossier, { recursive: true });
+    }
+  });
+
   it('ne garde que les derniers e-mails en mémoire', async () => {
     const capture = new ExpediteurCapture();
     for (let i = 0; i <= CAPTURE_MAX; i++) await capture.envoyer({ ...email, sujet: String(i) });
@@ -200,6 +213,23 @@ describe('configuration de l’envoi', () => {
       RESEND_API_KEY: CLE,
     });
     expect(creerExpediteur(config, silencieux)).toBeInstanceOf(ExpediteurResend);
+  });
+
+  it('accepte « Nom <adresse> » ou l’adresse seule, pas un chevron orphelin', () => {
+    for (const ok of ['Allonzy <bonjour@allonzy.app>', 'bonjour@allonzy.app'])
+      expect(chargerConfig({ ...BASE, EMAIL_EXPEDITEUR: ok }).EMAIL_EXPEDITEUR).toBe(ok);
+    expect(() => chargerConfig({ ...BASE, EMAIL_EXPEDITEUR: 'Allonzy bonjour@x.fr>' })).toThrow(
+      'EMAIL_EXPEDITEUR',
+    );
+  });
+
+  it('en production sans Resend : avertit et ne garde rien en mémoire', async () => {
+    const lignes: string[] = [];
+    const logger = pino({}, { write: (l: string) => lignes.push(l) });
+    const expediteur = creerExpediteur(chargerConfig({ ...BASE, NODE_ENV: 'production' }), logger);
+    expect(lignes.join('')).toContain('jamais envoyés');
+    await expediteur.envoyer({ a: 'a@b.fr', sujet: 's', texte: 't', html: 'h' });
+    expect((expediteur as ExpediteurCapture).envoyes).toEqual([]);
   });
 
   it('refuse un dossier de capture en production', () => {

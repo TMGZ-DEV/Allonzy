@@ -39,20 +39,33 @@ export const CAPTURE_MAX = 50;
 export class ExpediteurCapture implements Expediteur {
   readonly envoyes: Email[] = [];
 
-  constructor(private readonly options: { dossier?: string; logger?: Logger } = {}) {}
+  constructor(
+    private readonly options: { dossier?: string; logger?: Logger; enMemoire?: boolean } = {},
+  ) {}
 
   async envoyer(email: Email): Promise<void> {
-    this.envoyes.push(email);
-    if (this.envoyes.length > CAPTURE_MAX) this.envoyes.shift();
+    if (this.options.enMemoire !== false) {
+      this.envoyes.push(email);
+      if (this.envoyes.length > CAPTURE_MAX) this.envoyes.shift();
+    }
     let fichier: string | undefined;
     if (this.options.dossier) {
-      await mkdir(this.options.dossier, { recursive: true, mode: 0o700 });
       fichier = join(
         this.options.dossier,
         `${new Date().toISOString().replace(/:/g, '-')}-${randomUUID()}.txt`,
       );
       const contenu = `À : ${email.a}\nSujet : ${email.sujet}\n\n${email.texte}\n`;
-      await writeFile(fichier, contenu, { mode: 0o600 });
+      try {
+        await mkdir(this.options.dossier, { recursive: true, mode: 0o700 });
+        await writeFile(fichier, contenu, { mode: 0o600 });
+      } catch (err) {
+        // Une capture ratée ne doit pas faire échouer la requête qui envoie l'e-mail.
+        this.options.logger?.warn(
+          { code: (err as NodeJS.ErrnoException).code },
+          'écriture de l’e-mail capturé impossible',
+        );
+        fichier = undefined;
+      }
     }
     this.options.logger?.info(
       { a: masquerAdresse(email.a), sujet: email.sujet, fichier },
@@ -109,5 +122,10 @@ export function creerExpediteur(config: Config, logger: Logger): Expediteur {
   if (config.NODE_ENV === 'production') {
     logger.warn('EMAIL_TRANSPORT=capture : les e-mails sont gardés, jamais envoyés');
   }
-  return new ExpediteurCapture({ dossier: config.EMAIL_DOSSIER_CAPTURE, logger });
+  // Hors tests, rien ne lit la mémoire : en production, les liens n'y restent pas.
+  return new ExpediteurCapture({
+    dossier: config.EMAIL_DOSSIER_CAPTURE,
+    logger,
+    enMemoire: config.NODE_ENV !== 'production',
+  });
 }

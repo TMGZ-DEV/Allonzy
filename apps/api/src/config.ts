@@ -108,7 +108,7 @@ const schemaConfig = z.object({
   // Adresse d'expédition, ex. « Allonzy <bonjour@allonzy.app> » (domaine vérifié chez Resend).
   EMAIL_EXPEDITEUR: z
     .string()
-    .regex(/^([^<>\r\n]+ )?<?[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>?$/)
+    .regex(/^(?:[^<>\r\n]+ <[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)$/)
     .optional(),
   // Clé d'API Resend, droit d'envoi seul (secret, serveur/.env).
   RESEND_API_KEY: z
