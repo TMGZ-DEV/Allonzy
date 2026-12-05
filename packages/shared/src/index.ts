@@ -68,6 +68,7 @@ export {
   type ContextePlantages,
   creerEvenementPlantage,
   type DestinationPlantages,
+  type EnvoyeurPlantages,
   envoyerPlantage,
   nettoyerTexte,
 } from './plantages';

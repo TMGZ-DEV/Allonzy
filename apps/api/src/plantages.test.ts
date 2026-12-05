@@ -1,9 +1,11 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { EnvoyeurPlantages } from '@allonzy/shared';
+
 import { creerApplication } from './application';
 import { chargerConfig } from './config';
-import { ErreurApi } from './erreurs';
+import { type CorpsErreur, ErreurApi } from './erreurs';
 import { creerJournal } from './journal';
 import { creerSuiviPlantages } from './plantages';
 
@@ -16,18 +18,33 @@ const BASE = {
 };
 const journal = creerJournal({ LOG_LEVEL: 'silent' });
 
-function appAvecSuivi() {
-  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+/** Suivi de test : jamais undefined avec un DSN et un environnement. */
+function suiviDeTest(envoyer: EnvoyeurPlantages, version?: string) {
   const suivi = creerSuiviPlantages(
-    { PLANTAGES_DSN: DSN, PLANTAGES_ENVIRONNEMENT: 'dev', PLANTAGES_VERSION: '1.4.0' },
+    { PLANTAGES_DSN: DSN, PLANTAGES_ENVIRONNEMENT: 'dev', PLANTAGES_VERSION: version },
     journal,
-    fetch,
-  )!;
+    envoyer,
+  );
+  if (!suivi) throw new Error('suivi attendu');
+  return suivi;
+}
+
+/** Événement contenu dans le n-ième envoi (corps : en-tête, type, événement). */
+function evenementEnvoye(envoyer: ReturnType<typeof vi.fn<EnvoyeurPlantages>>, n = 0) {
+  const corps = envoyer.mock.calls[n]?.[1].body ?? '';
+  return JSON.parse(corps.split('\n')[2] ?? 'null') as Record<string, unknown>;
+}
+
+function appAvecSuivi() {
+  const fetch = vi.fn<EnvoyeurPlantages>().mockResolvedValue({ ok: true });
+  const suivi = suiviDeTest(fetch, '1.4.0');
   const app = creerApplication(
     journal,
     (api) => {
       api.post('/boom/:code', () => {
-        throw new Error('échec pour alice@exemple.fr, jeton eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.x');
+        throw new Error(
+          'échec pour alice@exemple.fr, jeton eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.x',
+        );
       });
       api.get('/refus', () => {
         throw new ErreurApi(403, 'INTERDIT', 'Accès refusé.');
@@ -35,12 +52,7 @@ function appAvecSuivi() {
     },
     { signalerPlantage: suivi.signaler },
   );
-  /** Événement envoyé au n-ième appel (corps : en-tête, type, événement). */
-  const evenement = (n = 0) => {
-    const corps = (fetch.mock.calls[n] as [string, { body: string }])[1].body;
-    return JSON.parse(corps.split('\n')[2]!) as Record<string, unknown>;
-  };
-  return { app, fetch, suivi, evenement };
+  return { app, fetch, suivi, evenement: () => evenementEnvoye(fetch) };
 }
 
 describe('suivi des plantages de l’API', () => {
@@ -53,12 +65,12 @@ describe('suivi des plantages de l’API', () => {
     expect(res.status).toBe(500);
     await suivi.attendre();
     expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch.mock.calls[0]![0]).toBe('https://sentry.exemple/api/42/envelope/');
+    expect(fetch.mock.calls[0]?.[0]).toBe('https://sentry.exemple/api/42/envelope/');
     const envoye = evenement();
     expect(envoye).toMatchObject({
       release: 'allonzy-api@1.4.0',
       environment: 'dev',
-      tags: { methode: 'POST', idRequete: res.body.erreur.idRequete },
+      tags: { methode: 'POST', idRequete: (res.body as CorpsErreur).erreur.idRequete },
     });
     const json = JSON.stringify(envoye);
     for (const fuite of [
@@ -82,16 +94,11 @@ describe('suivi des plantages de l’API', () => {
   });
 
   it('prend la version de package.json par défaut', async () => {
-    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
-    const suivi = creerSuiviPlantages(
-      { PLANTAGES_DSN: DSN, PLANTAGES_ENVIRONNEMENT: 'dev' },
-      journal,
-      fetch,
-    )!;
+    const fetch = vi.fn<EnvoyeurPlantages>().mockResolvedValue({ ok: true });
+    const suivi = suiviDeTest(fetch);
     suivi.signaler(new Error('x'), {});
     await suivi.attendre();
-    const corps = (fetch.mock.calls[0] as [string, { body: string }])[1].body;
-    expect(JSON.parse(corps.split('\n')[2]!).release).toMatch(/^allonzy-api@\d+\.\d+\.\d+/);
+    expect(evenementEnvoye(fetch).release).toMatch(/^allonzy-api@\d+\.\d+\.\d+/);
   });
 
   it('un envoi raté ne casse pas la réponse', async () => {
@@ -124,13 +131,11 @@ describe('configuration du suivi', () => {
   });
 
   it('exige l’environnement, refuse local/test et un DSN mal formé', () => {
-    expect(() => chargerConfig({ ...BASE, PLANTAGES_DSN: DSN })).toThrow(
-      'PLANTAGES_ENVIRONNEMENT',
-    );
+    expect(() => chargerConfig({ ...BASE, PLANTAGES_DSN: DSN })).toThrow('PLANTAGES_ENVIRONNEMENT');
     for (const PLANTAGES_ENVIRONNEMENT of ['local', 'test', 'Dev!'])
-      expect(() =>
-        chargerConfig({ ...BASE, PLANTAGES_DSN: DSN, PLANTAGES_ENVIRONNEMENT }),
-      ).toThrow('PLANTAGES_ENVIRONNEMENT');
+      expect(() => chargerConfig({ ...BASE, PLANTAGES_DSN: DSN, PLANTAGES_ENVIRONNEMENT })).toThrow(
+        'PLANTAGES_ENVIRONNEMENT',
+      );
     expect(() =>
       chargerConfig({
         ...BASE,

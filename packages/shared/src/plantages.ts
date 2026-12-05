@@ -25,20 +25,14 @@ export interface ContextePlantages {
 const MESSAGE_MAX = 500;
 const LIGNES_PILE_MAX = 50;
 
-/** DSN `https://<clé>@<hôte>[/<chemin>]/<projet>` ; null s'il est mal formé. */
+/** DSN `https://<clé>@<hôte>[/<chemin>]/<projet>` ; null s'il est mal formé (sans `URL` : code partagé). */
 export function analyserDsn(dsn: string): DestinationPlantages | null {
-  let url: URL;
-  try {
-    url = new URL(dsn);
-  } catch {
-    return null;
-  }
-  const morceaux = url.pathname.split('/').filter(Boolean);
-  const projet = morceaux.pop();
-  if (url.protocol !== 'https:' || !url.username || url.password || !projet || !/^\d+$/.test(projet))
-    return null;
-  const chemin = morceaux.length > 0 ? `/${morceaux.join('/')}` : '';
-  return { url: `${url.origin}${chemin}/api/${projet}/envelope/`, cle: url.username, dsn };
+  const trouve = /^https:\/\/([\w-]+)@([a-z0-9.-]+(?::\d{1,5})?)((?:\/[\w.-]+)*)\/(\d+)$/i.exec(
+    dsn,
+  );
+  if (!trouve) return null;
+  const [, cle = '', hote = '', chemin = '', projet = ''] = trouve;
+  return { url: `https://${hote.toLowerCase()}${chemin}/api/${projet}/envelope/`, cle, dsn };
 }
 
 // Ordre important : les jetons (dont les JWT, qui contiennent des points) avant les e-mails.
@@ -46,7 +40,10 @@ const MOTIFS_SENSIBLES: [RegExp, string][] = [
   [/\bBearer\s+\S+/gi, 'Bearer [masqué]'],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[jeton]'],
   [/[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[a-z]{2,}/gi, '[e-mail]'],
-  [/((?:mot_?de_?passe|password|motDePasse|token|jeton|secret|code)\W{0,3})[^\s,;&"'}]+/gi, '$1[masqué]'],
+  [
+    /((?:mot_?de_?passe|password|motDePasse|token|jeton|secret|code)\W{0,3})[^\s,;&"'}]+/gi,
+    '$1[masqué]',
+  ],
   [/\b[\w-]{32,}\b/g, '[masqué]'],
   [/\bpostgres(?:ql)?:\/\/\S+/gi, '[url de base]'],
 ];
@@ -54,7 +51,8 @@ const MOTIFS_SENSIBLES: [RegExp, string][] = [
 /** Retire du texte ce qui pourrait être une donnée personnelle ou un secret. */
 export function nettoyerTexte(texte: string): string {
   let propre = texte;
-  for (const [motif, remplacement] of MOTIFS_SENSIBLES) propre = propre.replace(motif, remplacement);
+  for (const [motif, remplacement] of MOTIFS_SENSIBLES)
+    propre = propre.replace(motif, remplacement);
   return propre.length > MESSAGE_MAX ? `${propre.slice(0, MESSAGE_MAX)}…` : propre;
 }
 
@@ -121,7 +119,11 @@ export function creerEvenementPlantage(
   };
 }
 
-type Fetch = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number }>;
+/** Requête HTTP fournie par l'appelant (fetch avec délai maximal) : ce paquet n'utilise aucune API d'exécution. */
+export type EnvoyeurPlantages = (
+  url: string,
+  init: { method: 'POST'; headers: Record<string, string>; body: string },
+) => Promise<{ ok: boolean }>;
 
 /**
  * Envoie un événement ; ne lève jamais (un signalement raté ne doit pas aggraver un plantage).
@@ -130,20 +132,18 @@ type Fetch = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: 
 export async function envoyerPlantage(
   destination: DestinationPlantages,
   evenement: Record<string, unknown>,
-  { fetch: envoyer = fetch as Fetch, delaiMs = 3000 }: { fetch?: Fetch; delaiMs?: number } = {},
+  envoyer: EnvoyeurPlantages,
+  maintenant: Date = new Date(),
 ): Promise<boolean> {
   const corps = [
     JSON.stringify({
       event_id: evenement.event_id,
       dsn: destination.dsn,
-      sent_at: new Date().toISOString(),
+      sent_at: maintenant.toISOString(),
     }),
     JSON.stringify({ type: 'event' }),
     JSON.stringify(evenement),
   ].join('\n');
-  // AbortController + setTimeout : AbortSignal.timeout manque dans Hermes.
-  const controleur = new AbortController();
-  const minuterie = setTimeout(() => controleur.abort(), delaiMs);
   try {
     const reponse = await envoyer(destination.url, {
       method: 'POST',
@@ -152,12 +152,9 @@ export async function envoyerPlantage(
         'X-Sentry-Auth': `Sentry sentry_version=7, sentry_key=${destination.cle}, sentry_client=allonzy/1.0`,
       },
       body: corps,
-      signal: controleur.signal,
     });
     return reponse.ok;
   } catch {
     return false;
-  } finally {
-    clearTimeout(minuterie);
   }
 }

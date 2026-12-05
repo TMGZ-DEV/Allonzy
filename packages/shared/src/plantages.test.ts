@@ -1,8 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { analyserDsn, creerEvenementPlantage, envoyerPlantage, nettoyerTexte } from './index';
+import {
+  analyserDsn,
+  creerEvenementPlantage,
+  type EnvoyeurPlantages,
+  envoyerPlantage,
+  nettoyerTexte,
+} from './index';
 
-const CONTEXTE = { version: 'allonzy-api@1.2.3', environnement: 'dev', plateforme: 'node' } as const;
+const CONTEXTE = {
+  version: 'allonzy-api@1.2.3',
+  environnement: 'dev',
+  plateforme: 'node',
+} as const;
 
 describe('DSN', () => {
   it('donne l’adresse de l’envelope et la clé', () => {
@@ -78,33 +88,29 @@ describe('événement', () => {
 });
 
 describe('envoi', () => {
-  const destination = analyserDsn('https://cle@sentry.exemple/1')!;
+  const destination = analyserDsn('https://cle@sentry.exemple/1');
 
   it('poste une envelope avec la clé publique', async () => {
-    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const envoyer = vi.fn<EnvoyeurPlantages>().mockResolvedValue({ ok: true });
     const evenement = creerEvenementPlantage(new Error('x'), CONTEXTE);
-    expect(await envoyerPlantage(destination, evenement, { fetch })).toBe(true);
-    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(destination).not.toBeNull();
+    if (!destination) return;
+    expect(await envoyerPlantage(destination, evenement, envoyer)).toBe(true);
+    const [url, init] = envoyer.mock.calls[0] ?? [];
     expect(url).toBe('https://sentry.exemple/api/1/envelope/');
-    expect((init.headers as Record<string, string>)['X-Sentry-Auth']).toContain('sentry_key=cle');
-    const [entete, type, corps] = (init.body as string).split('\n');
-    expect(JSON.parse(entete!)).toMatchObject({ event_id: evenement.event_id });
-    expect(JSON.parse(type!)).toEqual({ type: 'event' });
-    expect(JSON.parse(corps!)).toEqual(evenement);
+    expect(init?.headers['X-Sentry-Auth']).toContain('sentry_key=cle');
+    const [entete = '', type = '', corps = ''] = init?.body.split('\n') ?? [];
+    expect(JSON.parse(entete)).toMatchObject({ event_id: evenement.event_id });
+    expect(JSON.parse(type)).toEqual({ type: 'event' });
+    expect(JSON.parse(corps)).toEqual(evenement);
   });
 
-  it('ne lève jamais : refus, panne réseau ou délai dépassé rendent false', async () => {
+  it('ne lève jamais : refus ou panne réseau rendent false', async () => {
     const evenement = creerEvenementPlantage(new Error('x'), CONTEXTE);
-    const refus = vi.fn().mockResolvedValue({ ok: false, status: 429 });
-    const panne = vi.fn().mockRejectedValue(new Error('réseau'));
-    const lent = vi.fn(
-      (_url: string, init: RequestInit) =>
-        new Promise<never>((_r, rejeter) =>
-          init.signal?.addEventListener('abort', () => rejeter(new Error('abandon'))),
-        ),
-    );
-    expect(await envoyerPlantage(destination, evenement, { fetch: refus })).toBe(false);
-    expect(await envoyerPlantage(destination, evenement, { fetch: panne })).toBe(false);
-    expect(await envoyerPlantage(destination, evenement, { fetch: lent, delaiMs: 10 })).toBe(false);
+    if (!destination) throw new Error('DSN de test invalide');
+    const refus = vi.fn<EnvoyeurPlantages>().mockResolvedValue({ ok: false });
+    const panne = vi.fn<EnvoyeurPlantages>().mockRejectedValue(new Error('réseau'));
+    expect(await envoyerPlantage(destination, evenement, refus)).toBe(false);
+    expect(await envoyerPlantage(destination, evenement, panne)).toBe(false);
   });
 });

@@ -34,7 +34,9 @@ export type SignalerPlantage = (err: unknown, etiquettes: Record<string, string>
 /** Gestionnaire d'erreurs final ; `signaler` reçoit les erreurs 500 (absent : suivi coupé). */
 export function creerGestionnaireErreurs(signaler?: SignalerPlantage): ErrorRequestHandler {
   // Express reconnaît un gestionnaire d'erreurs à ses 4 paramètres.
-  return (err, req, res, _next) => traiterErreur(err, req, res, signaler);
+  return (err, req, res, _next) => {
+    traiterErreur(err, req, res, signaler);
+  };
 }
 
 function traiterErreur(
@@ -78,7 +80,7 @@ function traiterErreur(
   if (statut >= 500) {
     req.log.error({ err }, 'erreur inattendue');
     // Ni chemin ni paramètres (identifiants, codes d'invitation) : la méthode et l'id de requête suffisent.
-    signaler?.(err, { idRequete: String(req.id), methode: req.method });
+    signaler?.(err, { idRequete: corpsErreur.erreur.idRequete, methode: req.method });
   }
   if (res.headersSent) {
     req.socket.destroy();

@@ -4,6 +4,7 @@ import {
   analyserDsn,
   type ContextePlantages,
   creerEvenementPlantage,
+  type EnvoyeurPlantages,
   envoyerPlantage,
 } from '@allonzy/shared';
 import type { Logger } from 'pino';
@@ -11,7 +12,11 @@ import type { Logger } from 'pino';
 import type { Config } from './config';
 import type { SignalerPlantage } from './erreurs';
 
-type Fetch = NonNullable<Parameters<typeof envoyerPlantage>[2]>['fetch'];
+/** Délai maximal d'un envoi : un service lent ne retient pas l'arrêt du processus. */
+const DELAI_ENVOI_MS = 3000;
+
+const envoyerParFetch: EnvoyeurPlantages = (url, init) =>
+  fetch(url, { ...init, signal: AbortSignal.timeout(DELAI_ENVOI_MS) });
 
 /** Suivi des plantages de l'API ; `attendre` laisse partir les envois en cours (avant un arrêt). */
 export interface SuiviPlantages {
@@ -33,7 +38,7 @@ function versionPaquet(): string {
 export function creerSuiviPlantages(
   config: Pick<Config, 'PLANTAGES_DSN' | 'PLANTAGES_ENVIRONNEMENT' | 'PLANTAGES_VERSION'>,
   logger: Logger,
-  fetch?: Fetch,
+  envoyer: EnvoyeurPlantages = envoyerParFetch,
 ): SuiviPlantages | undefined {
   const destination = config.PLANTAGES_DSN ? analyserDsn(config.PLANTAGES_DSN) : null;
   if (!destination || !config.PLANTAGES_ENVIRONNEMENT) return undefined;
@@ -45,9 +50,11 @@ export function creerSuiviPlantages(
   const enCours = new Set<Promise<void>>();
   return {
     signaler(err, etiquettes) {
-      const envoi = envoyerPlantage(destination, creerEvenementPlantage(err, contexte, etiquettes), {
-        fetch,
-      }).then((accepte) => {
+      const envoi = envoyerPlantage(
+        destination,
+        creerEvenementPlantage(err, contexte, etiquettes),
+        envoyer,
+      ).then((accepte) => {
         if (!accepte) logger.warn('signalement du plantage refusé ou impossible');
       });
       enCours.add(envoi);
@@ -69,6 +76,10 @@ export function surveillerProcessus(suivi: SuiviPlantages, logger: Logger): void
     suivi.signaler(err, { origine });
     void suivi.attendre().finally(() => process.exit(1));
   };
-  process.on('uncaughtException', (err) => arreter(err, 'exception non rattrapée'));
-  process.on('unhandledRejection', (raison) => arreter(raison, 'promesse rejetée non traitée'));
+  process.on('uncaughtException', (err) => {
+    arreter(err, 'exception non rattrapée');
+  });
+  process.on('unhandledRejection', (raison) => {
+    arreter(raison, 'promesse rejetée non traitée');
+  });
 }

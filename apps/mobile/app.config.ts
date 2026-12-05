@@ -81,6 +81,24 @@ export function schemasApp(
   return [...schemas, inverse];
 }
 
+/**
+ * Suivi des plantages (docs/infra/suivi-plantages.md) : DSN du projet « allonzy-mobile », public
+ * par nature (il ne permet que d'envoyer). Coupé sans DSN et en local (APP_ENV=local ou
+ * ALLONZY_API_URL) ; l'environnement affiché est celui de l'API visée.
+ */
+export function configPlantages(
+  env: Record<string, string | undefined>,
+): { dsn: string; environnement: string } | undefined {
+  const dsn = env.ALLONZY_PLANTAGES_DSN;
+  if (!dsn || env.APP_ENV === 'local' || env.ALLONZY_API_URL) return undefined;
+  if (!/^https:\/\/[^:@/\s]+@[^/\s]+\/(?:[^\s]*\/)?\d+$/.test(dsn)) {
+    throw new Error('ALLONZY_PLANTAGES_DSN invalide (attendu : https://<clé>@<hôte>/<projet>)');
+  }
+  // APP_ENV vide (« APP_ENV= ») compte comme absent, comme dans resoudreUrlApi.
+  const environnement = env.APP_ENV === undefined || env.APP_ENV === '' ? 'dev' : env.APP_ENV;
+  return { dsn, environnement };
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const liens = liensUniversels(process.env.ALLONZY_LIENS_HOTE);
   const google = identifiantsGoogle(process.env);
@@ -95,6 +113,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...config.extra,
       urlApi: resoudreUrlApi(process.env),
       google,
+      plantages: configPlantages(process.env),
     },
   };
 };
