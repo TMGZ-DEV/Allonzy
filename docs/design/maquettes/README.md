@@ -5,7 +5,8 @@
 | Écran | Fichier |
 |---|---|
 | Carte de navigation | [navigation.md](navigation.md) |
-| Connexion, inscription | ![](connexion-inscription.svg) |
+| Bienvenue (Apple, Google, lien e-mail) | ![](bienvenue.svg) |
+| Connexion, inscription par e-mail | ![](connexion-inscription.svg) |
 | Mes groupes (rempli et vide) | ![](mes-groupes.svg) |
 | Accueil d'un groupe, onglet Plus | ![](accueil-groupe.svg) |
 | Dépenses (liste et soldes) | ![](depenses.svg) |

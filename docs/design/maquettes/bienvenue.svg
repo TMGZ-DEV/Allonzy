@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800" role="img" aria-label="Maquette basse fidélité : accueil sans session, iOS et Android">
+  <title>Maquette basse fidélité : accueil sans session (bienvenue), iOS et Android</title>
+  <rect width="100%" height="100%" fill="#FFFFFF"/>
+  <style>
+    .cadre{fill:#F8FAFC;stroke:#64748B;stroke-width:2}
+    .titre{font:600 15px 'DM Sans',sans-serif;fill:#475569}
+    .h1{font:800 28px Nunito,sans-serif;fill:#0F172A}
+    .c{font:400 16px 'DM Sans',sans-serif;fill:#475569}
+    .l{font:400 13px 'DM Sans',sans-serif;fill:#475569}
+    .lien{font:500 16px 'DM Sans',sans-serif;fill:#0369A1}
+    .apple{fill:#000000}
+    .apple-t{font:600 17px -apple-system,'SF Pro',sans-serif;fill:#FFFFFF}
+    .google{fill:#FFFFFF;stroke:#747775}
+    .google-t{font:500 14px Roboto,sans-serif;fill:#1F1F1F}
+    .note{font:italic 13px 'DM Sans',sans-serif;fill:#B45309}
+  </style>
+  <defs>
+    <g id="g-logo">
+      <circle r="10" fill="none" stroke="#4285F4" stroke-width="4"/>
+      <text x="0" y="5" text-anchor="middle" style="font:700 14px Roboto,sans-serif;fill:#EA4335">G</text>
+    </g>
+    <g id="bouton-google">
+      <rect class="google" width="328" height="48" rx="12"/>
+      <use href="#g-logo" x="92" y="24"/>
+      <text class="google-t" x="190" y="29" text-anchor="middle">Continuer avec Google</text>
+    </g>
+    <g id="haut">
+      <text class="h1" x="16" y="250">Allonzy</text>
+      <text class="c" x="16" y="282">Organise tes voyages entre amis,</text>
+      <text class="c" x="16" y="304">au même endroit.</text>
+    </g>
+  </defs>
+  <!-- iOS -->
+  <g transform="translate(20,40)">
+    <text class="titre" x="0" y="-16">1. Bienvenue sur iOS</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <use href="#haut"/>
+    <rect class="apple" x="16" y="340" width="328" height="48" rx="12"/>
+    <text class="apple-t" x="180" y="370" text-anchor="middle"> Continuer avec Apple</text>
+    <use href="#bouton-google" x="16" y="404"/>
+    <text class="lien" x="180" y="490" text-anchor="middle">Continuer avec un e-mail</text>
+    <text class="l" x="16" y="530">Allonzy 0.1.0</text>
+    <text class="note" x="16" y="640">Bouton natif d'Apple (noir en clair, blanc en sombre).</text>
+    <text class="note" x="16" y="660">Le lien e-mail ouvre Connexion, puis Inscription.</text>
+  </g>
+  <!-- Android et web -->
+  <g transform="translate(420,40)">
+    <text class="titre" x="0" y="-16">2. Bienvenue sur Android et le web</text>
+    <rect class="cadre" width="360" height="720" rx="28"/>
+    <use href="#haut"/>
+    <use href="#bouton-google" x="16" y="340"/>
+    <text class="lien" x="180" y="426" text-anchor="middle">Continuer avec un e-mail</text>
+    <text class="l" x="16" y="466">Allonzy 0.1.0</text>
+    <text class="note" x="16" y="640">Pas de bouton Apple hors iOS.</text>
+    <text class="note" x="16" y="660">Google : logo « G », Roboto Medium 14, bordure #747775.</text>
+  </g>
+</svg>

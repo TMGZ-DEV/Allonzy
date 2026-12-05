@@ -105,11 +105,11 @@ describe('Continuer avec Apple', () => {
     expect(corpsApple()).toEqual({ jetonIdentite: 'apple-nouveau', prenom: null });
   });
 
-  it('affiche le refus de l’API et reste sur la connexion', async () => {
+  it('affiche le refus de l’API et reste sur l’accueil', async () => {
     await continuerAvecApple({ identityToken: 'apple-refuse', fullName: null });
 
     expect(await screen.findByText('Connexion Apple refusée.')).toBeTruthy();
-    expect(screen).toHavePathname('/connexion');
+    expect(screen).toHavePathname('/bienvenue');
   });
 
   it('garde le prénom d’Apple pour un réessai après un refus de l’API', async () => {
@@ -149,6 +149,17 @@ describe('Continuer avec Apple', () => {
 });
 
 describe('Affichage selon la plateforme', () => {
+  it('sur iOS, l’accueil montre Apple en premier, avant le lien e-mail', async () => {
+    await renderRouter(routes, { initialUrl: '/' });
+
+    expect(await screen.findByText('Continuer avec Apple')).toBeTruthy();
+    expect(screen).toHavePathname('/bienvenue');
+    const arbre = JSON.stringify(screen.toJSON());
+    expect(arbre.indexOf('Continuer avec Apple')).toBeLessThan(
+      arbre.indexOf('Continuer avec un e-mail'),
+    );
+  });
+
   it.each(['android', 'web'] as const)('pas de bouton Apple sur %s', async (plateforme) => {
     await render(<ConnexionApple plateforme={plateforme} />);
     await waitFor(() => {

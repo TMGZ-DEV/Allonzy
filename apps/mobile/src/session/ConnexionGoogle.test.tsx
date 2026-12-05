@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import path from 'node:path';
+import { Platform } from 'react-native';
 
 import { type ApiSimulee, simulerApi } from '../test/apiSimulee';
 
@@ -99,11 +100,11 @@ describe('Continuer avec Google', () => {
     expect(api.appels()).not.toContain('/auth/google');
   });
 
-  it('affiche le refus de l’API (e-mail déjà utilisé) et reste sur la connexion', async () => {
+  it('affiche le refus de l’API (e-mail déjà utilisé) et reste sur l’accueil', async () => {
     await continuerAvecGoogle({ type: 'success', params: { id_token: 'google-pris' } });
 
     expect(await screen.findByText('Un compte existe déjà avec cet e-mail.')).toBeTruthy();
-    expect(screen).toHavePathname('/connexion');
+    expect(screen).toHavePathname('/bienvenue');
   });
 
   it('ne dit rien quand la fenêtre Google est fermée, et n’appelle pas l’API', async () => {
@@ -118,5 +119,40 @@ describe('Continuer avec Google', () => {
     await continuerAvecGoogle({ type: 'error', params: {} });
 
     expect(await screen.findByText('Connexion Google impossible. Réessaie.')).toBeTruthy();
+  });
+});
+
+describe('Accueil sans session', () => {
+  it('montre Google avant le lien « Continuer avec un e-mail »', async () => {
+    await renderRouter(routes, { initialUrl: '/' });
+
+    await screen.findByRole('button', { name: 'Continuer avec Google' });
+    const arbre = JSON.stringify(screen.toJSON());
+    expect(arbre.indexOf('Continuer avec Google')).toBeLessThan(
+      arbre.indexOf('Continuer avec un e-mail'),
+    );
+  });
+
+  it('sur Android, pas de bouton Apple : Google puis le lien e-mail', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await renderRouter(routes, { initialUrl: '/' });
+
+    expect(await screen.findByText('Continuer avec Google')).toBeTruthy();
+    expect(screen.getByText('Continuer avec un e-mail')).toBeTruthy();
+    expect(screen.queryByText('Continuer avec Apple')).toBeNull();
+  });
+
+  it('dessine le bouton Google selon sa charte : logo, libellé Roboto Medium 14, hauteur 48', async () => {
+    await renderRouter(routes, { initialUrl: '/' });
+
+    const bouton = await screen.findByRole('button', { name: 'Continuer avec Google' });
+    expect(bouton).toHaveStyle({ minHeight: 48, borderWidth: 1, backgroundColor: '#FFFFFF' });
+    expect(screen.getByText('Continuer avec Google')).toHaveStyle({
+      fontFamily: 'Roboto_500Medium',
+      fontSize: 14,
+      color: '#1F1F1F',
+    });
+    // Logo « G » officiel : quatre tracés aux couleurs de Google.
+    expect(JSON.stringify(screen.toJSON()).match(/"RNSVGPath"/g)).toHaveLength(4);
   });
 });

@@ -25,7 +25,7 @@ export default function Invitation() {
   }
   if (!connecte || !utilisateur?.profilCree) {
     // Hors ligne (utilisateur illisible) ou profil à créer : la partie connectée s'en charge.
-    return <MiseEnAttente code={code} cible={connecte ? '/' : '/connexion'} />;
+    return <MiseEnAttente code={code} cible={connecte ? '/' : '/bienvenue'} />;
   }
   return <Rejoindre code={code} />;
 }

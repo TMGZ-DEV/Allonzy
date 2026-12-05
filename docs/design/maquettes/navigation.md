@@ -4,12 +4,15 @@ Référence pour T12.4 (expo-router). Décision : `docs/decisions/2026-12-03-nav
 
 ```mermaid
 flowchart TD
-  demarrage([Ouverture de l'app]) -->|pas de session| connexion
+  demarrage([Ouverture de l'app]) -->|pas de session| bienvenue
   demarrage -->|session valide| groupes
 
   subgraph nonConnecte [Pile « non connecté »]
+    bienvenue[Bienvenue : Apple, Google] -->|Continuer avec un e-mail| connexion
     connexion[Connexion] <--> inscription[Inscription]
   end
+
+  bienvenue -->|succès| groupes
 
   connexion -->|succès| groupes
   inscription -->|succès| groupes
@@ -35,11 +38,11 @@ flowchart TD
     plus --> autres[Propositions, listes, photos, disponibilités, réglages]
   end
 
-  profil -->|déconnexion| connexion
+  profil -->|déconnexion| bienvenue
 ```
 
 ## Règles
-- **Non connecté** : pile Connexion ↔ Inscription. L'app y renvoie toute personne sans session, et quitte cette pile dès la connexion (pas de retour arrière vers la connexion).
+- **Non connecté** : Bienvenue (Apple sur iOS, Google, puis le lien « Continuer avec un e-mail »), qui ouvre la pile Connexion ↔ Inscription par e-mail. L'app y renvoie toute personne sans session, et quitte cette pile dès la connexion (pas de retour arrière vers la connexion).
 - **Connecté** : l'écran racine est « Mes groupes » (sans onglets). La pastille de profil, en haut à droite, ouvre « Mon profil », qui contient la déconnexion.
 - **Dans un groupe** : barre de 5 onglets en bas, toujours visible : Accueil, Dépenses, Messages, Agenda, Plus. « ‹ Mes groupes » en haut de l'Accueil ramène à la liste. L'onglet ouvert à l'entrée est Accueil.
 - Les écrans secondaires (détail, ajout, membres…) s'empilent au-dessus de l'onglet courant, avec un retour « ‹ ». Les formulaires d'ajout s'ouvrent en feuille du bas (rayon `grand`).

@@ -2,10 +2,13 @@ import { type AuthRequest, exchangeCodeAsync } from 'expo-auth-session';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 
 import { ErreurClientApi } from '../api';
-import { Bouton, Texte } from '../composants';
+import { Texte } from '../composants';
 import { CONFIG_GOOGLE, type ConfigGoogle } from '../config';
+import { useTheme } from '../theme';
+import { LogoGoogle } from './LogoGoogle';
 import { useSession } from './session';
 
 // Version web : referme la fenêtre de Google quand elle revient vers l'app.
@@ -78,9 +81,7 @@ function BoutonGoogle({ config }: { config: ConfigGoogle }) {
 
   return (
     <>
-      <Bouton
-        libelle="Continuer avec Google"
-        variante="contour"
+      <BoutonMarqueGoogle
         chargement={envoi}
         desactive={!requete}
         onPress={() => {
@@ -93,5 +94,58 @@ function BoutonGoogle({ config }: { config: ConfigGoogle }) {
         </Texte>
       ) : null}
     </>
+  );
+}
+
+const LIBELLE = 'Continuer avec Google';
+
+/**
+ * Bouton dessiné selon la charte de Google : logo « G » à gauche, libellé traduit par Google,
+ * Roboto Medium 14, fond et bordure clairs ou sombres. Même hauteur et même rayon que le bouton
+ * d'Apple, pour deux boutons alignés.
+ */
+function BoutonMarqueGoogle({
+  onPress,
+  desactive,
+  chargement,
+}: {
+  onPress: () => void;
+  desactive: boolean;
+  chargement: boolean;
+}) {
+  const theme = useTheme();
+  const { marqueGoogle } = theme;
+  const couleurs = theme.sombre ? marqueGoogle.sombre : marqueGoogle.clair;
+  const inactif = desactive || chargement;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={LIBELLE}
+      accessibilityState={{ disabled: inactif, busy: chargement }}
+      disabled={inactif}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: theme.tailles.hauteurCommande,
+        borderRadius: theme.rayons.moyen,
+        borderWidth: theme.tailles.traitFin,
+        borderColor: couleurs.bordure,
+        backgroundColor: couleurs.fond,
+        paddingHorizontal: marqueGoogle.margeLogo,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: inactif ? theme.opacites.desactive : pressed ? theme.opacites.appui : 1,
+      })}
+    >
+      <LogoGoogle />
+      <View style={{ width: marqueGoogle.ecartLogo }} />
+      <Text
+        style={[marqueGoogle.texte, { color: couleurs.texte }]}
+        maxFontSizeMultiplier={theme.echelleTexteMax}
+      >
+        {LIBELLE}
+      </Text>
+    </Pressable>
   );
 }

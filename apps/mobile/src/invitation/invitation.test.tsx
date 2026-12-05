@@ -65,10 +65,12 @@ describe('Lien d’invitation', () => {
   it('sans compte : garde le code pendant l’inscription et le profil, puis rejoint le groupe', async () => {
     await renderRouter(routes, { initialUrl: `/invitation/${CODE}` });
 
-    expect(await screen.findByText('Connexion')).toBeTruthy();
+    expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
     expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBe(CODE);
     expect(acceptations()).toEqual([]);
 
+    await fireEvent.press(screen.getByText('Continuer avec un e-mail'));
+    await screen.findByText('Connexion');
     await fireEvent.press(screen.getByText('Créer un compte'));
     await remplir('nouveau@exemple.fr', MOT_DE_PASSE);
     await fireEvent.press(screen.getByText('Créer mon compte'));
@@ -86,6 +88,7 @@ describe('Lien d’invitation', () => {
 
   it('sans session mais avec un compte : rejoint le groupe après la connexion', async () => {
     await renderRouter(routes, { initialUrl: `/invitation/${CODE}` });
+    await fireEvent.press(await screen.findByText('Continuer avec un e-mail'));
     await remplir('lea@exemple.fr', MOT_DE_PASSE);
     await fireEvent.press(await screen.findByText('Se connecter'));
 
@@ -143,7 +146,7 @@ describe('Lien d’invitation', () => {
     expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBe(CODE);
 
     await fireEvent.press(screen.getByText('Se déconnecter'));
-    expect(await screen.findByText('Connexion')).toBeTruthy();
+    expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
     expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBeNull();
   });
 
