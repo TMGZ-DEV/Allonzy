@@ -87,6 +87,7 @@ export const familles = {
   nunito800: 'Nunito_800ExtraBold',
   dmSans400: 'DMSans_400Regular',
   dmSans500: 'DMSans_500Medium',
+  roboto500: 'Roboto_500Medium',
 } as const;
 
 export interface StyleTexte {
@@ -121,3 +122,17 @@ export const typographie: Readonly<Record<VarianteTexte, StyleTexte>> = {
   legende: { fontFamily: familles.dmSans400, fontSize: 13, lineHeight: 18 },
   bouton: { fontFamily: familles.dmSans500, fontSize: 16, lineHeight: 20 },
 };
+
+/**
+ * Bouton « Continuer avec Google » : valeurs imposées par la charte de Google (Sign in with
+ * Google, branding guidelines), pas par identite.md. Voir docs/design/identite.md.
+ */
+export const marqueGoogle = {
+  clair: { fond: '#FFFFFF', bordure: '#747775', texte: '#1F1F1F' },
+  sombre: { fond: '#131314', bordure: '#8E918F', texte: '#E3E3E3' },
+  logo: { bleu: '#4285F4', vert: '#34A853', jaune: '#FBBC05', rouge: '#EA4335' },
+  texte: { fontFamily: familles.roboto500, fontSize: 14, lineHeight: 20 },
+  tailleLogo: 20,
+  margeLogo: 12,
+  ecartLogo: 10,
+} as const;
