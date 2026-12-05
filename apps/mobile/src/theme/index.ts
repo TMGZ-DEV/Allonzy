@@ -1,8 +1,8 @@
 import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
 import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
-import { Roboto_500Medium } from '@expo-google-fonts/roboto/500Medium';
 import { Nunito_700Bold } from '@expo-google-fonts/nunito/700Bold';
 import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
+import { Roboto_500Medium } from '@expo-google-fonts/roboto/500Medium';
 import { useFonts } from 'expo-font';
 import { useColorScheme } from 'react-native';
 

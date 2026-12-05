@@ -76,6 +76,14 @@ describe('Navigation', () => {
     expect(screen).toHavePathname('/bienvenue');
   });
 
+  it('revient à l’accueil depuis une connexion ouverte par lien direct', async () => {
+    await renderRouter(routes, { initialUrl: '/connexion' });
+
+    await fireEvent.press(await screen.findByText('Autres moyens de connexion'));
+    expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
+    expect(screen).toHavePathname('/bienvenue');
+  });
+
   it('passe de la connexion à l’inscription et retour', async () => {
     await renderRouter(routes, { initialUrl: '/connexion' });
 

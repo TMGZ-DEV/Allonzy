@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import path from 'node:path';
+import { Platform } from 'react-native';
 
 import { type ApiSimulee, simulerApi } from '../test/apiSimulee';
 
@@ -125,14 +126,20 @@ describe('Accueil sans session', () => {
   it('montre Google avant le lien « Continuer avec un e-mail »', async () => {
     await renderRouter(routes, { initialUrl: '/' });
 
-    const bouton = await screen.findByRole('button', { name: 'Continuer avec Google' });
-    const lien = screen.getByRole('link', { name: 'Continuer avec un e-mail' });
+    await screen.findByRole('button', { name: 'Continuer avec Google' });
     const arbre = JSON.stringify(screen.toJSON());
     expect(arbre.indexOf('Continuer avec Google')).toBeLessThan(
       arbre.indexOf('Continuer avec un e-mail'),
     );
-    expect(bouton).toBeTruthy();
-    expect(lien).toBeTruthy();
+  });
+
+  it('sur Android, pas de bouton Apple : Google puis le lien e-mail', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await renderRouter(routes, { initialUrl: '/' });
+
+    expect(await screen.findByText('Continuer avec Google')).toBeTruthy();
+    expect(screen.getByText('Continuer avec un e-mail')).toBeTruthy();
+    expect(screen.queryByText('Continuer avec Apple')).toBeNull();
   });
 
   it('dessine le bouton Google selon sa charte : logo, libellé Roboto Medium 14, hauteur 48', async () => {

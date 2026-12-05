@@ -125,7 +125,8 @@ export const typographie: Readonly<Record<VarianteTexte, StyleTexte>> = {
 
 /**
  * Bouton « Continuer avec Google » : valeurs imposées par la charte de Google (Sign in with
- * Google, branding guidelines), pas par identite.md. Voir docs/design/identite.md.
+ * Google, branding guidelines), pas par identite.md. Voir docs/design/identite.md. Hauteur : celle
+ * du bouton d'Apple (48 pt, au-dessus des 40 dp standard de Google, permis par sa charte).
  */
 export const marqueGoogle = {
   clair: { fond: '#FFFFFF', bordure: '#747775', texte: '#1F1F1F' },
