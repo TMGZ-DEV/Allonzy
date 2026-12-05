@@ -1,18 +1,11 @@
-import { NOM_APPLICATION, decrireApplication, schemaConnexion } from '@allonzy/shared';
+import { schemaConnexion } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
 
-import configuration from '../../../app.json';
-import { Bouton, ChampSaisie, Ecran, Texte } from '../../composants';
-import { ConnexionApple } from '../../session/ConnexionApple';
-import { ConnexionGoogle } from '../../session/ConnexionGoogle';
+import { Bouton, ChampSaisie, Ecran, Lien, Texte } from '../../composants';
 import { useFormulaireIdentifiants } from '../../session/formulaire';
 import { useSession } from '../../session/session';
 
-const description = decrireApplication({
-  nom: NOM_APPLICATION,
-  version: configuration.expo.version,
-});
-
+/** Connexion par e-mail, ouverte depuis le lien « Continuer avec un e-mail » de l'accueil. */
 export default function Connexion() {
   const { connecter } = useSession();
   const router = useRouter();
@@ -47,8 +40,6 @@ export default function Connexion() {
           void f.valider();
         }}
       />
-      <ConnexionApple />
-      <ConnexionGoogle />
       <Texte variante="legende" couleur="texteSecondaire">
         Pas encore de compte ?
       </Texte>
@@ -59,9 +50,12 @@ export default function Connexion() {
           router.push('/inscription');
         }}
       />
-      <Texte variante="legende" couleur="texteSecondaire">
-        {description}
-      </Texte>
+      <Lien
+        libelle="Autres moyens de connexion"
+        onPress={() => {
+          router.dismissTo('/bienvenue');
+        }}
+      />
     </Ecran>
   );
 }

@@ -42,25 +42,38 @@ async function remplir(email: string, motDePasse: string) {
 
 async function seConnecter(ecranAttendu = 'Mes groupes') {
   await renderRouter(routes, { initialUrl: '/' });
+  await fireEvent.press(await screen.findByText('Continuer avec un e-mail'));
   await remplir('lea@exemple.fr', MOT_DE_PASSE);
   await fireEvent.press(screen.getByText('Se connecter'));
   await screen.findByText(ecranAttendu);
 }
 
 describe('Navigation', () => {
-  it('renvoie à la connexion sans session, avec le nom et la version', async () => {
+  it('renvoie à l’accueil sans session, avec le nom et la version', async () => {
     await renderRouter(routes, { initialUrl: '/' });
 
+    expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
+    expect(screen).toHavePathname('/bienvenue');
+    expect(screen.getByText('Allonzy 0.1.0')).toBeTruthy();
+  });
+
+  it('ouvre la connexion par e-mail depuis le lien de l’accueil, et y revient', async () => {
+    await renderRouter(routes, { initialUrl: '/' });
+
+    await fireEvent.press(await screen.findByRole('link', { name: 'Continuer avec un e-mail' }));
     expect(await screen.findByText('Connexion')).toBeTruthy();
     expect(screen).toHavePathname('/connexion');
-    expect(screen.getByText('Allonzy 0.1.0')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Autres moyens de connexion'));
+    expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
+    expect(screen).toHavePathname('/bienvenue');
   });
 
   it('protège aussi les écrans profonds du groupe', async () => {
     await renderRouter(routes, { initialUrl: '/groupes/exemple/depenses' });
 
-    expect(await screen.findByText('Connexion')).toBeTruthy();
-    expect(screen).toHavePathname('/connexion');
+    expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
+    expect(screen).toHavePathname('/bienvenue');
   });
 
   it('passe de la connexion à l’inscription et retour', async () => {
@@ -142,7 +155,7 @@ describe('Navigation', () => {
     it('permet de se déconnecter depuis la création', async () => {
       await surCreation();
       await fireEvent.press(screen.getByText('Se déconnecter'));
-      expect(await screen.findByText('Connexion')).toBeTruthy();
+      expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
     });
 
     it('propose un nouvel essai si l’utilisateur ne peut pas être lu', async () => {
@@ -244,15 +257,15 @@ describe('Navigation', () => {
     expect(screen).toHavePathname('/');
   });
 
-  it('déconnecte depuis le profil et revient à la connexion', async () => {
+  it('déconnecte depuis le profil et revient à l’accueil', async () => {
     await seConnecter();
 
     await fireEvent.press(screen.getByText('Mon profil'));
     expect(await screen.findByText('lea')).toBeTruthy();
     expect(screen.getByText('Léa')).toBeTruthy();
     await fireEvent.press(screen.getByText('Se déconnecter'));
-    expect(await screen.findByText('Connexion')).toBeTruthy();
-    expect(screen).toHavePathname('/connexion');
+    expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
+    expect(screen).toHavePathname('/bienvenue');
     expect(api.appels()).toContain('/auth/deconnexion');
     expect(await SecureStore.getItemAsync(CLE)).toBeNull();
   });

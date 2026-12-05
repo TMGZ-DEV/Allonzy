@@ -6,7 +6,7 @@ import { useInvitationEnAttente } from '../../invitation/attente';
 import { useSession } from '../../session/session';
 
 /**
- * Partie « connecté » : sans session, retour à la connexion, sans retour arrière possible.
+ * Partie « connecté » : sans session, retour à l'accueil (bienvenue), sans retour arrière possible.
  * Tant que le profil n'est pas créé, tout écran mène à sa création. Ensuite, une invitation
  * gardée pendant l'inscription (voir `invitation/[code]`) ramène à son lien pour rejoindre le groupe.
  */
@@ -15,7 +15,7 @@ export default function DispositionConnectee() {
   const segments = useSegments();
   const invitation = useInvitationEnAttente();
   if (!connecte) {
-    return <Redirect href="/connexion" />;
+    return <Redirect href="/bienvenue" />;
   }
   // Sans l'utilisateur (réseau absent), on ne sait pas si le profil existe : on attend un nouvel essai.
   if (!utilisateur) {

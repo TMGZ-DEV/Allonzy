@@ -51,7 +51,7 @@ Calculés avec la formule de luminance relative du WCAG.
 Tout texte atteint 4,5:1 (AA). `bordure` est décorative et n'a pas besoin de 3:1 ; tout contour qui signale une commande utilise `bordureChamp`. Un montant n'est jamais signalé par la couleur seule : signe `+` ou `−` toujours affiché.
 
 ## Typographie
-Polices Google Fonts sous licence OFL, chargées avec `@expo-google-fonts/nunito` et `@expo-google-fonts/dm-sans`.
+Polices Google Fonts sous licence OFL, chargées avec `@expo-google-fonts/nunito` et `@expo-google-fonts/dm-sans`. Exception : le bouton « Continuer avec Google » suit la charte de Google (Roboto Medium 14, logo « G », fond `#FFFFFF` / bordure `#747775` / texte `#1F1F1F` en clair, `#131314` / `#8E918F` / `#E3E3E3` en sombre) ; celui d'Apple est le bouton natif.
 
 | Style | Police | Taille / interligne (pt) | Graisse |
 |---|---|---|---|
