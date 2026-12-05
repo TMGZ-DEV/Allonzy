@@ -102,6 +102,21 @@ const schemaConfig = z.object({
     .transform((s) => s.replace(/\\n/g, '\n'))
     .pipe(z.string().includes('-----BEGIN PRIVATE KEY-----'))
     .optional(),
+  // Envoi des e-mails (docs/infra/envoi-emails.md) : `capture` (défaut) les garde sans rien envoyer ;
+  // `resend` les envoie par l'API de Resend, jamais dans les tests.
+  EMAIL_TRANSPORT: z.enum(['capture', 'resend']).default('capture'),
+  // Adresse d'expédition, ex. « Allonzy <bonjour@allonzy.app> » (domaine vérifié chez Resend).
+  EMAIL_EXPEDITEUR: z
+    .string()
+    .regex(/^(?:[^<>\r\n]+ <[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)$/)
+    .optional(),
+  // Clé d'API Resend, droit d'envoi seul (secret, serveur/.env).
+  RESEND_API_KEY: z
+    .string()
+    .regex(/^re_\w{10,}$/)
+    .optional(),
+  // Mode capture : dossier où écrire chaque e-mail en texte (optionnel ; absent : mémoire seule).
+  EMAIL_DOSSIER_CAPTURE: z.string().min(1).optional(),
 });
 
 const VARIABLES_S3 = [
@@ -141,6 +156,24 @@ const schemaConfigComplete = schemaConfig.superRefine((config, ctx) => {
   // Expo Go (bundle d'Expo) ne sert qu'aux essais : en production, seul notre bundle est admis.
   if (config.NODE_ENV === 'production' && config.APPLE_CLIENT_IDS.includes('host.exp.Exponent')) {
     ctx.addIssue({ code: 'custom', path: ['APPLE_CLIENT_IDS'], message: 'Expo Go interdit' });
+  }
+  // Les tests ne doivent jamais envoyer un vrai e-mail.
+  if (config.NODE_ENV === 'test' && config.EMAIL_TRANSPORT === 'resend') {
+    ctx.addIssue({ code: 'custom', path: ['EMAIL_TRANSPORT'], message: 'capture exigée en test' });
+  }
+  // Les fichiers de capture contiennent des liens à usage unique : jamais sur un serveur.
+  if (config.NODE_ENV === 'production' && config.EMAIL_DOSSIER_CAPTURE !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['EMAIL_DOSSIER_CAPTURE'],
+      message: 'interdit en production',
+    });
+  }
+  if (config.EMAIL_TRANSPORT === 'resend') {
+    for (const nom of ['EMAIL_EXPEDITEUR', 'RESEND_API_KEY'] as const) {
+      if (config[nom] === undefined)
+        ctx.addIssue({ code: 'custom', path: [nom], message: 'manquante' });
+    }
   }
   exigerToutesOuAucune(config, VARIABLES_S3, ctx);
   exigerToutesOuAucune(config, VARIABLES_CLE_APPLE, ctx, ['APPLE_CLE_ID', 'APPLE_CLE_PRIVEE']);

@@ -23,6 +23,7 @@ describe('chargerConfig', () => {
       ANDROID_EMPREINTES_SHA256: [],
       GOOGLE_CLIENT_IDS: [],
       APPLE_CLIENT_IDS: [],
+      EMAIL_TRANSPORT: 'capture',
     });
   });
 
