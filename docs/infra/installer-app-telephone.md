@@ -11,7 +11,8 @@ L'app de développement tourne dans **Expo Go** et appelle l'API du serveur de d
 1. Ordinateur et téléphone sur le même Wi-Fi ; Tailscale actif sur le téléphone (il ne sert qu'à l'API).
 2. À la racine du dépôt : `npm run start -w @allonzy/mobile`.
 3. Scanner le QR code : avec Expo Go sur Android, avec l'appareil photo sur iPhone.
-4. L'app s'ouvre sur la connexion : créer un compte, il est enregistré dans la base `allonzy_api` du serveur de développement (jamais de données réelles).
+4. (Facultatif) suivi des plantages : `ALLONZY_PLANTAGES_DSN` dans `apps/mobile/.env` ([suivi des plantages](suivi-plantages.md)).
+5. L'app s'ouvre sur la connexion : créer un compte, il est enregistré dans la base `allonzy_api` du serveur de développement (jamais de données réelles).
 
 Expo Go n'atteint pas l'ordinateur (Wi-Fi d'entreprise, partage de connexion, ou Tailscale qui gêne le réseau local sur iPhone) : lancer `npx expo start --tunnel` depuis `apps/mobile/`. Le tunnel ne transporte que le code de l'app ; il installe `@expo/ngrok` au premier usage. L'API passe toujours par Tailscale.
 
