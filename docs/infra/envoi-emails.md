@@ -3,7 +3,7 @@
 L'API envoie ses e-mails (vérification d'adresse, réinitialisation du mot de passe) par **Resend**, ou les capture sans rien envoyer. Choix : [fiche de décision](../decisions/2026-12-05-envoi-emails.md). Code : `apps/api/src/emails/`.
 
 ## Modes (`EMAIL_TRANSPORT`)
-- `capture` (défaut, seul admis avec `NODE_ENV=test`) : rien ne part. Les e-mails restent en mémoire (lus par les tests) et, si `EMAIL_DOSSIER_CAPTURE` est donné, sont écrits un par fichier texte (lisible par son seul propriétaire ; `.emails/` est ignoré par Git). Le journal ne cite que l'adresse masquée et le sujet.
+- `capture` (défaut, seul admis avec `NODE_ENV=test`) : rien ne part. Les e-mails restent en mémoire (lus par les tests) et, si `EMAIL_DOSSIER_CAPTURE` est donné, sont écrits un par fichier texte (lisible par son seul propriétaire ; `.emails/` est ignoré par Git ; refusé avec `NODE_ENV=production`, les fichiers portant des liens à usage unique). Le journal ne cite que l'adresse masquée et le sujet.
 - `resend` : envoi par l'API HTTP de Resend ; exige `EMAIL_EXPEDITEUR` et `RESEND_API_KEY`. En production sans Resend, l'API démarre mais journalise un avertissement : aucun e-mail ne part.
 
 ## Mise en service (à faire par Tomicho, compte hors du dépôt)

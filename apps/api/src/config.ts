@@ -161,6 +161,14 @@ const schemaConfigComplete = schemaConfig.superRefine((config, ctx) => {
   if (config.NODE_ENV === 'test' && config.EMAIL_TRANSPORT === 'resend') {
     ctx.addIssue({ code: 'custom', path: ['EMAIL_TRANSPORT'], message: 'capture exigée en test' });
   }
+  // Les fichiers de capture contiennent des liens à usage unique : jamais sur un serveur.
+  if (config.NODE_ENV === 'production' && config.EMAIL_DOSSIER_CAPTURE !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['EMAIL_DOSSIER_CAPTURE'],
+      message: 'interdit en production',
+    });
+  }
   if (config.EMAIL_TRANSPORT === 'resend') {
     for (const nom of ['EMAIL_EXPEDITEUR', 'RESEND_API_KEY'] as const) {
       if (config[nom] === undefined)

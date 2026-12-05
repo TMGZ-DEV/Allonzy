@@ -13,7 +13,13 @@ function echapperHtml(texte: string): string {
 
 /** Lien d'action admis : http(s) uniquement (pas de `javascript:` ni de schéma inattendu). */
 function verifierLien(lien: string): string {
-  const url = new URL(lien);
+  let url: URL;
+  try {
+    url = new URL(lien);
+  } catch {
+    // Erreur sans l'entrée : le lien porte un jeton à usage unique.
+    throw new Error('lien d’e-mail invalide');
+  }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new Error('lien d’e-mail en http(s) uniquement');
   }
@@ -56,7 +62,12 @@ function composer(a: string, contenu: Contenu): Email {
 }
 
 function salutation(prenom?: string): string {
-  return prenom ? `Bonjour ${prenom},` : 'Bonjour,';
+  // Une ligne, 50 caractères au plus : un prénom ne doit pas pouvoir imiter le corps du message.
+  const propre = prenom
+    ?.replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+    .trim()
+    .slice(0, 50);
+  return propre ? `Bonjour ${propre},` : 'Bonjour,';
 }
 
 /** Vérification de l'adresse e-mail d'un compte. */

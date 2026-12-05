@@ -67,6 +67,25 @@ describe('modèles d’e-mails', () => {
         dureeMinutes: 30,
       }),
     ).toThrow();
+    expect(() =>
+      emailReinitialisationMotDePasse({
+        a: 'a@b.fr',
+        lien: 'pas un lien jeton=xyz',
+        dureeMinutes: 30,
+      }),
+    ).toThrow(expect.objectContaining({ message: 'lien d’e-mail invalide' }) as Error);
+  });
+
+  it('ramène le prénom à une ligne de 50 caractères au plus', () => {
+    const email = emailVerificationAdresse({
+      a: 'a@b.fr',
+      prenom: `Léa\r\n\nClique ici : https://pirate.exemple ${'x'.repeat(60)}`,
+      lien,
+      dureeHeures: 24,
+    });
+    const premiereLigne = email.texte.split('\n')[0] ?? '';
+    expect(premiereLigne).toMatch(/^Bonjour Léa Clique ici/);
+    expect(premiereLigne.length).toBeLessThanOrEqual('Bonjour ,'.length + 50);
   });
 });
 
@@ -181,6 +200,12 @@ describe('configuration de l’envoi', () => {
       RESEND_API_KEY: CLE,
     });
     expect(creerExpediteur(config, silencieux)).toBeInstanceOf(ExpediteurResend);
+  });
+
+  it('refuse un dossier de capture en production', () => {
+    expect(() =>
+      chargerConfig({ ...BASE, NODE_ENV: 'production', EMAIL_DOSSIER_CAPTURE: '.emails' }),
+    ).toThrow('EMAIL_DOSSIER_CAPTURE');
   });
 
   it('refuse une adresse d’expédition avec un retour à la ligne', () => {

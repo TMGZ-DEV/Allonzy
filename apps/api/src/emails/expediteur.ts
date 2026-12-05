@@ -47,7 +47,10 @@ export class ExpediteurCapture implements Expediteur {
     let fichier: string | undefined;
     if (this.options.dossier) {
       await mkdir(this.options.dossier, { recursive: true, mode: 0o700 });
-      fichier = join(this.options.dossier, `${new Date().toISOString()}-${randomUUID()}.txt`);
+      fichier = join(
+        this.options.dossier,
+        `${new Date().toISOString().replace(/:/g, '-')}-${randomUUID()}.txt`,
+      );
       const contenu = `À : ${email.a}\nSujet : ${email.sujet}\n\n${email.texte}\n`;
       await writeFile(fichier, contenu, { mode: 0o600 });
     }
