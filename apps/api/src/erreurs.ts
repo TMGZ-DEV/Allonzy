@@ -28,8 +28,23 @@ export const routeNonTrouvee: RequestHandler = (req, res) => {
   res.status(404).json(corps('NON_TROUVE', 'Ressource introuvable.', req.id));
 };
 
-// Express reconnaît un gestionnaire d'erreurs à ses 4 paramètres.
-export const gestionnaireErreurs: ErrorRequestHandler = (err, req, res, _next) => {
+/** Signale une erreur 500 au suivi des plantages (src/plantages.ts) ; ne lève jamais. */
+export type SignalerPlantage = (err: unknown, etiquettes: Record<string, string>) => void;
+
+/** Gestionnaire d'erreurs final ; `signaler` reçoit les erreurs 500 (absent : suivi coupé). */
+export function creerGestionnaireErreurs(signaler?: SignalerPlantage): ErrorRequestHandler {
+  // Express reconnaît un gestionnaire d'erreurs à ses 4 paramètres.
+  return (err, req, res, _next) => {
+    traiterErreur(err, req, res, signaler);
+  };
+}
+
+function traiterErreur(
+  err: unknown,
+  req: Parameters<ErrorRequestHandler>[1],
+  res: Parameters<ErrorRequestHandler>[2],
+  signaler: SignalerPlantage | undefined,
+): void {
   // body-parser signale ses erreurs par un champ « type ».
   const type = (err as { type?: unknown } | null)?.type;
   let statut = 500;
@@ -62,10 +77,14 @@ export const gestionnaireErreurs: ErrorRequestHandler = (err, req, res, _next) =
     }
   }
 
-  if (statut >= 500) req.log.error({ err }, 'erreur inattendue');
+  if (statut >= 500) {
+    req.log.error({ err }, 'erreur inattendue');
+    // Ni chemin ni paramètres (identifiants, codes d'invitation) : la méthode et l'id de requête suffisent.
+    signaler?.(err, { idRequete: corpsErreur.erreur.idRequete, methode: req.method });
+  }
   if (res.headersSent) {
     req.socket.destroy();
     return;
   }
   res.status(statut).json(corpsErreur);
-};
+}

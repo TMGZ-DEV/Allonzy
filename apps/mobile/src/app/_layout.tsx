@@ -1,10 +1,27 @@
-import { Stack } from 'expo-router';
+import { type ErrorBoundaryProps, Stack } from 'expo-router';
+import { useEffect } from 'react';
 
-import { Chargement, Ecran } from '../composants';
+import { Chargement, Ecran, EtatErreur } from '../composants';
 import { FournisseurDonnees } from '../donnees';
 import { FournisseurSession, useSession } from '../session/session';
 import { FournisseurTempsReel } from '../temps-reel';
 import { usePolices } from '../theme';
+import { installerSuiviPlantages, signalerPlantage } from '../plantages';
+
+// Avant tout affichage : les erreurs du démarrage sont aussi suivies.
+installerSuiviPlantages();
+
+/** Erreur d'affichage d'un écran (attrapée par Expo Router) : signalée, puis proposée à relancer. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    void signalerPlantage(error, { origine: 'affichage' });
+  }, [error]);
+  return (
+    <Ecran>
+      <EtatErreur message="Un problème est survenu." onReessayer={() => void retry()} />
+    </Ecran>
+  );
+}
 
 /**
  * Racine de la navigation (carte : docs/design/maquettes/navigation.md).

@@ -63,3 +63,12 @@ export {
   schemaAuthTempsReel,
   schemaSalonGroupe,
 } from './temps-reel';
+export {
+  analyserDsn,
+  type ContextePlantages,
+  creerEvenementPlantage,
+  type DestinationPlantages,
+  type EnvoyeurPlantages,
+  envoyerPlantage,
+  nettoyerTexte,
+} from './plantages';
