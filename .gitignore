@@ -15,6 +15,9 @@ apps/api/src/generated/
 web-build/
 expo-env.d.ts
 
+# E-mails capturés en local (EMAIL_DOSSIER_CAPTURE)
+.emails/
+
 # Journaux
 npm-debug.log*
 *.log

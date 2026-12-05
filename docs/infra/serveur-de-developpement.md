@@ -54,7 +54,7 @@ Garage remplace MinIO. MinIO ne publie plus d'image Docker gratuite depuis fin 2
 ## Impacts sur le projet
 
 - Le stockage des photos cible Garage (S3), plus MinIO.
-- L'API lit sa configuration depuis des variables d'environnement : `DATABASE_URL` côté Prisma, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` côté stockage.
+- L'API lit sa configuration depuis des variables d'environnement : `DATABASE_URL` côté Prisma, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` côté stockage, `EMAIL_*` et `RESEND_API_KEY` côté e-mails ([envoi des e-mails](envoi-emails.md)).
 - L'API utilise un client S3 en adressage path-style.
 - L'application mobile réduit les photos avant envoi (environ 1600 px, qualité 75 %, miniature 300 px).
 - L'API est un service de `compose.yaml`, construit depuis `apps/api/Dockerfile`, avec sa propre base `allonzy_api` ([décision](../decisions/2026-12-03-deploiement-api-dev.md)).
