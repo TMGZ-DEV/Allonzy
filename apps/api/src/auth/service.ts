@@ -190,11 +190,11 @@ export class ServiceAuth {
         if (existant) {
           // Fusion automatique seulement si l'e-mail est vérifié des deux côtés (fournisseur et
           // compte), et jamais un second compte du même fournisseur sur un même compte Allonzy.
-          // Autre compte du même fournisseur (adresse réattribuée ?) : refus sans lister les méthodes.
           // Cette identité vient d'être reliée par un appel concurrent : le tour suivant la trouve.
           if (existant.identites.some((i) => i.fournisseur === fournisseur && i.sujet === sujet)) {
             continue;
           }
+          // Autre compte du même fournisseur (adresse réattribuée ?) : refus sans lister les méthodes.
           if (existant.identites.some((i) => i.fournisseur === fournisseur)) {
             throw compteExistant({ motDePasseHash: null, identites: [] });
           }

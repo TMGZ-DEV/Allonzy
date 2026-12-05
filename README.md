@@ -58,7 +58,7 @@ npm run db:seed -w @allonzy/api   # données de démonstration (4 comptes, 1 gro
 npm test -w @allonzy/api
 ```
 
-Le seed exige `NODE_ENV=development` ou `test` et le mot de passe commun des comptes de démo dans `SEED_MOT_DE_PASSE` (`apps/api/.env`), transmis entre membres de l'équipe, jamais écrit dans le dépôt ; il refuse de tourner en production.
+Le seed exige `NODE_ENV=development` ou `test` et le mot de passe commun des comptes de démo dans `SEED_MOT_DE_PASSE` (`apps/api/.env`), transmis entre membres de l'équipe, jamais écrit dans le dépôt. Il refuse une base distante (sauf hôte listé dans `SEED_HOTES_AUTORISES`) et remet en état les comptes `@exemple.test` existants.
 
 Nouvelle migration : `npx prisma migrate dev --name <sujet>` dans `apps/api/`, sur une base de développement.
 
