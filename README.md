@@ -54,9 +54,11 @@ Copier `apps/api/.env.example` en `apps/api/.env` et y renseigner `DATABASE_URL`
 ```bash
 npm run dev -w @allonzy/api       # lance l'API
 npm run db:migrer -w @allonzy/api # applique les migrations (prisma migrate deploy)
-npm run db:seed -w @allonzy/api   # données de démonstration (3 utilisateurs, 1 groupe)
+npm run db:seed -w @allonzy/api   # données de démonstration (4 comptes, 1 groupe), relançable
 npm test -w @allonzy/api
 ```
+
+Le seed exige `NODE_ENV=development` ou `test` et le mot de passe commun des comptes de démo dans `SEED_MOT_DE_PASSE` (`apps/api/.env`), transmis entre membres de l'équipe, jamais écrit dans le dépôt. Il refuse une base distante (sauf hôte listé dans `SEED_HOTES_AUTORISES`) et remet en état les comptes `@exemple.test` existants.
 
 Nouvelle migration : `npx prisma migrate dev --name <sujet>` dans `apps/api/`, sur une base de développement.
 
