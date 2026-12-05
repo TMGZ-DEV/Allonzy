@@ -14,6 +14,7 @@ import { ServiceProfil } from './profil/service';
 import { routesProfil } from './profil/routes';
 import { chargerConfig, ErreurConfiguration } from './config';
 import { creerJournal } from './journal';
+import { creerSuiviPlantages, surveillerProcessus } from './plantages';
 import { creerTempsReel } from './temps-reel/serveur';
 
 function refuser(message: string): never {
@@ -24,6 +25,8 @@ function refuser(message: string): never {
 try {
   const config = chargerConfig(process.env);
   const logger = creerJournal(config);
+  const suiviPlantages = creerSuiviPlantages(config, logger);
+  if (suiviPlantages) surveillerProcessus(suiviPlantages, logger);
   const prisma = creerClientPrisma(config.DATABASE_URL);
   const jetonsAcces = new JetonsAcces(config.JWT_SECRET);
   const serviceAuth = new ServiceAuth({ prisma, jetonsAcces });
@@ -50,6 +53,7 @@ try {
     },
     {
       originesCors: config.CORS_ORIGINES,
+      signalerPlantage: suiviPlantages?.signaler,
       pages: pagesInvitation({
         appleTeamId: config.APPLE_TEAM_ID,
         empreintesAndroid: config.ANDROID_EMPREINTES_SHA256,

@@ -4,7 +4,12 @@ import express, { Router, type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 
-import { ErreurApi, gestionnaireErreurs, routeNonTrouvee } from './erreurs';
+import {
+  creerGestionnaireErreurs,
+  ErreurApi,
+  routeNonTrouvee,
+  type SignalerPlantage,
+} from './erreurs';
 import { middlewareJournal } from './journal';
 
 /** Identité de l'API, fondée sur le type partagé avec l'application mobile. */
@@ -25,6 +30,8 @@ export interface OptionsApplication {
   originesCors?: readonly string[];
   /** Pages publiques servies hors de /api/v1 (page de repli des invitations, /.well-known). */
   pages?: Router;
+  /** Suivi des plantages : reçoit chaque erreur 500 (absent : coupé, cas du local et des tests). */
+  signalerPlantage?: SignalerPlantage;
 }
 
 /**
@@ -46,7 +53,7 @@ function origineAdmise(origines: ReadonlySet<string>): RequestHandler {
 export function creerApplication(
   logger: Logger,
   monter?: (api: Router) => void,
-  { originesCors = [], pages }: OptionsApplication = {},
+  { originesCors = [], pages, signalerPlantage }: OptionsApplication = {},
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -67,6 +74,6 @@ export function creerApplication(
   app.use('/api/v1', api);
 
   app.use(routeNonTrouvee);
-  app.use(gestionnaireErreurs);
+  app.use(creerGestionnaireErreurs(signalerPlantage));
   return app;
 }

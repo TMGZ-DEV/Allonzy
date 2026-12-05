@@ -1,3 +1,4 @@
+import { analyserDsn } from '@allonzy/shared';
 import { z } from 'zod';
 
 /** Origine exacte (schéma http(s), hôte, port éventuel), sans chemin ni joker « * ». */
@@ -117,6 +118,23 @@ const schemaConfig = z.object({
     .optional(),
   // Mode capture : dossier où écrire chaque e-mail en texte (optionnel ; absent : mémoire seule).
   EMAIL_DOSSIER_CAPTURE: z.string().min(1).optional(),
+  // Suivi des plantages (docs/infra/suivi-plantages.md) : DSN du projet API chez Sentry ou GlitchTip.
+  // Absent : suivi coupé. Interdit hors NODE_ENV=production (local et tests).
+  PLANTAGES_DSN: z
+    .string()
+    .refine((dsn) => analyserDsn(dsn) !== null, 'DSN https://<clé>@<hôte>/<projet> attendu')
+    .optional(),
+  // Environnement affiché dans le suivi (ex. dev) ; obligatoire avec le DSN.
+  PLANTAGES_ENVIRONNEMENT: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{0,31}$/)
+    .refine((nom) => !['local', 'test'].includes(nom), 'suivi coupé en local et en test')
+    .optional(),
+  // Version affichée (optionnelle ; défaut : version de apps/api/package.json).
+  PLANTAGES_VERSION: z
+    .string()
+    .regex(/^[\w.+-]{1,64}$/)
+    .optional(),
 });
 
 const VARIABLES_S3 = [
@@ -174,6 +192,13 @@ const schemaConfigComplete = schemaConfig.superRefine((config, ctx) => {
       if (config[nom] === undefined)
         ctx.addIssue({ code: 'custom', path: [nom], message: 'manquante' });
     }
+  }
+  // Le suivi des plantages ne tourne que sur un serveur (le serveur de développement est en production).
+  if (config.NODE_ENV !== 'production' && config.PLANTAGES_DSN !== undefined) {
+    ctx.addIssue({ code: 'custom', path: ['PLANTAGES_DSN'], message: 'réservé à la production' });
+  }
+  if (config.PLANTAGES_DSN !== undefined && config.PLANTAGES_ENVIRONNEMENT === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['PLANTAGES_ENVIRONNEMENT'], message: 'manquante' });
   }
   exigerToutesOuAucune(config, VARIABLES_S3, ctx);
   exigerToutesOuAucune(config, VARIABLES_CLE_APPLE, ctx, ['APPLE_CLE_ID', 'APPLE_CLE_PRIVEE']);
