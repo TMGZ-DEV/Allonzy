@@ -73,7 +73,8 @@ function cadresPile(pile: string | undefined): Cadre[] {
     const [, fonction, fichier = '', numLigne, colonne] = trouve;
     cadres.push({
       ...(fonction ? { function: fonction } : {}),
-      filename: fichier,
+      // Chemin relatif au dépôt : ni nom d'utilisateur système ni arborescence du serveur.
+      filename: fichier.replace(/^.*?\/(apps|packages|node_modules)\//, '$1/'),
       lineno: Number(numLigne),
       colno: Number(colonne),
     });
@@ -95,10 +96,8 @@ export function creerEvenementPlantage(
   maintenant: Date = new Date(),
 ): Record<string, unknown> {
   const estErreur = erreur instanceof Error;
-  const type = estErreur ? erreur.name || 'Error' : 'ValeurLevee';
-  // Une valeur levée qui n'est pas une Error peut être n'importe quoi (objet du client) : non envoyée.
-  const message = estErreur ? nettoyerTexte(erreur.message) : `valeur de type ${typeof erreur}`;
-  const cadres = estErreur ? cadresPile(erreur.stack) : [];
+  const type = estErreur && typeof erreur.name === 'string' && erreur.name ? erreur.name : 'Error';
+  const cadres = estErreur && typeof erreur.stack === 'string' ? cadresPile(erreur.stack) : [];
   return {
     event_id: identifiantEvenement(),
     timestamp: maintenant.toISOString(),
@@ -110,13 +109,28 @@ export function creerEvenementPlantage(
     exception: {
       values: [
         {
-          type: nettoyerTexte(type),
-          value: message,
+          type: nettoyerTexte(estErreur ? type : 'ValeurLevee'),
+          value: messageSur(erreur),
           ...(cadres.length > 0 ? { stacktrace: { frames: cadres } } : {}),
         },
       ],
     },
   };
+}
+
+/**
+ * Message envoyable : première ligne seulement, nettoyée (les lignes suivantes citent souvent
+ * des valeurs) ; pour Prisma, le code seul (ses messages recopient les données de la requête).
+ * Une valeur levée qui n'est pas une Error peut être n'importe quoi (objet du client) : non envoyée.
+ */
+function messageSur(erreur: unknown): string {
+  if (!(erreur instanceof Error)) return `valeur de type ${typeof erreur}`;
+  const code = (erreur as { code?: unknown }).code;
+  if (typeof erreur.name === 'string' && erreur.name.startsWith('PrismaClient')) {
+    return typeof code === 'string' && /^P\d{4}$/.test(code) ? `Prisma ${code}` : 'erreur Prisma';
+  }
+  if (typeof erreur.message !== 'string') return '';
+  return nettoyerTexte(erreur.message.split('\n').find((ligne) => ligne.trim() !== '') ?? '');
 }
 
 /** Requête HTTP fournie par l'appelant (fetch avec délai maximal) : ce paquet n'utilise aucune API d'exécution. */

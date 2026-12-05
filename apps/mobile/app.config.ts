@@ -91,7 +91,8 @@ export function configPlantages(
 ): { dsn: string; environnement: string } | undefined {
   const dsn = env.ALLONZY_PLANTAGES_DSN;
   if (!dsn || env.APP_ENV === 'local' || env.ALLONZY_API_URL) return undefined;
-  if (!/^https:\/\/[^:@/\s]+@[^/\s]+\/(?:[^\s]*\/)?\d+$/.test(dsn)) {
+  // Même motif que analyserDsn (@allonzy/shared), non importable ici : app.config.ts est lu par Node.
+  if (!/^https:\/\/[\w-]+@[a-z0-9.-]+(?::\d{1,5})?(?:\/[\w.-]+)*\/\d+$/i.test(dsn)) {
     throw new Error('ALLONZY_PLANTAGES_DSN invalide (attendu : https://<clé>@<hôte>/<projet>)');
   }
   // APP_ENV vide (« APP_ENV= ») compte comme absent, comme dans resoudreUrlApi.

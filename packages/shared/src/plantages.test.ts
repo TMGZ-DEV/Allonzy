@@ -87,6 +87,32 @@ describe('événement', () => {
   });
 });
 
+describe('messages qui citent des données', () => {
+  it('n’envoie que le code d’une erreur Prisma', () => {
+    const erreur = Object.assign(
+      new Error('Invalid `prisma.message.create()` invocation:\n data: { texte: "rdv chez Zoé" }'),
+      { name: 'PrismaClientKnownRequestError', code: 'P2002' },
+    );
+    const json = JSON.stringify(creerEvenementPlantage(erreur, CONTEXTE));
+    expect(json).toContain('"value":"Prisma P2002"');
+    expect(json).not.toContain('Zoé');
+  });
+
+  it('ne garde que la première ligne d’un message', () => {
+    const erreur = new Error('échec de validation\n  nom: "Zoé Martin"');
+    expect(JSON.stringify(creerEvenementPlantage(erreur, CONTEXTE))).not.toContain('Zoé');
+  });
+
+  it('ne lève pas sur une erreur exotique et raccourcit les chemins', () => {
+    const erreur = new Error('x');
+    Object.defineProperty(erreur, 'message', { value: 42 });
+    erreur.stack = 'Error\n    at f (/home/quelquun/allonzy/apps/api/src/a.ts:1:2)';
+    const json = JSON.stringify(creerEvenementPlantage(erreur, CONTEXTE));
+    expect(json).toContain('"filename":"apps/api/src/a.ts"');
+    expect(json).not.toContain('quelquun');
+  });
+});
+
 describe('envoi', () => {
   const destination = analyserDsn('https://cle@sentry.exemple/1');
 

@@ -9,7 +9,8 @@ import {
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-// Suivi des plantages de l'app : erreurs JavaScript non rattrapées et erreurs d'affichage.
+// Suivi des plantages de l'app : erreurs JavaScript non rattrapées, promesses rejetées non traitées
+// et erreurs d'affichage.
 // Sans SDK natif (Expo Go) : un plantage natif n'est pas vu. Aucune donnée de l'utilisateur
 // n'est jointe (voir @allonzy/shared, plantages.ts).
 
@@ -33,6 +34,13 @@ interface UtilitairesErreurs {
   getGlobalHandler: () => GestionnaireGlobal;
   setGlobalHandler: (gestionnaire: GestionnaireGlobal) => void;
 }
+
+/** Suivi des promesses rejetées de Hermes (elles ne passent pas par ErrorUtils). */
+type SuiviPromesses = (options: {
+  allRejections: boolean;
+  onUnhandled: (id: number, raison: unknown) => void;
+  onHandled: (id: number) => void;
+}) => void;
 
 interface Suivi {
   destination: DestinationPlantages;
@@ -58,11 +66,16 @@ export function signalerPlantage(
   etiquettes: Record<string, string> = {},
 ): Promise<boolean> {
   if (!suivi) return Promise.resolve(false);
-  return envoyerPlantage(
-    suivi.destination,
-    creerEvenementPlantage(erreur, suivi.contexte, etiquettes),
-    suivi.envoyer,
-  );
+  try {
+    return envoyerPlantage(
+      suivi.destination,
+      creerEvenementPlantage(erreur, suivi.contexte, etiquettes),
+      suivi.envoyer,
+    );
+  } catch {
+    // Construction impossible (erreur exotique) : le plantage suit son cours sans signalement.
+    return Promise.resolve(false);
+  }
 }
 
 /**
@@ -75,12 +88,16 @@ export function installerSuiviPlantages({
   version = Constants.expoConfig?.version ?? 'inconnue',
   utilitaires = (globalThis as { ErrorUtils?: UtilitairesErreurs }).ErrorUtils,
   envoyer = envoyerParFetch,
+  suiviPromesses = (
+    globalThis as { HermesInternal?: { enablePromiseRejectionTracker?: SuiviPromesses } }
+  ).HermesInternal?.enablePromiseRejectionTracker,
   enTest = process.env.NODE_ENV === 'test',
 }: {
   extra?: Record<string, unknown>;
   version?: string;
   utilitaires?: UtilitairesErreurs;
   envoyer?: EnvoyeurPlantages;
+  suiviPromesses?: SuiviPromesses;
   enTest?: boolean;
 } = {}): boolean {
   const config = lireConfigPlantages(extra);
@@ -103,6 +120,16 @@ export function installerSuiviPlantages({
         precedent(erreur, fatale);
       });
     else precedent(erreur, fatale);
+  });
+  // Remplace le suivi de React Native, actif en développement seulement, dont on garde l'avertissement.
+  suiviPromesses?.({
+    allRejections: true,
+    onUnhandled: (_id, raison) => {
+      void signalerPlantage(raison, { origine: 'promesse' });
+      // eslint-disable-next-line no-console -- avertissement de React Native en développement, conservé
+      if (__DEV__) console.warn('Promesse rejetée non traitée', raison);
+    },
+    onHandled: () => undefined,
   });
   return true;
 }

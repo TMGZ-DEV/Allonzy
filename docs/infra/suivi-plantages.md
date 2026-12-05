@@ -1,9 +1,9 @@
 # Suivi des plantages
 
-L'API (erreurs 500, exceptions non rattrapées) et l'app (erreurs JavaScript, écrans qui plantent) signalent leurs plantages à **Sentry**, sans SDK ni donnée personnelle. Choix : [fiche de décision](../decisions/2026-12-05-suivi-plantages.md). Code : `packages/shared/src/plantages.ts`, `apps/api/src/plantages.ts`, `apps/mobile/src/plantages.ts`.
+L'API (erreurs 500, exceptions non rattrapées) et l'app (erreurs JavaScript, promesses rejetées non traitées, écrans qui plantent) signalent leurs plantages à **Sentry**, sans SDK ni donnée personnelle. Choix : [fiche de décision](../decisions/2026-12-05-suivi-plantages.md). Code : `packages/shared/src/plantages.ts`, `apps/api/src/plantages.ts`, `apps/mobile/src/plantages.ts`.
 
 ## Ce qui part
-Type et message de l'erreur (e-mails, jetons, mots de passe et longues chaînes masqués), pile d'appels, version (`allonzy-api@…`, `allonzy-mobile@…`), environnement ; pour l'API la méthode HTTP et l'id de requête (à rapprocher du journal), pour l'app le système du téléphone et si l'erreur est fatale. Jamais l'utilisateur, le corps ou le chemin d'une requête, ni le contenu d'un message.
+Type et première ligne du message de l'erreur (e-mails, jetons, mots de passe et longues chaînes masqués ; code seul pour Prisma), pile d'appels (chemins relatifs au dépôt), version (`allonzy-api@…`, `allonzy-mobile@…`), environnement ; pour l'API la méthode HTTP et l'id de requête (à rapprocher du journal), pour l'app le système du téléphone et si l'erreur est fatale. L'API envoie 30 signalements par minute au plus. Jamais l'utilisateur, le corps ou le chemin d'une requête, ni le contenu d'un message.
 
 ## Où c'est coupé
 - Local et tests : l'API refuse `PLANTAGES_DSN` hors `NODE_ENV=production` ; l'app ne signale rien sans `ALLONZY_PLANTAGES_DSN`, avec `APP_ENV=local` ou `ALLONZY_API_URL`, ni sous jest.

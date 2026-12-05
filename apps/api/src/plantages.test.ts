@@ -7,7 +7,7 @@ import { creerApplication } from './application';
 import { chargerConfig } from './config';
 import { type CorpsErreur, ErreurApi } from './erreurs';
 import { creerJournal } from './journal';
-import { creerSuiviPlantages } from './plantages';
+import { creerSuiviPlantages, ENVOIS_PAR_MINUTE } from './plantages';
 
 const DSN = 'https://clepublique@sentry.exemple/42';
 const BASE = {
@@ -106,6 +106,43 @@ describe('suivi des plantages de l’API', () => {
     fetch.mockRejectedValue(new Error('réseau'));
     expect((await request(app).post('/api/v1/boom/x')).status).toBe(500);
     await suivi.attendre();
+  });
+
+  it('limite les envois par minute', async () => {
+    const envoyer = vi.fn<EnvoyeurPlantages>().mockResolvedValue({ ok: true });
+    let instant = 0;
+    const suivi = creerSuiviPlantages(
+      { PLANTAGES_DSN: DSN, PLANTAGES_ENVIRONNEMENT: 'dev' },
+      journal,
+      envoyer,
+      () => instant,
+    );
+    for (let i = 0; i < ENVOIS_PAR_MINUTE + 5; i++) suivi?.signaler(new Error('x'), {});
+    expect(envoyer).toHaveBeenCalledTimes(ENVOIS_PAR_MINUTE);
+    instant = 60_000;
+    suivi?.signaler(new Error('x'), {});
+    expect(envoyer).toHaveBeenCalledTimes(ENVOIS_PAR_MINUTE + 1);
+    await suivi?.attendre();
+  });
+
+  it('une erreur impossible à décrire n’empêche pas la réponse 500', async () => {
+    const { fetch } = appAvecSuivi();
+    const etrange = creerApplication(
+      journal,
+      (api) => {
+        api.get('/etrange', () => {
+          const erreur = new Error('x');
+          Object.defineProperty(erreur, 'name', {
+            get() {
+              throw new Error('piège');
+            },
+          });
+          throw erreur;
+        });
+      },
+      { signalerPlantage: suiviDeTest(fetch).signaler },
+    );
+    expect((await request(etrange).get('/api/v1/etrange')).status).toBe(500);
   });
 
   it('est coupé sans DSN', () => {

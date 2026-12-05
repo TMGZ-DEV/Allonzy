@@ -74,6 +74,26 @@ describe('configuration du suivi (app.config.ts)', () => {
     );
   });
 
+  it('accepte et refuse les mêmes DSN que l’app', () => {
+    for (const dsn of [
+      DSN,
+      'https://cle@glitchtip.exemple:8443/chemin/7',
+      'https://cl+e@hote/1',
+      'https://cle@hote/projet',
+    ]) {
+      const auBuild = (() => {
+        try {
+          return configPlantages({ ALLONZY_PLANTAGES_DSN: dsn }) !== undefined;
+        } catch {
+          return false;
+        }
+      })();
+      const aLExecution =
+        lireConfigPlantages({ plantages: { dsn, environnement: 'dev' } }) !== null;
+      expect(auBuild).toBe(aLExecution);
+    }
+  });
+
   it('lit extra.plantages dans l’app', () => {
     expect(lireConfigPlantages(EXTRA)?.destination.url).toBe(
       'https://o1.ingest.de.sentry.io/api/7/envelope/',
@@ -134,6 +154,28 @@ describe('suivi des plantages de l’app', () => {
     lever(new Error('x'), true);
     await new Promise((r) => setTimeout(r, 0));
     expect(precedent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('promesses rejetées', () => {
+  it('signale une promesse rejetée non traitée', async () => {
+    const { utilitaires } = utilitairesSimules();
+    const fetch = fetchSimule();
+    let surNonTraitee: ((id: number, raison: unknown) => void) | undefined;
+    installerSuiviPlantages({
+      extra: EXTRA,
+      utilitaires,
+      envoyer: fetch,
+      enTest: false,
+      suiviPromesses: (options) => {
+        surNonTraitee = options.onUnhandled;
+      },
+    });
+    const avertir = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    surNonTraitee?.(1, new Error('réseau'));
+    avertir.mockRestore();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(evenement(fetch)).toMatchObject({ tags: { origine: 'promesse' } });
   });
 });
 

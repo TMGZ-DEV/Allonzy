@@ -15,6 +15,9 @@ import type { SignalerPlantage } from './erreurs';
 /** Délai maximal d'un envoi : un service lent ne retient pas l'arrêt du processus. */
 const DELAI_ENVOI_MS = 3000;
 
+/** Au plus ce nombre d'envois par minute : des 500 en boucle n'épuisent pas le quota ni le réseau. */
+export const ENVOIS_PAR_MINUTE = 30;
+
 const envoyerParFetch: EnvoyeurPlantages = (url, init) =>
   fetch(url, { ...init, signal: AbortSignal.timeout(DELAI_ENVOI_MS) });
 
@@ -39,6 +42,7 @@ export function creerSuiviPlantages(
   config: Pick<Config, 'PLANTAGES_DSN' | 'PLANTAGES_ENVIRONNEMENT' | 'PLANTAGES_VERSION'>,
   logger: Logger,
   envoyer: EnvoyeurPlantages = envoyerParFetch,
+  maintenant: () => number = Date.now,
 ): SuiviPlantages | undefined {
   const destination = config.PLANTAGES_DSN ? analyserDsn(config.PLANTAGES_DSN) : null;
   if (!destination || !config.PLANTAGES_ENVIRONNEMENT) return undefined;
@@ -48,13 +52,26 @@ export function creerSuiviPlantages(
     plateforme: 'node',
   };
   const enCours = new Set<Promise<void>>();
+  let debutFenetre = 0;
+  let envoisFenetre = 0;
   return {
     signaler(err, etiquettes) {
-      const envoi = envoyerPlantage(
-        destination,
-        creerEvenementPlantage(err, contexte, etiquettes),
-        envoyer,
-      ).then((accepte) => {
+      const instant = maintenant();
+      if (instant - debutFenetre >= 60_000) {
+        debutFenetre = instant;
+        envoisFenetre = 0;
+      }
+      if (envoisFenetre >= ENVOIS_PAR_MINUTE) return;
+      envoisFenetre++;
+      let evenement: Record<string, unknown>;
+      try {
+        evenement = creerEvenementPlantage(err, contexte, etiquettes);
+      } catch {
+        // Le signalement ne doit jamais empêcher la réponse 500 ni l'arrêt du processus.
+        logger.warn('signalement du plantage impossible à construire');
+        return;
+      }
+      const envoi = envoyerPlantage(destination, evenement, envoyer).then((accepte) => {
         if (!accepte) logger.warn('signalement du plantage refusé ou impossible');
       });
       enCours.add(envoi);
