@@ -24,15 +24,15 @@ Si un numéro est donné, le prendre. Sinon, parmi les issues ouvertes de TMGZ-D
 Rien à faire : écrire une ligne au journal (« backlog vide ou bloqué », avec la raison) et s'arrêter.
 
 ## 2. Réaliser
-1. Charger la skill `redaction` avec l'outil Skill, puis créer la branche à partir de `origin/develop`.
-2. Charger avec l'outil Skill les skills de domaine concernées, et seulement celles-là (lire leur fichier ne compte pas : Palantír ne voit que l'outil Skill).
+1. Charger la skill `redaction`, puis créer la branche à partir de `origin/develop`.
+2. Charger les skills de domaine concernées, et seulement celles-là. Charger une skill : avec l'outil Skill chez Claude (lire le fichier ne compte pas, Palantír ne voit que l'outil) ; en lisant son `SKILL.md` chez Gemini.
 3. **Les « Plan exigé » des skills ne t'arrêtent pas.** Rédige le plan pour toi-même (sans mode plan), tranche, puis écris une fiche dans `docs/decisions/` dont la première ligne est `Décidé par l'agent (pilote auto)`. Cela vaut aussi pour les choix visuels (une seule piste, celle que tu juges la meilleure), les compromis de sécurité (prendre le plus sûr) et les tickets flous (interprétation la plus simple qui couvre les critères, notée dans la PR).
 4. Coder par petites étapes, avec des commits en français. Écrire les tests des critères d'acceptation.
 5. Base de test : le Postgres du serveur de développement (`127.0.0.1:5432`). Ses identifiants sont dans `/home/tmz/allonzy/serveur/.env` : les lire sans jamais les afficher, les committer ni les recopier dans un fichier du dépôt. Utiliser une base `allonzy_test`.
 6. `npm run check` doit passer : c'est le seul garde-fou, puisque la CI GitHub ne tourne plus. Après 3 tentatives de correction sans succès, appliquer la section « Échec ».
 
 ## 3. Relire
-- Lancer le sous-agent `relecteur` avec le numéro, les critères d'acceptation et la branche. Si le ticket touche l'authentification, les droits, les entrées utilisateur, les fichiers ou les secrets, lancer aussi `securite`.
+- Lancer le sous-agent `relecteur` avec le numéro, les critères d'acceptation et la branche. Si le ticket touche l'authentification, les droits, les entrées utilisateur, les fichiers ou les secrets, lancer aussi `securite`. Sans sous-agents (Gemini) : lis `.claude/agents/<nom>.md` et applique sa méthode toi-même au diff, comme un relecteur neuf.
 - Corriger les constats critiques et importants, puis relancer `npm run check`. Les constats mineurs non corrigés vont dans « Points ouverts » de la PR.
 
 ## 4. Livrer
