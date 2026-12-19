@@ -108,6 +108,7 @@ export {
   type ModificationProfil,
   PRENOM_MAX,
   type Profil,
+  PSEUDO_ANCIEN_MEMBRE,
   PSEUDO_MAX,
   PSEUDO_MIN,
   schemaCreationProfil,

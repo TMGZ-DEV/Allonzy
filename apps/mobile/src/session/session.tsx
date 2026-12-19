@@ -36,6 +36,8 @@ export interface Session {
   /** Mot de passe oublié : un lien est envoyé si un compte porte cet e-mail. */
   demanderReinitialisation: (demande: MotDePasseOublie) => Promise<void>;
   deconnecter: () => Promise<void>;
+  /** Supprime le compte (T01.2) puis ferme la session sur ce téléphone. */
+  supprimerCompte: () => Promise<void>;
 }
 
 /** Lit l'utilisateur connecté ; null si le réseau manque (la session reste ouverte). */
@@ -132,6 +134,12 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
           setConnecte(false);
           setUtilisateur(null);
         }
+      },
+      supprimerCompte: async () => {
+        await client.supprimerCompte();
+        await invitationEnAttente.oublier().catch(() => undefined);
+        setConnecte(false);
+        setUtilisateur(null);
       },
     }),
     [chargement, connecte, utilisateur, client],

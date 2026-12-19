@@ -37,5 +37,12 @@ export function routesProfil(
     res.json(await service.modifier(utilisateurId(res), corps));
   });
 
+  // Suppression du compte (T01.2) : la confirmation est demandée par l'application.
+  routes.delete('/', limite, async (req, res) => {
+    entrees(req);
+    await service.supprimer(utilisateurId(res));
+    res.status(204).end();
+  });
+
   return routes;
 }

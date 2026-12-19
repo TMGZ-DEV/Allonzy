@@ -38,6 +38,10 @@ export interface ApiSimulee {
   profil: Profil | null;
   /** Pseudos déjà pris par d'autres (en minuscules). */
   pseudosPris: Set<string>;
+  /** Comptes supprimés par DELETE /profil (nombre d'appels réussis). */
+  comptesSupprimes: number;
+  /** DELETE /profil répond par une erreur serveur. */
+  suppressionEnPanne: boolean;
   /** Codes d'invitation : groupe rejoint, ou erreur renvoyée (statut, code, message). */
   invitations: Map<string, { groupeId: string } | [number, string, string]>;
   /**
@@ -105,6 +109,8 @@ export function simulerApi(): ApiSimulee {
     /** Prénom donné par Apple au premier passage, tant que le profil n'est pas créé. */
     prenomApple: null as string | null,
     pasAdmin: false,
+    comptesSupprimes: 0,
+    suppressionEnPanne: false,
     messagerieEnPanne: false as ApiSimulee['messagerieEnPanne'],
   };
   const messages: ApiSimulee['messages'] = new Map();
@@ -225,6 +231,16 @@ export function simulerApi(): ApiSimulee {
       case '/profil': {
         if (!accesValides.has(auth.replace('Bearer ', ''))) {
           return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+        }
+        // DELETE supprime le compte : toutes les sessions sont fermées.
+        if (init?.method === 'DELETE') {
+          if (etat.suppressionEnPanne) {
+            return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Une erreur est survenue.'));
+          }
+          etat.comptesSupprimes += 1;
+          jetonsValides.clear();
+          accesValides.clear();
+          return Promise.resolve(reponse(204));
         }
         if (etat.pseudosPris.has((corps.pseudo ?? '').toLowerCase())) {
           return Promise.resolve(
@@ -550,6 +566,18 @@ export function simulerApi(): ApiSimulee {
       etat.profil = valeur;
     },
     pseudosPris: etat.pseudosPris,
+    get comptesSupprimes() {
+      return etat.comptesSupprimes;
+    },
+    set comptesSupprimes(valeur) {
+      etat.comptesSupprimes = valeur;
+    },
+    get suppressionEnPanne() {
+      return etat.suppressionEnPanne;
+    },
+    set suppressionEnPanne(valeur) {
+      etat.suppressionEnPanne = valeur;
+    },
     invitations,
     groupes,
     pseudosExistants,

@@ -2,15 +2,22 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Avatar, Bouton, Ecran, Texte } from '../../composants';
-import { EtatRequete, useModifierProfil, useMoi, useTirerPourRafraichir } from '../../donnees';
+import { ErreurClientApi } from '../../api';
+import { Avatar, Bouton, Carte, Ecran, Texte } from '../../composants';
+import {
+  EtatRequete,
+  useModifierProfil,
+  useMoi,
+  useSupprimerCompte,
+  useTirerPourRafraichir,
+} from '../../donnees';
 import { FormulaireProfil } from '../../profil/FormulaireProfil';
 import { useSession } from '../../session/session';
 import { useTheme } from '../../theme';
 
 /**
  * Écran « Mon profil » : avatar, pseudo, prénom et bio, leur modification (mode édition
- * sur le même écran) et la déconnexion.
+ * sur le même écran), la déconnexion et la suppression du compte après confirmation (T01.2).
  */
 export default function Profil() {
   const { deconnecter } = useSession();
@@ -20,6 +27,21 @@ export default function Profil() {
   const router = useRouter();
   const theme = useTheme();
   const [edition, setEdition] = useState(false);
+  const { mutateAsync: supprimerCompte, isPending: suppression } = useSupprimerCompte();
+  const [aSupprimer, setASupprimer] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  async function supprimer() {
+    setErreur(null);
+    try {
+      // En cas de succès, la session se ferme et l'écran de bienvenue remplace celui-ci.
+      await supprimerCompte();
+    } catch (err) {
+      setErreur(
+        err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
+      );
+    }
+  }
 
   return (
     <Ecran rafraichir={edition ? undefined : rafraichir}>
@@ -81,6 +103,44 @@ export default function Profil() {
               void deconnecter();
             }}
           />
+          {aSupprimer ? (
+            <Carte>
+              <Texte variante="corpsFort">Supprimer ton compte ?</Texte>
+              <Texte couleur="texteSecondaire">
+                Ton e-mail, ton prénom, ta bio et ta photo seront effacés, et tu quitteras tous tes
+                groupes. Tes dépenses restent dans les soldes, sous le nom « Ancien membre ». C’est
+                définitif.
+              </Texte>
+              <Bouton
+                libelle="Oui, supprimer mon compte"
+                chargement={suppression}
+                onPress={() => {
+                  void supprimer();
+                }}
+              />
+              <Bouton
+                libelle="Annuler"
+                variante="contour"
+                onPress={() => {
+                  setErreur(null);
+                  setASupprimer(false);
+                }}
+              />
+            </Carte>
+          ) : (
+            <Bouton
+              libelle="Supprimer mon compte"
+              variante="contour"
+              onPress={() => {
+                setASupprimer(true);
+              }}
+            />
+          )}
+          {erreur ? (
+            <Texte couleur="erreur" accessibilityRole="alert">
+              {erreur}
+            </Texte>
+          ) : null}
           {__DEV__ ? (
             <Bouton
               libelle="Catalogue des composants"

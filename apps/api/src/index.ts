@@ -87,7 +87,13 @@ try {
         '/auth',
         routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google, apple, liensEmail),
       );
-      api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
+      const profil = new ServiceProfil(prisma, {
+        // Couper les connexions fait aussi quitter tous les salons de groupe.
+        surCompteSupprime: (id) => {
+          if (tempsReel.io) fermerConnexions(tempsReel.io, id);
+        },
+      });
+      api.use('/profil', routesProfil(profil, jetonsAcces));
       const groupes = new ServiceGroupes(prisma, {
         surMembreAjoute: (groupeId, id) => {
           if (tempsReel.io) signalerAjout(tempsReel.io, groupeId, id);
