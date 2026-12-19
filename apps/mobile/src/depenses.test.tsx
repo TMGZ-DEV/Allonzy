@@ -171,4 +171,19 @@ describe('Détail d’une dépense', () => {
     await renderRouter(routes, { initialUrl: '/depense/groupe-1/inconnue' });
     expect(await screen.findByText('Cette dépense n’existe pas.')).toBeTruthy();
   });
+
+  it('nomme « toi » le payeur quand c’est l’utilisateur connecté et revient à la liste sans historique', async () => {
+    const [taxi] = api.depenses.get('groupe-1') ?? [];
+    if (taxi) taxi.payeur = { utilisateurId: ID_MOI, pseudo: 'lea' };
+    await renderRouter(routes, { initialUrl: '/depense/groupe-1/depense-taxi' });
+    expect(await screen.findByText('Payé par toi · 03/04/2027')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('‹ Dépenses'));
+    expect(await screen.findByText('Ajouter une dépense')).toBeTruthy();
+  });
+
+  it('refuse le détail à qui n’est pas membre du groupe', async () => {
+    await renderRouter(routes, { initialUrl: '/depense/groupe-inconnu/depense-taxi' });
+    expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
+  });
 });

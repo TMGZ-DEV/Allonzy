@@ -24,7 +24,9 @@ export default function DetailDepense() {
         libelle="‹ Dépenses"
         variante="contour"
         onPress={() => {
-          router.back();
+          // Ouvert sans historique (lien direct) : retour à l'onglet Dépenses du groupe.
+          if (router.canGoBack()) router.back();
+          else router.replace(`/groupes/${groupeId}/depenses`);
         }}
       />
       <EtatRequete requete={depense}>
