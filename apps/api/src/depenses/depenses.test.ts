@@ -1,4 +1,4 @@
-// Tests de la création et de la liste des dépenses (T04.1) sur la base de test (voir test/base-de-test.ts).
+// Tests de la création, de la liste (T04.1) et du détail (T04.2) des dépenses sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import type { Depense, ListeDepenses } from '@allonzy/shared';
@@ -151,6 +151,64 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
     expect((res.body as Depense).participants).toEqual([
       { utilisateurId: b.id, pseudo: b.pseudo, partCentimes: 2550 },
     ]);
+  });
+
+  const lire = (jeton: string, groupeId: string, depenseId: string) =>
+    request(app)
+      .get(`/api/v1/groupes/${groupeId}/depenses/${depenseId}`)
+      .set('Authorization', `Bearer ${jeton}`);
+
+  it('montre le détail d’une dépense : titre, montant, payeur, parts et date', async () => {
+    const [a, b, c] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([a, b, c]);
+    const creee = (
+      await creer(a.jeton, g, {
+        titre: 'Taxi',
+        montantCentimes: 1000,
+        payeurId: b.id,
+        participantIds: [a.id, b.id, c.id],
+        date: '2027-04-03',
+      })
+    ).body as Depense;
+
+    const res = await lire(c.jeton, g, creee.id);
+    expect(res.status).toBe(200);
+    const depense = res.body as Depense;
+    expect(depense).toEqual(creee);
+    expect(depense).toMatchObject({
+      titre: 'Taxi',
+      montantCentimes: 1000,
+      devise: 'EUR',
+      date: '2027-04-03',
+      payeur: { utilisateurId: b.id, pseudo: b.pseudo },
+    });
+    expect(depense.participants.map((p) => p.partCentimes).sort()).toEqual([333, 333, 334]);
+    expect(JSON.stringify(depense)).not.toMatch(/email|motDePasse/);
+  });
+
+  it('cache le détail aux non-membres et les dépenses d’un autre groupe', async () => {
+    const [a, b, etranger, parti] = [
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+    ];
+    const g = await groupe([a], [parti]);
+    const autre = await groupe([b]);
+    const corps = { titre: 'Musée', montantCentimes: 900, payeurId: a.id, participantIds: [a.id] };
+    const { id } = (await creer(a.jeton, g, corps)).body as Depense;
+
+    for (const intrus of [etranger, parti]) {
+      expect(code(await lire(intrus.jeton, g, id))).toBe('ACCES_REFUSE');
+    }
+    // Membre d'un autre groupe : la dépense passée par son groupe reste introuvable.
+    const croise = await lire(b.jeton, autre, id);
+    expect(croise.status).toBe(404);
+    expect(code(croise)).toBe('DEPENSE_INTROUVABLE');
+    expect(code(await lire(a.jeton, g, randomUUID()))).toBe('DEPENSE_INTROUVABLE');
+    expect(code(await lire(a.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+    const sansJeton = await request(app).get(`/api/v1/groupes/${g}/depenses/${id}`);
+    expect(sansJeton.status).toBe(401);
   });
 
   it('montre la dépense dans la liste du groupe, la plus récente d’abord', async () => {

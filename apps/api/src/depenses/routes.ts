@@ -13,6 +13,7 @@ import type { ServiceDepenses } from './service';
 export const CREATION_DEPENSE_PAR_IP = 120;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
+const paramsDetail = z.strictObject({ groupeId: schemaIdentifiant, depenseId: schemaIdentifiant });
 
 /** Dépenses d'un groupe, réservées à ses membres actifs (montées à la racine de l'API). */
 export function routesDepenses(
@@ -44,6 +45,16 @@ export function routesDepenses(
     async (req, res) => {
       entrees(req, { params });
       res.json(await service.lister(membreCourant(res).groupeId));
+    },
+  );
+
+  routes.get(
+    `${chemin}/:depenseId`,
+    exigerAuthentification(jetonsAcces),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p } = entrees(req, { params: paramsDetail });
+      res.json(await service.lire(membreCourant(res).groupeId, p.depenseId));
     },
   );
 

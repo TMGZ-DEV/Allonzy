@@ -119,4 +119,17 @@ export class ServiceDepenses {
     ]);
     return { devise: groupe.devise, depenses: depenses.map(versDepense) };
   }
+
+  /**
+   * Une dépense du groupe. Filtrée par le groupe dont l'appelant est membre : une dépense
+   * d'un autre groupe répond comme une dépense inexistante.
+   */
+  async lire(groupeId: string, depenseId: string): Promise<Depense> {
+    const depense = await this.prisma.depense.findFirst({
+      where: { id: depenseId, groupeId },
+      select: SELECTION,
+    });
+    if (!depense) throw new ErreurApi(404, 'DEPENSE_INTROUVABLE', 'Cette dépense n’existe pas.');
+    return versDepense(depense);
+  }
 }
