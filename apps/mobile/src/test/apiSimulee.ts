@@ -28,6 +28,14 @@ export interface ApiSimulee {
   invitations: Map<string, { groupeId: string } | [number, string, string]>;
   /** Groupes créés par POST /groupes (le corps reçu, tel quel, avec l'id attribué). */
   groupes: Record<string, unknown>[];
+  /** Pseudos (minuscules) des comptes qu'un administrateur peut ajouter à un groupe. */
+  pseudosExistants: Set<string>;
+  /** Ajouts reçus par POST /groupes/:id/membres : [groupeId, pseudo]. */
+  membresAjoutes: [string, string][];
+  /** Liens créés par POST /groupes/:id/invitation (id du groupe, dans l'ordre). */
+  liensCrees: string[];
+  /** L'utilisateur simulé n'est pas administrateur : invitations et ajouts refusés (403). */
+  pasAdmin: boolean;
 }
 
 function reponse(status: number, corps?: unknown): Response {
@@ -51,7 +59,11 @@ export function simulerApi(): ApiSimulee {
     pseudosPris: new Set<string>(),
     /** Prénom donné par Apple au premier passage, tant que le profil n'est pas créé. */
     prenomApple: null as string | null,
+    pasAdmin: false,
   };
+  const pseudosExistants = new Set<string>();
+  const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
+  const liensCrees: string[] = [];
   const invitations: ApiSimulee['invitations'] = new Map();
   const groupes: ApiSimulee['groupes'] = [];
 
@@ -157,6 +169,46 @@ export function simulerApi(): ApiSimulee {
         return Promise.resolve(reponse(201, { ...groupe, role: 'ADMIN' }));
       }
       default: {
+        const action = /^\/groupes\/([^/]+)\/(invitation|membres)$/.exec(chemin);
+        if (action) {
+          if (!accesValides.has(auth.replace('Bearer ', ''))) {
+            return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+          }
+          if (etat.pasAdmin) {
+            return Promise.resolve(
+              erreur(
+                403,
+                'ADMIN_REQUIS',
+                'Seul l’administrateur du groupe peut faire cette action.',
+              ),
+            );
+          }
+          const groupeId = action[1] ?? '';
+          if (action[2] === 'invitation') {
+            liensCrees.push(groupeId);
+            const code = `code-${String(liensCrees.length)}`;
+            return Promise.resolve(
+              reponse(201, {
+                code,
+                lien: `https://allonzy.exemple/invitation/${code}`,
+                expireLe: '2027-01-02T12:00:00.000Z',
+              }),
+            );
+          }
+          const { pseudo } = JSON.parse(init?.body as string) as { pseudo: string };
+          if (!pseudosExistants.has(pseudo.toLowerCase())) {
+            return Promise.resolve(
+              erreur(404, 'UTILISATEUR_INCONNU', 'Aucun compte ne porte ce pseudo.'),
+            );
+          }
+          if (membresAjoutes.some(([g, p]) => g === groupeId && p === pseudo.toLowerCase())) {
+            return Promise.resolve(
+              erreur(409, 'DEJA_MEMBRE', 'Cette personne fait déjà partie du groupe.'),
+            );
+          }
+          membresAjoutes.push([groupeId, pseudo.toLowerCase()]);
+          return Promise.resolve(reponse(201, { utilisateurId: `u-${pseudo}`, pseudo }));
+        }
         const invitation = /^\/invitations\/([^/]+)\/accepter$/.exec(chemin);
         if (invitation) {
           if (!accesValides.has(auth.replace('Bearer ', ''))) {
@@ -189,6 +241,15 @@ export function simulerApi(): ApiSimulee {
     pseudosPris: etat.pseudosPris,
     invitations,
     groupes,
+    pseudosExistants,
+    membresAjoutes,
+    liensCrees,
+    get pasAdmin() {
+      return etat.pasAdmin;
+    },
+    set pasAdmin(valeur) {
+      etat.pasAdmin = valeur;
+    },
     appels: () => fetchSimule.mock.calls.map(([e]) => (e as string).replace(/^.*\/api\/v1/, '')),
   };
 }

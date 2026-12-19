@@ -39,7 +39,10 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
     app = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
       api.use(
         '/groupes',
-        routesGroupes(service, prisma, jetonsAcces, { creationParIp: 1000, ajoutMembreParIp: 1000 }),
+        routesGroupes(service, prisma, jetonsAcces, {
+          creationParIp: 1000,
+          ajoutMembreParIp: 1000,
+        }),
       );
     });
   }, 60_000);

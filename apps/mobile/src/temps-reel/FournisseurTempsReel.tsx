@@ -24,6 +24,10 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
       void cache.invalidateQueries({ queryKey: cles.groupes.detail(groupeId) });
       void cache.invalidateQueries({ queryKey: cles.groupes.liste() });
     },
+    // Ajouté par un administrateur : le groupe apparaît aussitôt dans « Mes groupes ».
+    groupeAjoute: () => {
+      void cache.invalidateQueries({ queryKey: cles.groupes.liste() });
+    },
   };
 }
 

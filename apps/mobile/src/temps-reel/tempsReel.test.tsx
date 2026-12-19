@@ -47,6 +47,7 @@ describe('ConnexionTempsReel', () => {
   let rappels: {
     resynchroniser: jest.Mock<() => void>;
     groupeRetire: jest.Mock<(id: string) => void>;
+    groupeAjoute: jest.Mock<(id: string) => void>;
   };
 
   beforeEach(() => {
@@ -55,7 +56,7 @@ describe('ConnexionTempsReel', () => {
     // Le jeton courant, puis un nouveau à chaque renouvellement.
     jetons = ['acces-1'];
     renouvellements = [];
-    rappels = { resynchroniser: jest.fn(), groupeRetire: jest.fn() };
+    rappels = { resynchroniser: jest.fn(), groupeRetire: jest.fn(), groupeAjoute: jest.fn() };
   });
 
   afterEach(() => {
@@ -230,6 +231,17 @@ describe('ConnexionTempsReel', () => {
     serveur.socket.retablirReseau();
     await attendre();
     expect(serveur.socket.salons()).toEqual([G2]);
+  });
+
+  it('ajouté à un groupe par un administrateur : prévient le cache', async () => {
+    serveur.jetonsValides.add('acces-1');
+    connecter();
+    await attendre();
+
+    serveur.socket.recevoir('groupe:ajoute', { groupeId: 'pas-un-uuid' });
+    expect(rappels.groupeAjoute).not.toHaveBeenCalled();
+    serveur.socket.recevoir('groupe:ajoute', { groupeId: G1 });
+    expect(rappels.groupeAjoute).toHaveBeenCalledWith(G1);
   });
 
   it('salon refusé (plus membre) : traité comme un retrait', async () => {

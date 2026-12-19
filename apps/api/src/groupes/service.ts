@@ -1,4 +1,9 @@
-import { clePseudo, type Groupe, type MembreAjoute, type schemaCreationGroupe } from '@allonzy/shared';
+import {
+  clePseudo,
+  type Groupe,
+  type MembreAjoute,
+  type schemaCreationGroupe,
+} from '@allonzy/shared';
 import type { z } from 'zod';
 
 import { Prisma, type PrismaClient, RoleMembre } from '../base';

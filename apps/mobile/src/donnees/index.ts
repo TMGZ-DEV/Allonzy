@@ -5,8 +5,10 @@ export { EtatRequete } from './EtatRequete';
 export { FournisseurDonnees, suivrePremierPlan } from './FournisseurDonnees';
 export {
   useAccepterInvitation,
+  useAjouterMembre,
   useCreerGroupe,
   useCreerProfil,
+  useGenererInvitation,
   useMoi,
   useTirerPourRafraichir,
 } from './requetes';

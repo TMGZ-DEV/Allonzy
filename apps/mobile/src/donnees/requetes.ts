@@ -1,4 +1,4 @@
-import type { CreationGroupe, CreationProfil } from '@allonzy/shared';
+import type { AjoutMembre, CreationGroupe, CreationProfil } from '@allonzy/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
@@ -50,6 +50,22 @@ export function useAccepterInvitation() {
   return useMutation({
     mutationFn: (code: string) => api.accepterInvitation(code),
     onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.liste() }),
+  });
+}
+
+/** Nouveau lien d'invitation du groupe (7 jours) ; l'ancien ne vaut plus. */
+export function useGenererInvitation(groupeId: string) {
+  const { client: api } = useSession();
+  return useMutation({ mutationFn: () => api.genererInvitation(groupeId) });
+}
+
+/** Ajout d'un membre par pseudo : le détail du groupe (ses membres) est à relire. */
+export function useAjouterMembre(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (ajout: AjoutMembre) => api.ajouterMembre(groupeId, ajout),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.detail(groupeId) }),
   });
 }
 
