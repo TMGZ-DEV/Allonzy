@@ -125,18 +125,14 @@ export class ServiceGroupes {
   async listerMembres(groupeId: string): Promise<MembreGroupe[]> {
     const membres = await this.prisma.membre.findMany({
       where: { groupeId, partiLe: null, utilisateur: { supprimeLe: null } },
-      select: { role: true, utilisateur: { select: { id: true, pseudo: true, pseudoCle: true } } },
+      // L'énumération RoleMembre déclare ADMIN avant MEMBRE : l'ordre croissant le met en tête.
+      orderBy: [{ role: 'asc' }, { utilisateur: { pseudoCle: 'asc' } }],
+      select: { role: true, utilisateur: { select: { id: true, pseudo: true } } },
     });
-    return membres
-      .sort(
-        (a, b) =>
-          Number(b.role === RoleMembre.ADMIN) - Number(a.role === RoleMembre.ADMIN) ||
-          a.utilisateur.pseudoCle.localeCompare(b.utilisateur.pseudoCle),
-      )
-      .map(({ role, utilisateur }) => ({
-        utilisateurId: utilisateur.id,
-        pseudo: utilisateur.pseudo,
-        role,
-      }));
+    return membres.map(({ role, utilisateur }) => ({
+      utilisateurId: utilisateur.id,
+      pseudo: utilisateur.pseudo,
+      role,
+    }));
   }
 }
