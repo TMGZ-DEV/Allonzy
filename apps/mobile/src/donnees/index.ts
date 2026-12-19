@@ -23,6 +23,7 @@ export {
   useMesGroupes,
   useMessages,
   useMoi,
+  useRemboursements,
   useSoldes,
   useSupprimerDepense,
   useTirerPourRafraichir,

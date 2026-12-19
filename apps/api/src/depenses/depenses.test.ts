@@ -1,7 +1,7 @@
 // Tests de la création, de la liste (T04.1), du détail (T04.2), des soldes (T04.4), de la modification et de la suppression (T04.5) des dépenses sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
-import type { Depense, ListeDepenses, ListeSoldes } from '@allonzy/shared';
+import type { Depense, ListeDepenses, ListeRemboursements, ListeSoldes } from '@allonzy/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -413,6 +413,82 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
     }
     expect((await request(app).get(`/api/v1/groupes/${g}/soldes`)).status).toBe(401);
     expect(code(await lireSoldes(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+  });
+
+  const lireRemboursements = (jeton: string, groupeId: string) =>
+    request(app)
+      .get(`/api/v1/groupes/${groupeId}/remboursements`)
+      .set('Authorization', `Bearer ${jeton}`);
+
+  it('liste qui rembourse qui, en équilibrant les soldes au centime près', async () => {
+    const [a, b, c, d] = [
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+    ];
+    const g = await groupeOrdonne([a, b, c, d]);
+
+    const vide = await lireRemboursements(b.jeton, g);
+    expect(vide.status).toBe(200);
+    expect(vide.body).toEqual({ devise: 'EUR', remboursements: [] });
+
+    await creer(a.jeton, g, {
+      titre: 'Hôtel',
+      montantCentimes: 9001,
+      payeurId: c.id,
+      participantIds: [a.id, b.id, c.id, d.id],
+    });
+    await creer(a.jeton, g, {
+      titre: 'Glaces',
+      montantCentimes: 701,
+      payeurId: a.id,
+      participantIds: [b.id, c.id],
+    });
+    // Le payeur c part : il garde sa créance et reste dans les remboursements.
+    await prisma.membre.update({
+      where: { groupeId_utilisateurId: { groupeId: g, utilisateurId: c.id } },
+      data: { partiLe: new Date() },
+    });
+
+    const soldes = parUtilisateur((await lireSoldes(a.jeton, g)).body as ListeSoldes);
+    const res = await lireRemboursements(a.jeton, g);
+    expect(res.status).toBe(200);
+    const corps = res.body as ListeRemboursements;
+    expect(corps.devise).toBe('EUR');
+    // Hôtel : 22,51 + 22,50 × 3 ; glaces (payées par a) : 3,51 + 3,50.
+    expect(soldes).toEqual({ [a.id]: -1550, [b.id]: -2601, [c.id]: 6401, [d.id]: -2250 });
+    expect(
+      corps.remboursements.map((r) => [r.de.utilisateurId, r.a.utilisateurId, r.montantCentimes]),
+    ).toEqual([
+      [b.id, c.id, 2601],
+      [d.id, c.id, 2250],
+      [a.id, c.id, 1550],
+    ]);
+    expect(corps.remboursements[0]).toEqual({
+      de: { utilisateurId: b.id, pseudo: b.pseudo, parti: false },
+      a: { utilisateurId: c.id, pseudo: c.pseudo, parti: true },
+      montantCentimes: 2601,
+    });
+    const net: Record<string, number> = Object.fromEntries(
+      Object.keys(soldes).map((id) => [id, 0]),
+    );
+    for (const r of corps.remboursements) {
+      net[r.a.utilisateurId] = (net[r.a.utilisateurId] ?? 0) + r.montantCentimes;
+      net[r.de.utilisateurId] = (net[r.de.utilisateurId] ?? 0) - r.montantCentimes;
+    }
+    expect(net).toEqual(soldes);
+  });
+
+  it('réserve les remboursements aux membres actifs du groupe', async () => {
+    const [a, etranger, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([a], [parti]);
+
+    for (const intrus of [etranger, parti]) {
+      expect(code(await lireRemboursements(intrus.jeton, g))).toBe('ACCES_REFUSE');
+    }
+    expect((await request(app).get(`/api/v1/groupes/${g}/remboursements`)).status).toBe(401);
+    expect(code(await lireRemboursements(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
   });
 
   const modifier = (jeton: string, groupeId: string, depenseId: string, corps: object) =>

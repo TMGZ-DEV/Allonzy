@@ -1,7 +1,9 @@
 import {
   calculerSoldes,
+  calculerVirements,
   type Depense,
   type ListeDepenses,
+  type ListeRemboursements,
   type ListeSoldes,
   partsEgales,
   type schemaCreationDepense,
@@ -275,6 +277,28 @@ export class ServiceDepenses {
         pseudo: m.utilisateur.pseudo,
         soldeCentimes: soldes.get(m.utilisateur.id) ?? 0,
         parti: m.partiLe !== null,
+      })),
+    };
+  }
+
+  /**
+   * Virements qui soldent les comptes du groupe, calculés depuis les soldes (membres partis
+   * compris) : le plus gros débiteur rembourse d'abord le plus gros créancier. L'appelant a
+   * vérifié l'appartenance.
+   */
+  async remboursements(groupeId: string): Promise<ListeRemboursements> {
+    const { devise, soldes } = await this.soldes(groupeId);
+    const membre = ({ utilisateurId, pseudo, parti }: (typeof soldes)[number]) => ({
+      utilisateurId,
+      pseudo,
+      parti,
+    });
+    return {
+      devise,
+      remboursements: calculerVirements(soldes).map((v) => ({
+        de: membre(v.de),
+        a: membre(v.a),
+        montantCentimes: v.montantCentimes,
       })),
     };
   }

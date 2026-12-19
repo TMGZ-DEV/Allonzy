@@ -104,5 +104,15 @@ export function routesDepenses(
     },
   );
 
+  routes.get(
+    '/groupes/:groupeId/remboursements',
+    exigerAuthentification(jetonsAcces),
+    exigerMembre(prisma),
+    async (req, res) => {
+      entrees(req, { params });
+      res.json(await service.remboursements(membreCourant(res).groupeId));
+    },
+  );
+
   return routes;
 }

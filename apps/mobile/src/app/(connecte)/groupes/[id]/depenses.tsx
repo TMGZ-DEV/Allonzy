@@ -1,4 +1,9 @@
-import { formaterMontant, formaterSolde, type ListeSoldes } from '@allonzy/shared';
+import {
+  formaterMontant,
+  formaterSolde,
+  type ListeRemboursements,
+  type ListeSoldes,
+} from '@allonzy/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
@@ -18,6 +23,7 @@ import {
   EtatRequete,
   useDepenses,
   useMoi,
+  useRemboursements,
   useSoldes,
   useTirerPourRafraichir,
 } from '../../../../donnees';
@@ -31,7 +37,7 @@ const VUES = [
 
 /**
  * Onglet Dépenses du groupe, en deux vues : les dépenses (coût total du voyage, puis la plus
- * récente d'abord, avec l'ajout) et le solde de chaque membre.
+ * récente d'abord, avec l'ajout) et les soldes (celui de chaque membre, puis qui rembourse qui).
  */
 export default function OngletDepenses() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -39,8 +45,19 @@ export default function OngletDepenses() {
   const [vue, setVue] = useState<Vue>('depenses');
   const depenses = useDepenses(id);
   const soldes = useSoldes(id);
-  const relancerVue = vue === 'depenses' ? depenses.refetch : soldes.refetch;
-  const rafraichir = useTirerPourRafraichir(useCallback(() => relancerVue(), [relancerVue]));
+  const remboursements = useRemboursements(id);
+  const { refetch: relancerDepenses } = depenses;
+  const { refetch: relancerSoldes } = soldes;
+  const { refetch: relancerRemboursements } = remboursements;
+  const rafraichir = useTirerPourRafraichir(
+    useCallback(
+      () =>
+        vue === 'depenses'
+          ? relancerDepenses()
+          : Promise.all([relancerSoldes(), relancerRemboursements()]),
+      [vue, relancerDepenses, relancerSoldes, relancerRemboursements],
+    ),
+  );
   const ajouter = () => {
     router.push(`/nouvelle-depense/${id}`);
   };
@@ -49,7 +66,13 @@ export default function OngletDepenses() {
       <Texte variante="titreEcran">Dépenses</Texte>
       <Segments options={VUES} valeur={vue} onChange={setVue} />
       {vue === 'soldes' ? (
-        <EtatRequete requete={soldes}>{(liste) => <Soldes liste={liste} />}</EtatRequete>
+        <View>
+          <EtatRequete requete={soldes}>{(liste) => <Soldes liste={liste} />}</EtatRequete>
+          <Texte variante="titreSection">Remboursements</Texte>
+          <EtatRequete requete={remboursements}>
+            {(liste) => <Remboursements liste={liste} />}
+          </EtatRequete>
+        </View>
       ) : (
         <EtatRequete requete={depenses}>
           {({ depenses: liste, devise, totalCentimes }) =>
@@ -135,6 +158,47 @@ function Soldes({ liste: { devise, soldes } }: { liste: ListeSoldes }) {
               >
                 {formaterSolde(s.soldeCentimes, devise)}
               </Texte>
+            }
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Qui doit combien à qui, en un minimum de virements : une ligne « A doit X € à B » par virement,
+ * tutoyée quand l'utilisateur connecté est concerné.
+ */
+function Remboursements({ liste: { devise, remboursements } }: { liste: ListeRemboursements }) {
+  const moiId = useMoi().data?.id;
+  if (remboursements.length === 0) {
+    return (
+      <Texte variante="corps" couleur="texteSecondaire">
+        Aucun remboursement à faire : les comptes sont soldés.
+      </Texte>
+    );
+  }
+  return (
+    <View>
+      {remboursements.map(({ de, a, montantCentimes }) => {
+        const somme = formaterMontant(montantCentimes, devise);
+        const phrase =
+          de.utilisateurId === moiId
+            ? `Tu dois ${somme} à ${a.pseudo}`
+            : a.utilisateurId === moiId
+              ? `${de.pseudo} te doit ${somme}`
+              : `${de.pseudo} doit ${somme} à ${a.pseudo}`;
+        const partis = [de, a].filter((m) => m.parti).map((m) => m.pseudo);
+        return (
+          <ElementListe
+            key={`${de.utilisateurId}-${a.utilisateurId}`}
+            gauche={<Avatar nom={de.pseudo} />}
+            titre={phrase}
+            sousTitre={
+              partis.length === 0
+                ? undefined
+                : `${partis.join(' et ')} ${partis.length > 1 ? 'ont' : 'a'} quitté le groupe`
             }
           />
         );
