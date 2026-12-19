@@ -6,6 +6,7 @@ import type {
   CreationProfil,
   Inscription,
   JetonsSession,
+  MotDePasseOublie,
   Profil,
   UtilisateurConnecte,
 } from '@allonzy/shared';
@@ -75,6 +76,11 @@ export class ClientApi {
   async inscrire(identifiants: Inscription): Promise<void> {
     await this.requete('/auth/inscription', { methode: 'POST', corps: identifiants });
     await this.connecter(identifiants);
+  }
+
+  /** Demande un lien de nouveau mot de passe ; l'API ne dit pas si le compte existe. */
+  async demanderReinitialisation(demande: MotDePasseOublie): Promise<void> {
+    await this.requete('/auth/mot-de-passe-oublie', { methode: 'POST', corps: demande });
   }
 
   async connecter(identifiants: Connexion): Promise<void> {

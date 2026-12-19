@@ -40,6 +40,12 @@ export default function Connexion() {
           void f.valider();
         }}
       />
+      <Lien
+        libelle="Mot de passe oublié ?"
+        onPress={() => {
+          router.push('/mot-de-passe-oublie');
+        }}
+      />
       <Texte variante="legende" couleur="texteSecondaire">
         Pas encore de compte ?
       </Texte>

@@ -186,3 +186,8 @@ export function retirerDuGroupe(io: ServeurTempsReel, groupeId: string, utilisat
   connexions.socketsLeave(salonGroupe(groupeId));
   connexions.emit('groupe:retire', { groupeId });
 }
+
+/** Coupe toutes les connexions d'un utilisateur (sessions fermées par un nouveau mot de passe). */
+export function fermerConnexions(io: ServeurTempsReel, utilisateurId: string) {
+  io.in(salonUtilisateur(utilisateurId)).disconnectSockets(true);
+}
