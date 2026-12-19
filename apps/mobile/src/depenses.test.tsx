@@ -1,4 +1,4 @@
-// Création, liste (T04.1) et détail (T04.2) des dépenses du groupe : vraies routes, API simulée.
+// Création, liste (T04.1), détail (T04.2), modification et suppression (T04.5) des dépenses du groupe : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -159,6 +159,7 @@ describe('Détail d’une dépense', () => {
           { utilisateurId: SAM, pseudo: 'sam', partCentimes: 333 },
           { utilisateurId: TOM, pseudo: 'tom', partCentimes: 333 },
         ],
+        peutModifier: true,
       },
     ]);
   });
@@ -196,5 +197,91 @@ describe('Détail d’une dépense', () => {
   it('refuse le détail à qui n’est pas membre du groupe', async () => {
     await renderRouter(routes, { initialUrl: '/depense/groupe-inconnu/depense-taxi' });
     expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
+  });
+});
+
+describe('Modifier ou supprimer une dépense', () => {
+  beforeEach(() => {
+    api.depenses.set('groupe-1', [
+      {
+        id: 'depense-taxi',
+        titre: 'Taxi',
+        montantCentimes: 1000,
+        devise: 'EUR',
+        date: '2027-04-03',
+        payeur: { utilisateurId: SAM, pseudo: 'sam' },
+        participants: [
+          { utilisateurId: ID_MOI, pseudo: 'lea', partCentimes: 334 },
+          { utilisateurId: SAM, pseudo: 'sam', partCentimes: 333 },
+          { utilisateurId: TOM, pseudo: 'tom', partCentimes: 333 },
+        ],
+        peutModifier: true,
+      },
+    ]);
+  });
+
+  it('cache Modifier et Supprimer à qui ne peut pas modifier la dépense', async () => {
+    const [taxi] = api.depenses.get('groupe-1') ?? [];
+    if (taxi) taxi.peutModifier = false;
+    await renderRouter(routes, { initialUrl: '/depense/groupe-1/depense-taxi' });
+    expect(await screen.findByText('Participants (3)')).toBeTruthy();
+    expect(screen.queryByText('Modifier')).toBeNull();
+    expect(screen.queryByText('Supprimer')).toBeNull();
+  });
+
+  it('demande confirmation avant de supprimer, puis revient à la liste sans la dépense', async () => {
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByText('Taxi'));
+    await fireEvent.press(await screen.findByText('Supprimer'));
+    expect(screen.getByText('Supprimer cette dépense ?')).toBeTruthy();
+    expect(api.suppressions).toEqual([]);
+
+    await fireEvent.press(screen.getByText('Annuler'));
+    expect(screen.queryByText('Supprimer cette dépense ?')).toBeNull();
+    expect(api.suppressions).toEqual([]);
+
+    await fireEvent.press(screen.getByText('Supprimer'));
+    await fireEvent.press(screen.getByText('Oui, supprimer'));
+    expect(await screen.findByText('Aucune dépense')).toBeTruthy();
+    expect(api.suppressions).toEqual(['depense-taxi']);
+  });
+
+  it('affiche le refus de l’API quand la suppression est refusée', async () => {
+    await renderRouter(routes, { initialUrl: '/depense/groupe-1/depense-taxi' });
+    await fireEvent.press(await screen.findByText('Supprimer'));
+    // L'administrateur a changé entre-temps : l'API refuse.
+    const [taxi] = api.depenses.get('groupe-1') ?? [];
+    if (taxi) taxi.peutModifier = false;
+    await fireEvent.press(screen.getByText('Oui, supprimer'));
+    expect(await screen.findByText('Seul l’auteur peut la modifier.')).toBeTruthy();
+  });
+
+  it('ouvre le formulaire prérempli, enregistre et montre les nouvelles parts', async () => {
+    await renderRouter(routes, { initialUrl: '/depense/groupe-1/depense-taxi' });
+    await fireEvent.press(await screen.findByText('Modifier'));
+    expect(await screen.findByText('Modifier la dépense')).toBeTruthy();
+    expect((await screen.findByLabelText('Titre')).props.value).toBe('Taxi');
+    expect(screen.getByLabelText('Montant').props.value).toBe('10,00');
+    expect(screen.getByLabelText('Date').props.value).toBe('03/04/2027');
+    expect(await screen.findByText('Payé par : sam')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Montant'), '12');
+    await fireEvent.press(screen.getByText('tom'));
+    await fireEvent.press(screen.getByText('Enregistrer les modifications'));
+
+    expect(await screen.findByText('Participants (2)')).toBeTruthy();
+    expect(api.modificationsRecues).toEqual([
+      [
+        'depense-taxi',
+        {
+          titre: 'Taxi',
+          montantCentimes: 1200,
+          payeurId: SAM,
+          participantIds: [ID_MOI, SAM],
+          date: '2027-04-03',
+        },
+      ],
+    ]);
+    expect(screen.getAllByText(/6,00/)).toHaveLength(2);
   });
 });

@@ -9,6 +9,7 @@ export {
   useCreerDepense,
   useCreerGroupe,
   useCreerProfil,
+  useModifierDepense,
   useModifierProfil,
   useDepense,
   useDepenses,
@@ -17,5 +18,6 @@ export {
   useMesGroupes,
   useMoi,
   useSoldes,
+  useSupprimerDepense,
   useTirerPourRafraichir,
 } from './requetes';

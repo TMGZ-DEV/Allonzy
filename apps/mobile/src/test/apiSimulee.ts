@@ -53,6 +53,10 @@ export interface ApiSimulee {
   depenses: Map<string, Depense[]>;
   /** Corps reçus par POST /groupes/:id/depenses : [groupeId, corps]. */
   depensesRecues: [string, CreationDepense][];
+  /** Corps reçus par PUT /groupes/:id/depenses/:depenseId : [depenseId, corps]. */
+  modificationsRecues: [string, CreationDepense][];
+  /** Dépenses supprimées par DELETE /groupes/:id/depenses/:depenseId. */
+  suppressions: string[];
   /** Soldes imposés (membres partis…) ; sinon calculés depuis `membres` et `depenses`. */
   soldes: Map<string, ListeSoldes>;
   /** Liens créés par POST /groupes/:id/invitation (id du groupe, dans l'ordre). */
@@ -90,6 +94,28 @@ export function simulerApi(): ApiSimulee {
   const liensCrees: string[] = [];
   const depenses: ApiSimulee['depenses'] = new Map();
   const depensesRecues: ApiSimulee['depensesRecues'] = [];
+  const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
+  const suppressions: string[] = [];
+  /** Dépense telle que l'API la renverrait pour ce corps, modifiable par son auteur. */
+  const versDepense = (groupeId: string, id: string, recu: CreationDepense): Depense => {
+    const liste = membres.get(groupeId) ?? [];
+    const pseudo = (u: string) => liste.find((m) => m.utilisateurId === u)?.pseudo ?? u;
+    const parts = partsEgales(recu.montantCentimes, recu.participantIds.length);
+    return {
+      id,
+      titre: recu.titre.trim(),
+      montantCentimes: recu.montantCentimes,
+      devise: 'EUR',
+      date: recu.date ?? '2027-01-01',
+      payeur: { utilisateurId: recu.payeurId, pseudo: pseudo(recu.payeurId) },
+      participants: recu.participantIds.map((u, i) => ({
+        utilisateurId: u,
+        pseudo: pseudo(u),
+        partCentimes: parts[i] ?? 0,
+      })),
+      peutModifier: true,
+    };
+  };
   const soldes: ApiSimulee['soldes'] = new Map();
   const invitations: ApiSimulee['invitations'] = new Map();
   const groupes: ApiSimulee['groupes'] = [];
@@ -212,12 +238,39 @@ export function simulerApi(): ApiSimulee {
           if (!membres.has(groupeId)) {
             return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
-          const trouvee = depenses.get(groupeId)?.find((d) => d.id === detail[2]);
-          return Promise.resolve(
-            trouvee
-              ? reponse(200, trouvee)
-              : erreur(404, 'DEPENSE_INTROUVABLE', 'Cette dépense n’existe pas.'),
-          );
+          const depenseId = detail[2] ?? '';
+          const liste = depenses.get(groupeId) ?? [];
+          const trouvee = liste.find((d) => d.id === depenseId);
+          if (!trouvee) {
+            return Promise.resolve(
+              erreur(404, 'DEPENSE_INTROUVABLE', 'Cette dépense n’existe pas.'),
+            );
+          }
+          const methode = init?.method ?? 'GET';
+          if (methode !== 'GET' && !trouvee.peutModifier) {
+            return Promise.resolve(
+              erreur(403, 'DEPENSE_NON_MODIFIABLE', 'Seul l’auteur peut la modifier.'),
+            );
+          }
+          if (methode === 'DELETE') {
+            suppressions.push(depenseId);
+            depenses.set(
+              groupeId,
+              liste.filter((d) => d.id !== depenseId),
+            );
+            return Promise.resolve(reponse(204));
+          }
+          if (methode === 'PUT') {
+            const recu = JSON.parse(init?.body as string) as CreationDepense;
+            modificationsRecues.push([depenseId, recu]);
+            const modifiee = versDepense(groupeId, depenseId, { date: trouvee.date, ...recu });
+            depenses.set(
+              groupeId,
+              liste.map((d) => (d.id === depenseId ? modifiee : d)),
+            );
+            return Promise.resolve(reponse(200, modifiee));
+          }
+          return Promise.resolve(reponse(200, trouvee));
         }
         const demandeSoldes = /^\/groupes\/([^/]+)\/soldes$/.exec(chemin);
         if (demandeSoldes) {
@@ -259,21 +312,7 @@ export function simulerApi(): ApiSimulee {
           }
           const recu = JSON.parse(init?.body as string) as CreationDepense;
           depensesRecues.push([groupeId, recu]);
-          const pseudo = (u: string) => liste.find((m) => m.utilisateurId === u)?.pseudo ?? u;
-          const parts = partsEgales(recu.montantCentimes, recu.participantIds.length);
-          const creee: Depense = {
-            id: `depense-${String(depensesRecues.length)}`,
-            titre: recu.titre.trim(),
-            montantCentimes: recu.montantCentimes,
-            devise: 'EUR',
-            date: recu.date ?? '2027-01-01',
-            payeur: { utilisateurId: recu.payeurId, pseudo: pseudo(recu.payeurId) },
-            participants: recu.participantIds.map((u, i) => ({
-              utilisateurId: u,
-              pseudo: pseudo(u),
-              partCentimes: parts[i] ?? 0,
-            })),
-          };
+          const creee = versDepense(groupeId, `depense-${String(depensesRecues.length)}`, recu);
           depenses.set(groupeId, [creee, ...(depenses.get(groupeId) ?? [])]);
           return Promise.resolve(reponse(201, creee));
         }
@@ -365,6 +404,8 @@ export function simulerApi(): ApiSimulee {
     liensCrees,
     depenses,
     depensesRecues,
+    modificationsRecues,
+    suppressions,
     soldes,
     get pasAdmin() {
       return etat.pasAdmin;

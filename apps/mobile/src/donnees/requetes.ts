@@ -3,6 +3,7 @@ import type {
   CreationDepense,
   CreationGroupe,
   CreationProfil,
+  ModificationDepense,
   ModificationProfil,
 } from '@allonzy/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -141,6 +142,36 @@ export function useCreerDepense(groupeId: string) {
   return useMutation({
     mutationFn: (depense: CreationDepense) => api.creerDepense(groupeId, depense),
     onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.depenses(groupeId) }),
+  });
+}
+
+/** Modification d'une dépense : la liste, son détail et les soldes sont à relire. */
+export function useModifierDepense(groupeId: string, depenseId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (depense: ModificationDepense) => api.modifierDepense(groupeId, depenseId, depense),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.depenses(groupeId) }),
+  });
+}
+
+/**
+ * Suppression d'une dépense : son détail est oublié (le relire répondrait 404 à l'écran qui
+ * se ferme), la liste et les soldes sont à relire.
+ */
+export function useSupprimerDepense(groupeId: string, depenseId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  const detail = cles.groupes.depense(groupeId, depenseId);
+  return useMutation({
+    mutationFn: () => api.supprimerDepense(groupeId, depenseId),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: detail, exact: true });
+      return client.invalidateQueries({
+        queryKey: cles.groupes.depenses(groupeId),
+        predicate: (requete) => requete.queryKey[detail.length - 1] !== depenseId,
+      });
+    },
   });
 }
 
