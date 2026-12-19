@@ -1,4 +1,4 @@
-import type { CreationProfil } from '@allonzy/shared';
+import type { CreationGroupe, CreationProfil } from '@allonzy/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
@@ -30,6 +30,16 @@ export function useCreerProfil() {
   return useMutation({
     mutationFn: (profil: CreationProfil) => creerProfil(profil),
     onSuccess: () => client.invalidateQueries({ queryKey: cles.moi }),
+  });
+}
+
+/** Création d'un groupe : « Mes groupes » est à relire. */
+export function useCreerGroupe() {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (groupe: CreationGroupe) => api.creerGroupe(groupe),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.liste() }),
   });
 }
 

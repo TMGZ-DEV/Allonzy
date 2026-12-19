@@ -3,7 +3,9 @@ import type {
   Connexion,
   ConnexionApple,
   ConnexionGoogle,
+  CreationGroupe,
   CreationProfil,
+  Groupe,
   Inscription,
   JetonsSession,
   MotDePasseOublie,
@@ -132,6 +134,11 @@ export class ClientApi {
   /** Remplace le pseudo provisoire de l'inscription par le profil choisi (une seule fois). */
   creerProfil(profil: CreationProfil): Promise<Profil> {
     return this.requete<Profil>('/profil', { methode: 'POST', corps: profil, authentifie: true });
+  }
+
+  /** Crée un groupe dont l'utilisateur connecté devient l'administrateur. */
+  creerGroupe(groupe: CreationGroupe): Promise<Groupe> {
+    return this.requete<Groupe>('/groupes', { methode: 'POST', corps: groupe, authentifie: true });
   }
 
   /** Rejoint le groupe d'un lien d'invitation (le code est validé par l'API). */

@@ -1,5 +1,5 @@
 // API d'authentification simulée en mémoire pour les tests (aucun appel réseau).
-import type { Profil } from '@allonzy/shared';
+import type { Groupe, Profil } from '@allonzy/shared';
 import { jest } from '@jest/globals';
 
 interface Corps extends Partial<Profil> {
@@ -26,6 +26,8 @@ export interface ApiSimulee {
   pseudosPris: Set<string>;
   /** Codes d'invitation : groupe rejoint, ou erreur renvoyée (statut, code, message). */
   invitations: Map<string, { groupeId: string } | [number, string, string]>;
+  /** Groupes créés par POST /groupes (le corps reçu, tel quel, avec l'id attribué). */
+  groupes: Record<string, unknown>[];
 }
 
 function reponse(status: number, corps?: unknown): Response {
@@ -51,6 +53,7 @@ export function simulerApi(): ApiSimulee {
     prenomApple: null as string | null,
   };
   const invitations: ApiSimulee['invitations'] = new Map();
+  const groupes: ApiSimulee['groupes'] = [];
 
   function emettre() {
     n += 1;
@@ -144,6 +147,15 @@ export function simulerApi(): ApiSimulee {
         };
         return Promise.resolve(reponse(201, etat.profil));
       }
+      case '/groupes': {
+        if (!accesValides.has(auth.replace('Bearer ', ''))) {
+          return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+        }
+        const recu = JSON.parse(init?.body as string) as Omit<Groupe, 'id' | 'role'>;
+        const groupe = { ...recu, id: `groupe-${String(groupes.length + 1)}` };
+        groupes.push(groupe);
+        return Promise.resolve(reponse(201, { ...groupe, role: 'ADMIN' }));
+      }
       default: {
         const invitation = /^\/invitations\/([^/]+)\/accepter$/.exec(chemin);
         if (invitation) {
@@ -176,6 +188,7 @@ export function simulerApi(): ApiSimulee {
     },
     pseudosPris: etat.pseudosPris,
     invitations,
+    groupes,
     appels: () => fetchSimule.mock.calls.map(([e]) => (e as string).replace(/^.*\/api\/v1/, '')),
   };
 }
