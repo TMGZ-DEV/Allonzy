@@ -197,7 +197,7 @@ export class ServiceDepenses {
     return participants.map((utilisateurId, i) => ({ utilisateurId, partCentimes: parts[i] ?? 0 }));
   }
 
-  /** Dépenses du groupe, la plus récente d'abord. L'appelant a vérifié l'appartenance. */
+  /** Dépenses du groupe, la plus récente d'abord, et leur total. L'appelant a vérifié l'appartenance. */
   async lister(groupeId: string, lecteur: Lecteur): Promise<ListeDepenses> {
     const [groupe, depenses] = await Promise.all([
       this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
@@ -207,7 +207,11 @@ export class ServiceDepenses {
         select: SELECTION,
       }),
     ]);
-    return { devise: groupe.devise, depenses: depenses.map((d) => versDepense(d, lecteur)) };
+    return {
+      devise: groupe.devise,
+      totalCentimes: depenses.reduce((total, d) => total + d.montantCentimes, 0),
+      depenses: depenses.map((d) => versDepense(d, lecteur)),
+    };
   }
 
   /**

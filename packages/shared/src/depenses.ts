@@ -104,6 +104,8 @@ export interface Depense {
 export interface ListeDepenses {
   /** Devise du groupe, celle de toutes ses dépenses. */
   devise: string;
+  /** Coût total du voyage : somme de toutes les dépenses du groupe, en centimes. */
+  totalCentimes: number;
   depenses: Depense[];
 }
 
