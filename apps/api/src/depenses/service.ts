@@ -197,17 +197,29 @@ export class ServiceDepenses {
     return participants.map((utilisateurId, i) => ({ utilisateurId, partCentimes: parts[i] ?? 0 }));
   }
 
-  /** Dépenses du groupe, la plus récente d'abord. L'appelant a vérifié l'appartenance. */
+  /**
+   * Dépenses du groupe, la plus récente d'abord, et le coût total du voyage. Le total est une
+   * somme en base, indépendante de la liste (qui pourra être paginée), lue sur le même instantané
+   * (REPEATABLE READ). L'appelant a vérifié l'appartenance.
+   */
   async lister(groupeId: string, lecteur: Lecteur): Promise<ListeDepenses> {
-    const [groupe, depenses] = await Promise.all([
-      this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
-      this.prisma.depense.findMany({
-        where: { groupeId },
-        orderBy: [{ date: 'desc' }, { creeLe: 'desc' }],
-        select: SELECTION,
-      }),
-    ]);
-    return { devise: groupe.devise, depenses: depenses.map((d) => versDepense(d, lecteur)) };
+    const [groupe, total, depenses] = await this.prisma.$transaction(
+      [
+        this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
+        this.prisma.depense.aggregate({ where: { groupeId }, _sum: { montantCentimes: true } }),
+        this.prisma.depense.findMany({
+          where: { groupeId },
+          orderBy: [{ date: 'desc' }, { creeLe: 'desc' }],
+          select: SELECTION,
+        }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return {
+      devise: groupe.devise,
+      totalCentimes: total._sum.montantCentimes ?? 0,
+      depenses: depenses.map((d) => versDepense(d, lecteur)),
+    };
   }
 
   /**

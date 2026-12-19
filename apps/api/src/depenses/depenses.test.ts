@@ -228,6 +228,29 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
     expect(JSON.stringify(liste)).not.toMatch(/email|motDePasse/);
   });
 
+  it('donne le coût total du voyage, mis à jour à chaque dépense', async () => {
+    const [a, b] = [await utilisateur(), await utilisateur()];
+    const [g, autre] = [await groupe([a, b]), await groupe([a])];
+    const total = async (groupeId: string) =>
+      ((await lister(a.jeton, groupeId)).body as ListeDepenses).totalCentimes;
+    expect(await total(g)).toBe(0);
+
+    const corps = { titre: 'Repas', date: '2027-04-01', payeurId: a.id };
+    await creer(a.jeton, g, { ...corps, montantCentimes: 1000, participantIds: [a.id, b.id] });
+    expect(await total(g)).toBe(1000);
+    await creer(a.jeton, g, { ...corps, montantCentimes: 333, participantIds: [a.id] });
+    expect(await total(g)).toBe(1333);
+    // Les dépenses d'un autre groupe ne comptent pas.
+    await creer(a.jeton, autre, { ...corps, montantCentimes: 5000, participantIds: [a.id] });
+    expect(await total(g)).toBe(1333);
+
+    // Le total est donné dans la devise du groupe.
+    const enDollars = await groupe([a], [], 'USD');
+    await creer(a.jeton, enDollars, { ...corps, montantCentimes: 250, participantIds: [a.id] });
+    const liste = (await lister(a.jeton, enDollars)).body as ListeDepenses;
+    expect([liste.devise, liste.totalCentimes]).toEqual(['USD', 250]);
+  });
+
   it('refuse un payeur ou un participant hors du groupe, parti ou supprimé', async () => {
     const [a, b] = [await utilisateur(), await utilisateur()];
     const [etranger, parti, supprime] = [
