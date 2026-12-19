@@ -7,6 +7,7 @@ import {
   type Message,
   calculerSoldes,
   type ListeSoldes,
+  MESSAGES_PAR_PAGE,
   partsEgales,
   type Profil,
 } from '@allonzy/shared';
@@ -150,7 +151,9 @@ export function simulerApi(): ApiSimulee {
   }
 
   const fetchSimule = jest.fn<typeof fetch>((entree, init) => {
-    const chemin = (entree as string).replace(/^.*\/api\/v1/, '');
+    const [chemin = '', chaineRequete = ''] = (entree as string)
+      .replace(/^.*\/api\/v1/, '')
+      .split('?');
     const corps = (init?.body ? JSON.parse(init.body as string) : {}) as Corps;
     const auth = (init?.headers as Record<string, string> | undefined)?.Authorization ?? '';
     switch (chemin) {
@@ -322,7 +325,15 @@ export function simulerApi(): ApiSimulee {
             return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
           if ((init?.method ?? 'GET') === 'GET') {
-            return Promise.resolve(reponse(200, { messages: [...(messages.get(groupeId) ?? [])] }));
+            // Même pagination que l'API : les derniers, ou ceux qui précèdent `avant`.
+            const tous = messages.get(groupeId) ?? [];
+            const avant = new URLSearchParams(chaineRequete).get('avant');
+            const fin = avant === null ? tous.length : tous.findIndex((m) => m.id === avant);
+            if (fin < 0) return Promise.resolve(erreur(404, 'MESSAGE_INTROUVABLE', 'Introuvable.'));
+            const debut = Math.max(0, fin - MESSAGES_PAR_PAGE);
+            return Promise.resolve(
+              reponse(200, { messages: tous.slice(debut, fin), plusAnciens: debut > 0 }),
+            );
           }
           if (etat.messagerieEnPanne === true) {
             return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Erreur interne.'));

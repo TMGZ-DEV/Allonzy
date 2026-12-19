@@ -73,11 +73,13 @@ export {
 export {
   ajouterMessage,
   type EnvoiMessage,
+  type LectureMessages,
   type ListeMessages,
   type Message,
   MESSAGE_MAX,
   MESSAGES_PAR_PAGE,
   schemaEnvoiMessage,
+  schemaLectureMessages,
   schemaMessage,
 } from './messages';
 export { PAYS } from './pays';

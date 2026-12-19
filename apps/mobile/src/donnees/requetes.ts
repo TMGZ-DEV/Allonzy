@@ -10,7 +10,14 @@ import {
   type ModificationDepense,
   type ModificationProfil,
 } from '@allonzy/shared';
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
 import { useSession } from '../session/session';
@@ -190,24 +197,42 @@ export function useSupprimerDepense(groupeId: string, depenseId: string) {
   });
 }
 
-/** Derniers messages du groupe, du plus ancien au plus récent ; complétés en direct. */
+/** Conversation en cache : pages de l'API, la plus récente d'abord. Paramètre : `avant`. */
+type PagesMessages = InfiniteData<ListeMessages, string | undefined>;
+
+/**
+ * Conversation du groupe (T03.2) : les derniers messages, puis les plus anciens page par page
+ * avec `fetchNextPage`, complétés en direct. `data.messages` : du plus ancien au plus récent.
+ * Un rafraîchissement relit les pages chargées à la suite, sans trou.
+ */
 export function useMessages(groupeId: string) {
   const { client: api } = useSession();
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: cles.groupes.messages(groupeId),
-    queryFn: () => api.messages(groupeId),
+    queryFn: ({ pageParam }) => api.messages(groupeId, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => (page.plusAnciens ? page.messages[0]?.id : undefined),
+    select: (donnees) => ({
+      messages: [...donnees.pages].reverse().flatMap((page) => page.messages),
+    }),
   });
 }
 
 /**
- * Ajoute un message à la conversation en cache, sans le doubler : il arrive par la réponse de
- * l'envoi et par le temps réel, dans un ordre quelconque. Sans conversation en cache, rien à
- * faire : elle sera lue à l'ouverture de l'onglet.
+ * Ajoute un message à la conversation en cache (page la plus récente), sans le doubler : il
+ * arrive par la réponse de l'envoi et par le temps réel, dans un ordre quelconque. Sans
+ * conversation en cache, rien à faire : elle sera lue à l'ouverture de l'onglet.
  */
 export function ajouterMessageAuCache(client: QueryClient, message: Message): void {
-  client.setQueryData<ListeMessages>(cles.groupes.messages(message.groupeId), (liste) =>
-    liste ? { messages: ajouterMessage(liste.messages, message) } : undefined,
-  );
+  client.setQueryData<PagesMessages>(cles.groupes.messages(message.groupeId), (donnees) => {
+    const [recente, ...anciennes] = donnees?.pages ?? [];
+    if (!donnees || !recente) return donnees;
+    if (anciennes.some((page) => page.messages.some((m) => m.id === message.id))) return donnees;
+    return {
+      ...donnees,
+      pages: [{ ...recente, messages: ajouterMessage(recente.messages, message) }, ...anciennes],
+    };
+  });
 }
 
 /** Envoi d'un message : il rejoint aussitôt la conversation en cache. */

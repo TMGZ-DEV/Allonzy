@@ -5,7 +5,7 @@ import { schemaIdentifiant, schemaInstantUtc } from './formats';
 
 /** Longueur maximale d'un message, après retrait des espaces de début et de fin. */
 export const MESSAGE_MAX = 2000;
-/** Messages renvoyés par GET /groupes/:groupeId/messages : les plus récents. */
+/** Messages renvoyés par page de GET /groupes/:groupeId/messages. */
 export const MESSAGES_PAR_PAGE = 50;
 
 /**
@@ -38,9 +38,23 @@ export const schemaMessage = z.object({
 });
 export type Message = z.infer<typeof schemaMessage>;
 
-/** Réponse de GET /groupes/:groupeId/messages : les derniers messages, du plus ancien au plus récent. */
+/**
+ * Paramètres de requête de GET /groupes/:groupeId/messages (T03.2). `avant` : identifiant d'un
+ * message du groupe ; la page contient alors les messages qui le précèdent. Absent : les derniers.
+ */
+export const schemaLectureMessages = z.strictObject({
+  avant: schemaIdentifiant.optional(),
+});
+export type LectureMessages = z.infer<typeof schemaLectureMessages>;
+
+/**
+ * Réponse de GET /groupes/:groupeId/messages : une page d'au plus `MESSAGES_PAR_PAGE` messages,
+ * du plus ancien au plus récent. `plusAnciens` : d'autres messages précèdent cette page ; on les
+ * lit en passant `avant` = identifiant du premier message de la page.
+ */
 export interface ListeMessages {
   messages: Message[];
+  plusAnciens: boolean;
 }
 
 /** Ajoute un message à une liste triée sans le doubler (reçu par l'envoi et par le temps réel). */

@@ -1,4 +1,4 @@
-import { schemaEnvoiMessage, schemaIdentifiant } from '@allonzy/shared';
+import { schemaEnvoiMessage, schemaIdentifiant, schemaLectureMessages } from '@allonzy/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -11,6 +11,8 @@ import type { ServiceMessages } from './service';
 
 /** Messages envoyés par IP et par quart d'heure : une conversation animée, pas un script. */
 export const MESSAGES_PAR_IP = 600;
+/** Pages d'historique lues par IP et par quart d'heure : remonter loin reste fluide, pas un aspirateur. */
+export const LECTURES_PAR_IP = 1800;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
 
@@ -40,10 +42,11 @@ export function routesMessages(
   routes.get(
     chemin,
     exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, LECTURES_PAR_IP),
     exigerMembre(prisma),
     async (req, res) => {
-      entrees(req, { params });
-      res.json(await service.lister(membreCourant(res).groupeId));
+      const { requete } = entrees(req, { params, requete: schemaLectureMessages });
+      res.json(await service.lister(membreCourant(res).groupeId, requete.avant));
     },
   );
 
