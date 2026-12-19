@@ -59,6 +59,8 @@ export interface ApiSimulee {
   suppressions: string[];
   /** Soldes imposés (membres partis…) ; sinon calculés depuis `membres` et `depenses`. */
   soldes: Map<string, ListeSoldes>;
+  /** Retraits reçus par DELETE /groupes/:id/membres/:utilisateurId : [groupeId, utilisateurId]. */
+  membresRetires: [string, string][];
   /** Liens créés par POST /groupes/:id/invitation (id du groupe, dans l'ordre). */
   liensCrees: string[];
   /** L'utilisateur simulé n'est pas administrateur : invitations et ajouts refusés (403). */
@@ -91,6 +93,7 @@ export function simulerApi(): ApiSimulee {
   const pseudosExistants = new Set<string>();
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
   const membres: ApiSimulee['membres'] = new Map();
+  const membresRetires: ApiSimulee['membresRetires'] = [];
   const liensCrees: string[] = [];
   const depenses: ApiSimulee['depenses'] = new Map();
   const depensesRecues: ApiSimulee['depensesRecues'] = [];
@@ -316,6 +319,38 @@ export function simulerApi(): ApiSimulee {
           depenses.set(groupeId, [creee, ...(depenses.get(groupeId) ?? [])]);
           return Promise.resolve(reponse(201, creee));
         }
+        const retrait = /^\/groupes\/([^/]+)\/membres\/([^/]+)$/.exec(chemin);
+        if (retrait && init?.method === 'DELETE') {
+          if (!accesValides.has(auth.replace('Bearer ', ''))) {
+            return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+          }
+          const groupeId = retrait[1] ?? '';
+          const cible = retrait[2] ?? '';
+          const liste = membres.get(groupeId);
+          if (!liste) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          if (etat.pasAdmin) {
+            return Promise.resolve(
+              erreur(
+                403,
+                'ADMIN_REQUIS',
+                'Seul l’administrateur du groupe peut faire cette action.',
+              ),
+            );
+          }
+          if (!liste.some((m) => m.utilisateurId === cible)) {
+            return Promise.resolve(
+              erreur(404, 'MEMBRE_INCONNU', 'Cette personne ne fait pas partie du groupe.'),
+            );
+          }
+          membresRetires.push([groupeId, cible]);
+          membres.set(
+            groupeId,
+            liste.filter((m) => m.utilisateurId !== cible),
+          );
+          return Promise.resolve(reponse(204));
+        }
         const action = /^\/groupes\/([^/]+)\/(invitation|membres)$/.exec(chemin);
         if (action) {
           if (!accesValides.has(auth.replace('Bearer ', ''))) {
@@ -400,6 +435,7 @@ export function simulerApi(): ApiSimulee {
     groupes,
     pseudosExistants,
     membresAjoutes,
+    membresRetires,
     membres,
     liensCrees,
     depenses,

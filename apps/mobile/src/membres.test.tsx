@@ -1,10 +1,10 @@
-// Liste des membres dans l'onglet Plus du groupe (T02.4) : vraies routes, API simulée.
+// Onglet Plus du groupe : liste des membres (T02.4) et retrait d'un membre (T02.3). : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
 
-import { type ApiSimulee, simulerApi } from './test/apiSimulee';
+import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 
 jest.mock('expo-secure-store', () => {
   const valeurs = new Map<string, string>();
@@ -66,5 +66,61 @@ describe('Membres du groupe', () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-2/plus' });
     expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
     expect(screen.queryByText('Administrateur')).toBeNull();
+  });
+
+  describe('retrait d’un membre (T02.3)', () => {
+    it('l’administrateur retire un membre après confirmation', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'ADMIN' },
+        { utilisateurId: 'u-sam', pseudo: 'sam', role: 'MEMBRE' },
+      ]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+      expect(await screen.findByText('sam')).toBeTruthy();
+      // Une seule action : l'administrateur ne peut pas se retirer lui-même.
+      expect(screen.getAllByText('Retirer')).toHaveLength(1);
+
+      await fireEvent.press(screen.getByText('Retirer'));
+      expect(screen.getByText('Retirer sam du groupe ?')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Annuler'));
+      expect(screen.queryByText('Retirer sam du groupe ?')).toBeNull();
+      expect(api.membresRetires).toEqual([]);
+
+      await fireEvent.press(screen.getByText('Retirer'));
+      await fireEvent.press(screen.getByText('Oui, retirer'));
+
+      expect(await screen.findByText('moi')).toBeTruthy();
+      await waitFor(() => {
+        expect(screen.queryByText('sam')).toBeNull();
+      });
+      expect(api.membresRetires).toEqual([['groupe-1', 'u-sam']]);
+      expect(screen.queryByText('Retirer sam du groupe ?')).toBeNull();
+    });
+
+    it('un simple membre ne voit pas l’action', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: 'u-lea', pseudo: 'lea', role: 'ADMIN' },
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'MEMBRE' },
+        { utilisateurId: 'u-sam', pseudo: 'sam', role: 'MEMBRE' },
+      ]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+      expect(await screen.findByText('sam')).toBeTruthy();
+      expect(screen.queryByText('Retirer')).toBeNull();
+    });
+
+    it('affiche le refus de l’API', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'ADMIN' },
+        { utilisateurId: 'u-sam', pseudo: 'sam', role: 'MEMBRE' },
+      ]);
+      // Rôle perdu entre l'affichage et le retrait : le serveur refuse.
+      api.pasAdmin = true;
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+      await fireEvent.press(await screen.findByText('Retirer'));
+      await fireEvent.press(screen.getByText('Oui, retirer'));
+      expect(
+        await screen.findByText('Seul l’administrateur du groupe peut faire cette action.'),
+      ).toBeTruthy();
+      expect(screen.getByText('sam')).toBeTruthy();
+    });
   });
 });

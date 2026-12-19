@@ -12,7 +12,10 @@ import type { ServiceGroupes } from './service';
 export interface LimitesGroupes {
   /** Groupes créés par IP et par quart d'heure : freine la création en masse. */
   creationParIp: number;
-  /** Ajouts de membres par IP et par quart d'heure : freine la recherche de pseudos au hasard. */
+  /**
+   * Ajouts de membres par IP et par quart d'heure : freine la recherche de pseudos au hasard.
+   * Les retraits ont leur propre compteur, avec la même limite.
+   */
   ajoutMembreParIp: number;
   /** Ajouts de membres par compte et par jour : une rotation d'IP ne lève pas cette limite. */
   ajoutMembreParCompte: number;
@@ -60,6 +63,21 @@ export function routesGroupes(
         corps: schemaAjoutMembre,
       });
       res.status(201).json(await service.ajouterMembre(membreCourant(res).groupeId, corps.pseudo));
+    },
+  );
+
+  // Retrait logique d'un membre, réservé à l'administrateur (T02.3).
+  routes.delete(
+    '/:groupeId/membres/:utilisateurId',
+    limiteur(QUINZE_MINUTES, limites.ajoutMembreParIp),
+    exigerAdmin(prisma),
+    async (req, res) => {
+      const { params } = entrees(req, {
+        params: z.strictObject({ groupeId: schemaIdentifiant, utilisateurId: schemaIdentifiant }),
+      });
+      const admin = membreCourant(res);
+      await service.retirerMembre(admin.groupeId, utilisateurId(res), params.utilisateurId);
+      res.status(204).end();
     },
   );
 

@@ -39,6 +39,8 @@ function dejaMembre(): ErreurApi {
 export interface OptionsGroupes {
   /** Prévient l'utilisateur ajouté à un groupe (temps réel), pour qu'il le voie aussitôt. */
   surMembreAjoute?: (groupeId: string, utilisateurId: string) => void;
+  /** Sort le membre retiré des salons temps réel du groupe et l'en avertit. */
+  surMembreRetire?: (groupeId: string, utilisateurId: string) => void;
 }
 
 export class ServiceGroupes {
@@ -143,6 +145,34 @@ export class ServiceGroupes {
       // Le signal ne sert qu'à rafraîchir l'affichage : l'ajout, déjà fait, reste un succès.
     }
     return { utilisateurId, pseudo: compte.pseudo };
+  }
+
+  /**
+   * Retrait logique d'un membre par l'administrateur (`adminId`, vérifié par l'appelant) :
+   * `partiLe` est posé, la ligne et les dépenses restent. L'administrateur ne se retire pas
+   * lui-même : il quitte le groupe (T02.6).
+   */
+  async retirerMembre(groupeId: string, adminId: string, utilisateurId: string): Promise<void> {
+    if (utilisateurId === adminId) {
+      throw new ErreurApi(
+        409,
+        'ADMIN_NON_RETIRABLE',
+        'L’administrateur ne peut pas se retirer : il doit quitter le groupe.',
+      );
+    }
+    // Filtre sur `partiLe` : un membre déjà parti (ou un retrait simultané) ne compte qu'une fois.
+    const { count } = await this.prisma.membre.updateMany({
+      where: { groupeId, utilisateurId, partiLe: null },
+      data: { partiLe: new Date() },
+    });
+    if (count === 0) {
+      throw new ErreurApi(404, 'MEMBRE_INCONNU', 'Cette personne ne fait pas partie du groupe.');
+    }
+    try {
+      this.options.surMembreRetire?.(groupeId, utilisateurId);
+    } catch {
+      // Le retrait est fait : l'accès est déjà coupé par le contrôle de chaque requête.
+    }
   }
 
   /**
