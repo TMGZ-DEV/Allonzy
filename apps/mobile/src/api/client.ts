@@ -236,6 +236,14 @@ export class ClientApi {
     });
   }
 
+  /** Retire un membre du groupe (retrait logique, ses dépenses restent). Réservé à l'admin. */
+  retirerMembre(groupeId: string, utilisateurId: string): Promise<void> {
+    return this.requete<undefined>(
+      `/groupes/${encodeURIComponent(groupeId)}/membres/${encodeURIComponent(utilisateurId)}`,
+      { methode: 'DELETE', authentifie: true },
+    );
+  }
+
   /** Rejoint le groupe d'un lien d'invitation (le code est validé par l'API). */
   accepterInvitation(code: string): Promise<AdhesionInvitation> {
     return this.requete<AdhesionInvitation>(`/invitations/${encodeURIComponent(code)}/accepter`, {

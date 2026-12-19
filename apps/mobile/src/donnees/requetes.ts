@@ -108,6 +108,16 @@ export function useAjouterMembre(groupeId: string) {
   });
 }
 
+/** Retrait d'un membre par l'admin : membres et soldes du groupe (sous le détail) sont à relire. */
+export function useRetirerMembre(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (utilisateurId: string) => api.retirerMembre(groupeId, utilisateurId),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.detail(groupeId) }),
+  });
+}
+
 /** Dépenses du groupe, la plus récente d'abord, avec la devise du groupe. */
 export function useDepenses(groupeId: string) {
   const { client: api } = useSession();
