@@ -91,16 +91,13 @@ export default function OngletDepenses() {
  */
 function Soldes({ liste: { devise, soldes } }: { liste: ListeSoldes }) {
   const moiId = useMoi().data?.id;
-  if (soldes.every((s) => s.soldeCentimes === 0)) {
-    return (
-      <EtatVide
-        titre="Tout le monde est à 0 €"
-        message="Les soldes bougent dès qu’une dépense est ajoutée."
-      />
-    );
-  }
   return (
     <View>
+      {soldes.every((s) => s.soldeCentimes === 0) && (
+        <Texte variante="corps" couleur="texteSecondaire">
+          {`Tout le monde est à ${formaterSolde(0, devise)}.`}
+        </Texte>
+      )}
       {soldes.map((s) => {
         const moi = s.utilisateurId === moiId;
         const sens =

@@ -8,7 +8,7 @@ import {
 } from '@allonzy/shared';
 import type { z } from 'zod';
 
-import type { Prisma, PrismaClient } from '../base';
+import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
 
 /** Corps de POST /groupes/:groupeId/depenses après validation. */
@@ -146,25 +146,29 @@ export class ServiceDepenses {
 
   /**
    * Solde de chaque membre, actuel ou parti, calculé sur toutes les dépenses du groupe à partir
-   * des parts enregistrées. Membres dans l'ordre d'arrivée. L'appelant a vérifié l'appartenance.
+   * des parts enregistrées. Membres dans l'ordre d'arrivée. Lectures sur un même instantané
+   * (REPEATABLE READ) : une dépense créée entre elles ne fausse pas la somme. L'appelant a vérifié l'appartenance.
    */
   async soldes(groupeId: string): Promise<ListeSoldes> {
-    const [groupe, membres, depenses] = await Promise.all([
-      this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
-      this.prisma.membre.findMany({
-        where: { groupeId },
-        orderBy: ORDRE_ARRIVEE,
-        select: { partiLe: true, utilisateur: { select: { id: true, pseudo: true } } },
-      }),
-      this.prisma.depense.findMany({
-        where: { groupeId },
-        select: {
-          payeurId: true,
-          montantCentimes: true,
-          participations: { select: { utilisateurId: true, partCentimes: true } },
-        },
-      }),
-    ]);
+    const [groupe, membres, depenses] = await this.prisma.$transaction(
+      [
+        this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
+        this.prisma.membre.findMany({
+          where: { groupeId },
+          orderBy: ORDRE_ARRIVEE,
+          select: { partiLe: true, utilisateur: { select: { id: true, pseudo: true } } },
+        }),
+        this.prisma.depense.findMany({
+          where: { groupeId },
+          select: {
+            payeurId: true,
+            montantCentimes: true,
+            participations: { select: { utilisateurId: true, partCentimes: true } },
+          },
+        }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     const soldes = calculerSoldes(
       membres.map((m) => m.utilisateur.id),
       depenses.map((d) => ({

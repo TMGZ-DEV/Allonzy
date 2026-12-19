@@ -48,7 +48,8 @@ describe('Soldes du groupe', () => {
   it('montre tout le monde à 0 €, puis les soldes à jour après une nouvelle dépense', async () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
     await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
-    expect(await screen.findByText('Tout le monde est à 0 €')).toBeTruthy();
+    expect(await screen.findByText(/^Tout le monde est à 0,00\s€\.$/)).toBeTruthy();
+    expect(screen.getByText('Toi')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Dépenses' }));
     await fireEvent.press(await screen.findByText('Ajouter une dépense'));
