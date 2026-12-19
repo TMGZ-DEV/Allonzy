@@ -87,11 +87,13 @@ export {
   BIO_MAX,
   clePseudo,
   type CreationProfil,
+  type ModificationProfil,
   PRENOM_MAX,
   type Profil,
   PSEUDO_MAX,
   PSEUDO_MIN,
   schemaCreationProfil,
+  schemaModificationProfil,
   schemaPseudo,
 } from './profil';
 export {

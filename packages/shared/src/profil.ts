@@ -45,12 +45,23 @@ export const schemaCreationProfil = z.strictObject({
 
 export type CreationProfil = z.input<typeof schemaCreationProfil>;
 
+/**
+ * Corps de PUT /profil (modification) : mêmes champs et mêmes règles qu'à la création.
+ * Le profil est remplacé en entier ; un prénom ou une bio absents ou vides sont effacés.
+ */
+export const schemaModificationProfil = schemaCreationProfil;
+
+export type ModificationProfil = CreationProfil;
+
 /** Clé d'unicité du pseudo, sans tenir compte des majuscules. */
 export function clePseudo(pseudo: string): string {
   return pseudo.toLowerCase();
 }
 
-/** Profil de l'utilisateur connecté (réponse de POST /profil). Pas de photo tant que T07 n'existe pas. */
+/**
+ * Profil de l'utilisateur connecté (réponse de GET, POST et PUT /profil). Pas de photo :
+ * l'avatar affiche les initiales du pseudo (docs/decisions/2026-12-19-avatar-profil.md).
+ */
 export interface Profil {
   pseudo: string;
   prenom: string | null;

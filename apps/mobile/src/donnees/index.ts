@@ -9,6 +9,7 @@ export {
   useCreerDepense,
   useCreerGroupe,
   useCreerProfil,
+  useModifierProfil,
   useDepense,
   useDepenses,
   useGenererInvitation,
