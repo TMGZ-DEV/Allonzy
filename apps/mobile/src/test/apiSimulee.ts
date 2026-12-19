@@ -188,6 +188,19 @@ export function simulerApi(): ApiSimulee {
         return Promise.resolve(reponse(201, { ...groupe, role: 'ADMIN' }));
       }
       default: {
+        const detail = /^\/groupes\/([^/]+)\/depenses\/([^/]+)$/.exec(chemin);
+        if (detail) {
+          const groupeId = detail[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const trouvee = depenses.get(groupeId)?.find((d) => d.id === detail[2]);
+          return Promise.resolve(
+            trouvee
+              ? reponse(200, trouvee)
+              : erreur(404, 'DEPENSE_INTROUVABLE', 'Cette dépense n’existe pas.'),
+          );
+        }
         const depense = /^\/groupes\/([^/]+)\/depenses$/.exec(chemin);
         if (depense) {
           const groupeId = depense[1] ?? '';

@@ -34,6 +34,9 @@ export default function OngletDepenses() {
                   key={depense.id}
                   titre={depense.titre}
                   sousTitre={`Payé par ${depense.payeur.pseudo} · ${jourAffiche(depense.date)}`}
+                  onPress={() => {
+                    router.push(`/depense/${id}/${depense.id}`);
+                  }}
                   droite={
                     <Texte variante="corpsFort">
                       {formaterMontant(depense.montantCentimes, depense.devise)}
