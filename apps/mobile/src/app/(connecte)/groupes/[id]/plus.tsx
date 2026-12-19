@@ -61,9 +61,10 @@ export default function OngletPlus() {
       setANommer(null);
       setChoixAdmin(false);
     } catch (err) {
-      // Membre parti entre-temps : la liste relue montre qui peut encore être choisi.
-      if (err instanceof ErreurClientApi && err.code === 'MEMBRE_INCONNU') {
+      // Membre parti ou rôle déjà perdu (autre appareil) : la liste relue montre l'état réel.
+      if (err instanceof ErreurClientApi && (err.statut === 403 || err.statut === 404)) {
         setANommer(null);
+        setChoixAdmin(false);
         void membres.refetch();
       }
       setErreur(

@@ -160,7 +160,7 @@ describe('Membres du groupe', () => {
       expect(screen.queryByText('Transférer mon rôle')).toBeNull();
     });
 
-    it('affiche le refus de l’API et garde l’administrateur', async () => {
+    it('affiche le refus de l’API, ferme la confirmation et relit la liste', async () => {
       api.membres.set('groupe-1', [
         { utilisateurId: ID_MOI, pseudo: 'moi', role: 'ADMIN' },
         { utilisateurId: 'u-sam', pseudo: 'sam', role: 'MEMBRE' },
@@ -174,6 +174,11 @@ describe('Membres du groupe', () => {
         await screen.findByText('Seul l’administrateur du groupe peut faire cette action.'),
       ).toBeTruthy();
       expect(api.transfertsAdmin).toEqual([]);
+      expect(screen.queryByText('Nommer sam administrateur ?')).toBeNull();
+      expect(screen.queryByText('Choisir')).toBeNull();
+      expect(api.appels().filter((c) => c === '/groupes/groupe-1/membres').length).toBeGreaterThan(
+        1,
+      );
     });
   });
 
