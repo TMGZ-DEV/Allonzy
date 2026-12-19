@@ -27,6 +27,7 @@ import { creerSuiviPlantages, surveillerProcessus } from './plantages';
 import {
   creerTempsReel,
   fermerConnexions,
+  retirerDuGroupe,
   type ServeurTempsReel,
   signalerAjout,
 } from './temps-reel/serveur';
@@ -87,6 +88,9 @@ try {
       const groupes = new ServiceGroupes(prisma, {
         surMembreAjoute: (groupeId, id) => {
           if (tempsReel.io) signalerAjout(tempsReel.io, groupeId, id);
+        },
+        surMembreRetire: (groupeId, id) => {
+          if (tempsReel.io) retirerDuGroupe(tempsReel.io, groupeId, id);
         },
       });
       api.use('/groupes', routesGroupes(groupes, prisma, jetonsAcces));

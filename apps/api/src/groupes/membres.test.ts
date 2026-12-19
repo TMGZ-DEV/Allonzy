@@ -29,12 +29,15 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
   const groupeIds: string[] = [];
   /** Signaux temps réel émis par le service : [groupeId, utilisateurId]. */
   const signaux: [string, string][] = [];
+  /** Retraits signalés au temps réel : [groupeId, utilisateurId]. */
+  const retraits: [string, string][] = [];
   let compteur = 0;
 
   beforeAll(() => {
     prisma = preparerBaseDeTest(url);
     const service = new ServiceGroupes(prisma, {
       surMembreAjoute: (groupeId, utilisateurId) => signaux.push([groupeId, utilisateurId]),
+      surMembreRetire: (groupeId, utilisateurId) => retraits.push([groupeId, utilisateurId]),
     });
     app = monter(service, 1000);
     appLimitee = monter(service, 2);
@@ -278,6 +281,115 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
       }
       expect((await lister(admin.jeton, 'pas-un-uuid')).status).toBe(400);
       expect((await request(app).get(`/api/v1/groupes/${g}/membres`)).status).toBe(401);
+    });
+  });
+
+  describe('retrait d’un membre (T02.3)', () => {
+    const retirer = (jeton: string, groupeId: string, cible: string) =>
+      request(app)
+        .delete(`/api/v1/groupes/${groupeId}/membres/${cible}`)
+        .set('Authorization', `Bearer ${jeton}`);
+    const lister = (jeton: string, groupeId: string) =>
+      request(app)
+        .get(`/api/v1/groupes/${groupeId}/membres`)
+        .set('Authorization', `Bearer ${jeton}`);
+
+    it('l’administrateur retire un membre : départ daté, ligne et dépenses gardées, accès coupé', async () => {
+      const admin = await utilisateur();
+      const membre = await utilisateur();
+      const g = await groupe(admin);
+      await prisma.membre.create({ data: { groupeId: g, utilisateurId: membre.id } });
+      await prisma.depense.create({
+        data: {
+          groupeId: g,
+          titre: 'Courses',
+          devise: 'EUR',
+          montantCentimes: 1000,
+          date: new Date('2027-04-02'),
+          payeurId: membre.id,
+          participations: {
+            create: [
+              { utilisateurId: admin.id, partCentimes: 500 },
+              { utilisateurId: membre.id, partCentimes: 500 },
+            ],
+          },
+        },
+      });
+      expect((await lister(membre.jeton, g)).status).toBe(200);
+
+      const res = await retirer(admin.jeton, g, membre.id);
+
+      expect(res.status).toBe(204);
+      const apres = await adhesion(g, membre.id);
+      expect(apres?.role).toBe(RoleMembre.MEMBRE);
+      expect(apres?.partiLe).toBeInstanceOf(Date);
+      expect(await prisma.depense.count({ where: { groupeId: g, payeurId: membre.id } })).toBe(1);
+      expect(retraits).toContainEqual([g, membre.id]);
+      // L'accès est coupé dès la requête suivante.
+      const refus = await lister(membre.jeton, g);
+      expect(refus.status).toBe(403);
+      expect(code(refus)).toBe('ACCES_REFUSE');
+      // Il disparaît de la liste des membres actifs.
+      const liste = (await lister(admin.jeton, g)).body as MembreGroupe[];
+      expect(liste.map((m) => m.utilisateurId)).toEqual([admin.id]);
+    });
+
+    it('refuse un non-administrateur, un non-membre et un ancien membre', async () => {
+      const admin = await utilisateur();
+      const membre = await utilisateur();
+      const autre = await utilisateur();
+      const etranger = await utilisateur();
+      const ancien = await utilisateur();
+      const g = await groupe(admin);
+      await prisma.membre.createMany({
+        data: [
+          { groupeId: g, utilisateurId: membre.id },
+          { groupeId: g, utilisateurId: autre.id },
+          { groupeId: g, utilisateurId: ancien.id, role: RoleMembre.ADMIN, ...PASSE },
+        ],
+      });
+
+      expect(code(await retirer(membre.jeton, g, autre.id))).toBe('ADMIN_REQUIS');
+      expect(code(await retirer(membre.jeton, g, admin.id))).toBe('ADMIN_REQUIS');
+      expect(code(await retirer(etranger.jeton, g, autre.id))).toBe('ACCES_REFUSE');
+      expect(code(await retirer(ancien.jeton, g, autre.id))).toBe('ACCES_REFUSE');
+      expect(await adhesion(g, autre.id)).toEqual({ role: RoleMembre.MEMBRE, partiLe: null });
+      expect(await adhesion(g, admin.id)).toEqual({ role: RoleMembre.ADMIN, partiLe: null });
+    });
+
+    it('l’administrateur ne peut pas se retirer lui-même', async () => {
+      const admin = await utilisateur();
+      const g = await groupe(admin);
+
+      const res = await retirer(admin.jeton, g, admin.id);
+
+      expect(res.status).toBe(409);
+      expect(code(res)).toBe('ADMIN_NON_RETIRABLE');
+      expect(await adhesion(g, admin.id)).toEqual({ role: RoleMembre.ADMIN, partiLe: null });
+    });
+
+    it('refuse un membre inconnu ou déjà parti, d’un autre groupe, et une entrée invalide', async () => {
+      const admin = await utilisateur();
+      const ancien = await utilisateur();
+      const ailleurs = await utilisateur();
+      const g = await groupe(admin);
+      const g2 = await groupe(ailleurs);
+      await prisma.membre.create({ data: { groupeId: g, utilisateurId: ancien.id, ...PASSE } });
+
+      for (const cible of [ancien.id, ailleurs.id, randomUUID()]) {
+        const res = await retirer(admin.jeton, g, cible);
+        expect(res.status).toBe(404);
+        expect(code(res)).toBe('MEMBRE_INCONNU');
+      }
+      expect(await adhesion(g2, ailleurs.id)).toEqual({ role: RoleMembre.ADMIN, partiLe: null });
+      expect(await adhesion(g, ancien.id)).toEqual({
+        role: RoleMembre.MEMBRE,
+        partiLe: PASSE.partiLe,
+      });
+      expect(code(await retirer(admin.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+      expect((await request(app).delete(`/api/v1/groupes/${g}/membres/${ancien.id}`)).status).toBe(
+        401,
+      );
     });
   });
 });
