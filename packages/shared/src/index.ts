@@ -70,6 +70,16 @@ export {
   schemaCreationGroupe,
   VILLE_MAX,
 } from './groupes';
+export {
+  ajouterMessage,
+  type EnvoiMessage,
+  type ListeMessages,
+  type Message,
+  MESSAGE_MAX,
+  MESSAGES_PAR_PAGE,
+  schemaEnvoiMessage,
+  schemaMessage,
+} from './messages';
 export { PAYS } from './pays';
 export {
   type AdhesionInvitation,

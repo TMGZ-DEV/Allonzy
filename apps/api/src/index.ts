@@ -18,6 +18,8 @@ import { routesGroupes } from './groupes/routes';
 import { ServiceGroupes } from './groupes/service';
 import { routesInvitations } from './invitations/routes';
 import { ServiceInvitations } from './invitations/service';
+import { routesMessages } from './messages/routes';
+import { ServiceMessages } from './messages/service';
 import { ServiceProfil } from './profil/service';
 import { routesProfil } from './profil/routes';
 import { chargerConfig, ErreurConfiguration } from './config';
@@ -26,6 +28,7 @@ import { creerJournal } from './journal';
 import { creerSuiviPlantages, surveillerProcessus } from './plantages';
 import {
   creerTempsReel,
+  diffuserMessage,
   fermerConnexions,
   retirerDuGroupe,
   type ServeurTempsReel,
@@ -95,6 +98,17 @@ try {
       });
       api.use('/groupes', routesGroupes(groupes, prisma, jetonsAcces));
       api.use(routesDepenses(new ServiceDepenses(prisma), prisma, jetonsAcces));
+      const messages = new ServiceMessages(prisma, {
+        surMessage: (message) => {
+          // Le message est déjà enregistré : une diffusion en échec ne doit pas devenir un 500.
+          try {
+            if (tempsReel.io) diffuserMessage(tempsReel.io, message);
+          } catch (err) {
+            logger.error({ err, messageId: message.id }, 'diffusion du message en échec');
+          }
+        },
+      });
+      api.use(routesMessages(messages, prisma, jetonsAcces));
       api.use(
         routesInvitations(
           new ServiceInvitations(prisma, { urlLiens: config.URL_LIENS }),

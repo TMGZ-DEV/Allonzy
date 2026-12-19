@@ -63,6 +63,7 @@ model Utilisateur {
   depensesPayees Depense[]               @relation("DepensesPayees")
   depensesCreees Depense[]               @relation("DepensesCreees")
   participations Participation[]
+  messages       Message[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -97,6 +98,7 @@ model Groupe {
   membres     Membre[]
   invitations Invitation[]
   depenses    Depense[]
+  messages    Message[]
 }
 
 model Membre {
@@ -211,4 +213,21 @@ model Participation {
 
   @@unique([depenseId, utilisateurId])
   @@index([utilisateurId])
+}
+
+/// Message de la messagerie d'un groupe (T03.1). En SQL seulement (migration
+/// 20261219150000_messages) : contenu non vide après retrait des espaces.
+model Message {
+  id       String   @id @default(uuid()) @db.Uuid
+  groupeId String   @db.Uuid
+  /// Auteur ; compte supprimé (T01.2) : la ligne reste, son pseudo devient « Ancien membre ».
+  auteurId String   @db.Uuid
+  contenu  String   @db.VarChar(2000)
+  creeLe   DateTime @default(now()) @db.Timestamptz(3)
+
+  groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+
+  @@index([groupeId, creeLe])
+  @@index([auteurId])
 }

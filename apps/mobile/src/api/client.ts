@@ -1,7 +1,10 @@
 import type {
   CreationDepense,
   Depense,
+  EnvoiMessage,
   ListeDepenses,
+  ListeMessages,
+  Message,
   ListeSoldes,
   ModificationDepense,
   AdhesionInvitation,
@@ -194,6 +197,22 @@ export class ClientApi {
   /** Solde de chaque membre, actuel ou parti, dans l'ordre d'arrivée. Réservé aux membres. */
   soldes(groupeId: string): Promise<ListeSoldes> {
     return this.requete<ListeSoldes>(`/groupes/${encodeURIComponent(groupeId)}/soldes`, {
+      authentifie: true,
+    });
+  }
+
+  /** Derniers messages du groupe, du plus ancien au plus récent. Réservé aux membres. */
+  messages(groupeId: string): Promise<ListeMessages> {
+    return this.requete<ListeMessages>(`/groupes/${encodeURIComponent(groupeId)}/messages`, {
+      authentifie: true,
+    });
+  }
+
+  /** Envoie un message au groupe ; l'API le diffuse aux membres connectés. Réservé aux membres. */
+  envoyerMessage(groupeId: string, message: EnvoiMessage): Promise<Message> {
+    return this.requete<Message>(`/groupes/${encodeURIComponent(groupeId)}/messages`, {
+      methode: 'POST',
+      corps: message,
       authentifie: true,
     });
   }

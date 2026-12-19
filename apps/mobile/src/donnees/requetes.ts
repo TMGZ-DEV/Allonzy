@@ -1,12 +1,16 @@
-import type {
-  AjoutMembre,
-  CreationDepense,
-  CreationGroupe,
-  CreationProfil,
-  ModificationDepense,
-  ModificationProfil,
+import {
+  ajouterMessage,
+  type AjoutMembre,
+  type CreationDepense,
+  type CreationGroupe,
+  type CreationProfil,
+  type EnvoiMessage,
+  type ListeMessages,
+  type Message,
+  type ModificationDepense,
+  type ModificationProfil,
 } from '@allonzy/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
 import { useSession } from '../session/session';
@@ -182,6 +186,38 @@ export function useSupprimerDepense(groupeId: string, depenseId: string) {
         // Toutes les clés sous la liste (liste, soldes, autres détails) sauf ce détail supprimé.
         predicate: (requete) => requete.queryKey[detail.length - 1] !== depenseId,
       });
+    },
+  });
+}
+
+/** Derniers messages du groupe, du plus ancien au plus récent ; complétés en direct. */
+export function useMessages(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.messages(groupeId),
+    queryFn: () => api.messages(groupeId),
+  });
+}
+
+/**
+ * Ajoute un message à la conversation en cache, sans le doubler : il arrive par la réponse de
+ * l'envoi et par le temps réel, dans un ordre quelconque. Sans conversation en cache, rien à
+ * faire : elle sera lue à l'ouverture de l'onglet.
+ */
+export function ajouterMessageAuCache(client: QueryClient, message: Message): void {
+  client.setQueryData<ListeMessages>(cles.groupes.messages(message.groupeId), (liste) =>
+    liste ? { messages: ajouterMessage(liste.messages, message) } : undefined,
+  );
+}
+
+/** Envoi d'un message : il rejoint aussitôt la conversation en cache. */
+export function useEnvoyerMessage(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (message: EnvoiMessage) => api.envoyerMessage(groupeId, message),
+    onSuccess: (message) => {
+      ajouterMessageAuCache(client, message);
     },
   });
 }

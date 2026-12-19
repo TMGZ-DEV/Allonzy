@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 
 import { URL_API } from '../config';
 import { cles } from '../donnees/cles';
+import { ajouterMessageAuCache } from '../donnees/requetes';
 import { useSession } from '../session/session';
 import { ConnexionTempsReel, type FabriqueSocket, type RappelsTempsReel } from './connexion';
 
@@ -27,6 +28,10 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
     // Ajouté par un administrateur : le groupe apparaît aussitôt dans « Mes groupes ».
     groupeAjoute: () => {
       void cache.invalidateQueries({ queryKey: cles.groupes.liste() });
+    },
+    // Nouveau message : il s'ajoute à la conversation affichée, sans relecture.
+    messageRecu: (message) => {
+      ajouterMessageAuCache(cache, message);
     },
   };
 }

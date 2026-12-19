@@ -4,6 +4,7 @@ import {
   type Depense,
   type Groupe,
   type MembreGroupe,
+  type Message,
   calculerSoldes,
   type ListeSoldes,
   partsEgales,
@@ -65,6 +66,16 @@ export interface ApiSimulee {
   liensCrees: string[];
   /** L'utilisateur simulé n'est pas administrateur : invitations et ajouts refusés (403). */
   pasAdmin: boolean;
+  /** Messages de chaque groupe, du plus ancien au plus récent. */
+  messages: Map<string, Message[]>;
+  /** Contenus reçus par POST /groupes/:id/messages : [groupeId, contenu]. */
+  messagesRecus: [string, string][];
+  /**
+   * Envoi de message en panne : POST /groupes/:id/messages répond 500, sans rien enregistrer
+   * (`true`) ou après avoir enregistré le message (`'reponsePerdue'`) ; `'refus'` : 403, comme
+   * pour un membre retiré entre-temps.
+   */
+  messagerieEnPanne: boolean | 'reponsePerdue' | 'refus';
 }
 
 function reponse(status: number, corps?: unknown): Response {
@@ -89,7 +100,10 @@ export function simulerApi(): ApiSimulee {
     /** Prénom donné par Apple au premier passage, tant que le profil n'est pas créé. */
     prenomApple: null as string | null,
     pasAdmin: false,
+    messagerieEnPanne: false as ApiSimulee['messagerieEnPanne'],
   };
+  const messages: ApiSimulee['messages'] = new Map();
+  const messagesRecus: ApiSimulee['messagesRecus'] = [];
   const pseudosExistants = new Set<string>();
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
   const membres: ApiSimulee['membres'] = new Map();
@@ -301,6 +315,42 @@ export function simulerApi(): ApiSimulee {
           };
           return Promise.resolve(reponse(200, corps));
         }
+        const messagerie = /^\/groupes\/([^/]+)\/messages$/.exec(chemin);
+        if (messagerie) {
+          const groupeId = messagerie[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          if ((init?.method ?? 'GET') === 'GET') {
+            return Promise.resolve(reponse(200, { messages: [...(messages.get(groupeId) ?? [])] }));
+          }
+          if (etat.messagerieEnPanne === true) {
+            return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Erreur interne.'));
+          }
+          if (etat.messagerieEnPanne === 'refus') {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const { id, contenu } = JSON.parse(init?.body as string) as {
+            id?: string;
+            contenu: string;
+          };
+          // Comme l'API : un nouvel essai avec le même identifiant renvoie le message enregistré.
+          const deja = messages.get(groupeId)?.find((m) => m.id === id);
+          if (deja) return Promise.resolve(reponse(201, deja));
+          messagesRecus.push([groupeId, contenu]);
+          const message: Message = {
+            id: id ?? `00000000-0000-4000-9000-${String(messagesRecus.length).padStart(12, '0')}`,
+            groupeId,
+            contenu: contenu.trim(),
+            creeLe: new Date().toISOString(),
+            auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
+          };
+          messages.set(groupeId, [...(messages.get(groupeId) ?? []), message]);
+          if (etat.messagerieEnPanne === 'reponsePerdue') {
+            return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Erreur interne.'));
+          }
+          return Promise.resolve(reponse(201, message));
+        }
         const depense = /^\/groupes\/([^/]+)\/depenses$/.exec(chemin);
         if (depense) {
           const groupeId = depense[1] ?? '';
@@ -448,6 +498,14 @@ export function simulerApi(): ApiSimulee {
     },
     set pasAdmin(valeur) {
       etat.pasAdmin = valeur;
+    },
+    messages,
+    messagesRecus,
+    get messagerieEnPanne() {
+      return etat.messagerieEnPanne;
+    },
+    set messagerieEnPanne(valeur) {
+      etat.messagerieEnPanne = valeur;
     },
     appels: () => fetchSimule.mock.calls.map(([e]) => (e as string).replace(/^.*\/api\/v1/, '')),
   };
