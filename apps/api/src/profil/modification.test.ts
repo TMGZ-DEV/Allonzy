@@ -168,7 +168,9 @@ describe.skipIf(!url)('lecture et modification du profil (allonzy_test)', () => 
 
   it('exige d’être connecté', async () => {
     expect(code(await request(app).get('/api/v1/profil').expect(401))).toBe('NON_AUTHENTIFIE');
-    const res = await request(app).put('/api/v1/profil').send({ pseudo: `${prefixe}-x` });
+    const res = await request(app)
+      .put('/api/v1/profil')
+      .send({ pseudo: `${prefixe}-x` });
     expect(res.status).toBe(401);
     expect(code(res)).toBe('NON_AUTHENTIFIE');
   });

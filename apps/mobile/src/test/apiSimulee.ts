@@ -176,12 +176,13 @@ export function simulerApi(): ApiSimulee {
             erreur(409, 'PSEUDO_PRIS', 'Ce pseudo est déjà pris, choisis-en un autre.'),
           );
         }
+        // POST crée le profil (201), PUT le remplace (200).
         etat.profil = {
           pseudo: corps.pseudo ?? '',
           prenom: corps.prenom ?? null,
           bio: corps.bio ?? null,
         };
-        return Promise.resolve(reponse(201, etat.profil));
+        return Promise.resolve(reponse(init?.method === 'PUT' ? 200 : 201, etat.profil));
       }
       case '/groupes': {
         if (!accesValides.has(auth.replace('Bearer ', ''))) {

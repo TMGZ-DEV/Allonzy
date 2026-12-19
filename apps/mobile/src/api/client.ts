@@ -16,6 +16,7 @@ import type {
   JetonsSession,
   MembreAjoute,
   MembreGroupe,
+  ModificationProfil,
   MotDePasseOublie,
   Profil,
   UtilisateurConnecte,
@@ -142,6 +143,11 @@ export class ClientApi {
   /** Remplace le pseudo provisoire de l'inscription par le profil choisi (une seule fois). */
   creerProfil(profil: CreationProfil): Promise<Profil> {
     return this.requete<Profil>('/profil', { methode: 'POST', corps: profil, authentifie: true });
+  }
+
+  /** Remplace le profil déjà créé (mêmes règles qu'à la création). */
+  modifierProfil(profil: ModificationProfil): Promise<Profil> {
+    return this.requete<Profil>('/profil', { methode: 'PUT', corps: profil, authentifie: true });
   }
 
   /** Crée un groupe dont l'utilisateur connecté devient l'administrateur. */

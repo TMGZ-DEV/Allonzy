@@ -2,6 +2,7 @@ import type {
   Connexion,
   CreationProfil,
   Inscription,
+  ModificationProfil,
   MotDePasseOublie,
   UtilisateurConnecte,
 } from '@allonzy/shared';
@@ -23,6 +24,7 @@ export interface Session {
    */
   utilisateur: UtilisateurConnecte | null;
   creerProfil: (profil: CreationProfil) => Promise<void>;
+  modifierProfil: (profil: ModificationProfil) => Promise<void>;
   /** Nouvel essai de lecture de l'utilisateur ; vrai si elle a réussi. */
   relireUtilisateur: () => Promise<boolean>;
   connecter: (identifiants: Connexion) => Promise<void>;
@@ -116,6 +118,10 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
       creerProfil: async (profil) => {
         const cree = await client.creerProfil(profil);
         setUtilisateur((avant) => (avant ? { ...avant, ...cree, profilCree: true } : avant));
+      },
+      modifierProfil: async (profil) => {
+        const modifie = await client.modifierProfil(profil);
+        setUtilisateur((avant) => (avant ? { ...avant, ...modifie } : avant));
       },
       deconnecter: async () => {
         try {

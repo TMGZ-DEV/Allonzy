@@ -1,4 +1,10 @@
-import type { AjoutMembre, CreationDepense, CreationGroupe, CreationProfil } from '@allonzy/shared';
+import type {
+  AjoutMembre,
+  CreationDepense,
+  CreationGroupe,
+  CreationProfil,
+  ModificationProfil,
+} from '@allonzy/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
@@ -30,6 +36,23 @@ export function useCreerProfil() {
   return useMutation({
     mutationFn: (profil: CreationProfil) => creerProfil(profil),
     onSuccess: () => client.invalidateQueries({ queryKey: cles.moi }),
+  });
+}
+
+/**
+ * Modification du profil : met à jour la session, puis relit l'utilisateur connecté et
+ * les listes de membres où figure son pseudo.
+ */
+export function useModifierProfil() {
+  const { modifierProfil } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (profil: ModificationProfil) => modifierProfil(profil),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: cles.moi }),
+        client.invalidateQueries({ queryKey: cles.groupes.tous }),
+      ]),
   });
 }
 

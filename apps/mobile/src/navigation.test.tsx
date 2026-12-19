@@ -318,6 +318,67 @@ describe('Navigation', () => {
     expect(await SecureStore.getItemAsync(CLE)).toBeNull();
   });
 
+  describe('modification du profil', () => {
+    async function surEdition() {
+      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: 'En route !' };
+      await seConnecter();
+      await fireEvent.press(screen.getByText('Mon profil'));
+      expect(await screen.findByText('En route !')).toBeTruthy();
+      expect(screen.getByText('L')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Modifier mon profil'));
+      expect(await screen.findByLabelText('Pseudo')).toBeTruthy();
+    }
+
+    it('préremplit le formulaire, enregistre et affiche le nouveau profil', async () => {
+      await surEdition();
+      expect(screen.getByLabelText('Pseudo').props.value).toBe('lea');
+      expect(screen.getByLabelText('Prénom (facultatif)').props.value).toBe('Léa');
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), ' Zoé-Martin ');
+      await fireEvent.changeText(screen.getByLabelText('Prénom (facultatif)'), '');
+      await fireEvent.changeText(screen.getByLabelText('Bio (facultatif)'), 'Toujours partante.');
+      await fireEvent.press(screen.getByText('Enregistrer'));
+
+      expect(await screen.findByText('Zoé-Martin')).toBeTruthy();
+      expect(screen.getByText('ZM')).toBeTruthy();
+      expect(screen.getByText('Toujours partante.')).toBeTruthy();
+      expect(screen.queryByText('Léa')).toBeNull();
+      expect(screen.queryByLabelText('Pseudo')).toBeNull();
+      expect(api.profil).toEqual({ pseudo: 'Zoé-Martin', prenom: null, bio: 'Toujours partante.' });
+    });
+
+    it('valide les champs avec les règles de la création, sans appeler l’API', async () => {
+      await surEdition();
+      const appelsAvant = api.appels().length;
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'zo');
+      await fireEvent.press(screen.getByText('Enregistrer'));
+      expect(await screen.findByText('Au moins 3 caractères')).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'zoé martin');
+      await fireEvent.press(screen.getByText('Enregistrer'));
+      expect(await screen.findByText('Lettres, chiffres, « - » et « _ » seulement')).toBeTruthy();
+      expect(api.appels().length).toBe(appelsAvant);
+    });
+
+    it('affiche un message clair si le pseudo est déjà pris, et reste en édition', async () => {
+      api.pseudosPris.add('zoe');
+      await surEdition();
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'Zoe');
+      await fireEvent.press(screen.getByText('Enregistrer'));
+      expect(await screen.findByText('Ce pseudo est déjà pris, choisis-en un autre.')).toBeTruthy();
+      expect(screen.getByLabelText('Pseudo')).toBeTruthy();
+      expect(api.profil?.pseudo).toBe('lea');
+    });
+
+    it('annule sans rien envoyer', async () => {
+      await surEdition();
+      const appelsAvant = api.appels().length;
+      await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'autre');
+      await fireEvent.press(screen.getByText('Annuler'));
+      expect(await screen.findByText('lea')).toBeTruthy();
+      expect(screen.queryByLabelText('Pseudo')).toBeNull();
+      expect(api.appels().length).toBe(appelsAvant);
+    });
+  });
+
   describe('création d’un groupe', () => {
     async function surNouveauGroupe() {
       await seConnecter();
