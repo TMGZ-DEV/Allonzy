@@ -152,6 +152,7 @@ export default function OngletPlus() {
                     libelle="Annuler"
                     variante="contour"
                     onPress={() => {
+                      setErreur(null);
                       setAQuitter(false);
                     }}
                   />
