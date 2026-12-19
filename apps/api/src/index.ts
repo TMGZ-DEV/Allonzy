@@ -12,6 +12,8 @@ import { LIMITES_PAR_DEFAUT, routesAuth } from './auth/routes';
 import { ServiceAuth } from './auth/service';
 import { creerClientPrisma } from './base';
 import { pagesInvitation } from './invitations/pages';
+import { routesDepenses } from './depenses/routes';
+import { ServiceDepenses } from './depenses/service';
 import { routesGroupes } from './groupes/routes';
 import { ServiceGroupes } from './groupes/service';
 import { routesInvitations } from './invitations/routes';
@@ -88,6 +90,7 @@ try {
         },
       });
       api.use('/groupes', routesGroupes(groupes, prisma, jetonsAcces));
+      api.use(routesDepenses(new ServiceDepenses(prisma), prisma, jetonsAcces));
       api.use(
         routesInvitations(
           new ServiceInvitations(prisma, { urlLiens: config.URL_LIENS }),

@@ -1,0 +1,122 @@
+import {
+  type Depense,
+  type ListeDepenses,
+  partsEgales,
+  type schemaCreationDepense,
+} from '@allonzy/shared';
+import type { z } from 'zod';
+
+import type { PrismaClient } from '../base';
+import { ErreurApi } from '../erreurs';
+
+/** Corps de POST /groupes/:groupeId/depenses après validation. */
+type DepenseValide = z.output<typeof schemaCreationDepense>;
+
+/** Champs lus pour renvoyer une dépense : jamais d'e-mail ni d'autre donnée de compte. */
+const SELECTION = {
+  id: true,
+  titre: true,
+  montantCentimes: true,
+  devise: true,
+  date: true,
+  payeur: { select: { id: true, pseudo: true } },
+  participations: {
+    select: { partCentimes: true, utilisateur: { select: { id: true, pseudo: true } } },
+    orderBy: { utilisateur: { pseudoCle: 'asc' } },
+  },
+} as const;
+
+interface DepenseLue {
+  id: string;
+  titre: string;
+  montantCentimes: number;
+  devise: string;
+  date: Date;
+  payeur: { id: string; pseudo: string };
+  participations: { partCentimes: number; utilisateur: { id: string; pseudo: string } }[];
+}
+
+function versDepense(d: DepenseLue): Depense {
+  return {
+    id: d.id,
+    titre: d.titre,
+    montantCentimes: d.montantCentimes,
+    devise: d.devise,
+    // Colonne `date` lue à minuit UTC : le jour AAAA-MM-JJ est celui enregistré.
+    date: d.date.toISOString().slice(0, 10),
+    payeur: { utilisateurId: d.payeur.id, pseudo: d.payeur.pseudo },
+    participants: d.participations.map((p) => ({
+      utilisateurId: p.utilisateur.id,
+      pseudo: p.utilisateur.pseudo,
+      partCentimes: p.partCentimes,
+    })),
+  };
+}
+
+export class ServiceDepenses {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  /**
+   * Enregistre une dépense, répartie à parts égales entre les participants. L'appelant a
+   * vérifié que l'utilisateur connecté est membre actif du groupe ; le payeur et chaque
+   * participant doivent l'être aussi. Le montant est dans la devise du groupe.
+   */
+  async creer(groupeId: string, auteurId: string, depense: DepenseValide): Promise<Depense> {
+    const personnes = [...new Set([depense.payeurId, ...depense.participantIds])];
+    const membres = await this.prisma.membre.count({
+      where: {
+        groupeId,
+        utilisateurId: { in: personnes },
+        partiLe: null,
+        utilisateur: { supprimeLe: null },
+      },
+    });
+    if (membres !== personnes.length) {
+      throw new ErreurApi(
+        422,
+        'HORS_GROUPE',
+        'Le payeur et les participants doivent faire partie du groupe.',
+      );
+    }
+    const groupe = await this.prisma.groupe.findUniqueOrThrow({
+      where: { id: groupeId },
+      select: { devise: true },
+    });
+    // Ordre fixe (identifiants triés) : les centimes en trop ne dépendent pas de l'ordre envoyé.
+    const participants = [...depense.participantIds].sort();
+    const parts = partsEgales(depense.montantCentimes, participants.length);
+    const creee = await this.prisma.depense.create({
+      data: {
+        groupeId,
+        titre: depense.titre,
+        montantCentimes: depense.montantCentimes,
+        devise: groupe.devise,
+        // Sans date, le jour UTC du serveur ; l'app envoie toujours le jour local de l'utilisateur.
+        date: new Date(`${depense.date ?? new Date().toISOString().slice(0, 10)}T00:00:00Z`),
+        payeurId: depense.payeurId,
+        creeParId: auteurId,
+        participations: {
+          create: participants.map((utilisateurId, i) => ({
+            utilisateurId,
+            partCentimes: parts[i] ?? 0,
+          })),
+        },
+      },
+      select: SELECTION,
+    });
+    return versDepense(creee);
+  }
+
+  /** Dépenses du groupe, la plus récente d'abord. L'appelant a vérifié l'appartenance. */
+  async lister(groupeId: string): Promise<ListeDepenses> {
+    const [groupe, depenses] = await Promise.all([
+      this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
+      this.prisma.depense.findMany({
+        where: { groupeId },
+        orderBy: [{ date: 'desc' }, { creeLe: 'desc' }],
+        select: SELECTION,
+      }),
+    ]);
+    return { devise: groupe.devise, depenses: depenses.map(versDepense) };
+  }
+}
