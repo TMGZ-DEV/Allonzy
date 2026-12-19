@@ -103,3 +103,26 @@ export interface MembreGroupe {
   pseudo: string;
   role: 'ADMIN' | 'MEMBRE';
 }
+
+/** « Mes groupes » en deux parties : à venir et en cours d'abord, terminés ensuite. */
+export interface GroupesClasses {
+  /** Date de fin aujourd'hui ou plus tard, le plus proche d'abord. */
+  aVenirEtEnCours: Groupe[];
+  /** Date de fin passée, le plus récent d'abord. */
+  termines: Groupe[];
+}
+
+/**
+ * Classe les groupes selon `aujourdhui` (AAAA-MM-JJ, jour local de l'appareil) : un voyage
+ * reste « en cours » jusqu'à la fin de son dernier jour.
+ */
+export function classerGroupes(groupes: readonly Groupe[], aujourdhui: string): GroupesClasses {
+  // Les jours AAAA-MM-JJ se comparent comme des chaînes.
+  const parDebut = [...groupes].sort((a, b) => a.dateDebut.localeCompare(b.dateDebut));
+  return {
+    aVenirEtEnCours: parDebut.filter((g) => g.dateFin >= aujourdhui),
+    termines: parDebut
+      .filter((g) => g.dateFin < aujourdhui)
+      .sort((a, b) => b.dateFin.localeCompare(a.dateFin)),
+  };
+}

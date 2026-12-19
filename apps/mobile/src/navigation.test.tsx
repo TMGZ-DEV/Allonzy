@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -34,6 +34,17 @@ beforeEach(async () => {
   api.comptes.set('lea@exemple.fr', MOT_DE_PASSE);
   global.fetch = api.fetch;
 });
+
+/** Groupe dont Léa est membre, ouvert par les tests de navigation dans un groupe. */
+const GROUPE_EXEMPLE = {
+  id: 'exemple',
+  nom: 'Lisbonne entre potes',
+  paysCode: 'PT',
+  ville: 'Lisbonne',
+  dateDebut: '2099-04-12',
+  dateFin: '2099-04-19',
+  devise: 'EUR',
+};
 
 async function remplir(email: string, motDePasse: string) {
   await fireEvent.changeText(await screen.findByLabelText('E-mail'), email);
@@ -149,7 +160,7 @@ describe('Navigation', () => {
       await act(() => {
         router.back();
       });
-      expect(await screen.findByText('Aucun groupe')).toBeTruthy();
+      expect(await screen.findByText("Aucun voyage pour l'instant")).toBeTruthy();
     });
 
     it('accepte le seul pseudo, prénom et bio étant facultatifs', async () => {
@@ -282,9 +293,10 @@ describe('Navigation', () => {
   });
 
   it('ouvre un groupe sur l’onglet Accueil et montre les cinq onglets', async () => {
+    api.groupes.push(GROUPE_EXEMPLE);
     await seConnecter();
 
-    await fireEvent.press(screen.getByText("Ouvrir un groupe d'exemple"));
+    await fireEvent.press(await screen.findByText('Lisbonne entre potes'));
     expect(await screen.findByText('Le résumé du voyage apparaîtra ici.')).toBeTruthy();
     expect(screen).toHavePathname('/groupes/exemple');
     for (const onglet of ['Accueil', 'Dépenses', 'Messages', 'Agenda', 'Plus']) {
@@ -297,12 +309,77 @@ describe('Navigation', () => {
   });
 
   it('ramène à Mes groupes depuis l’Accueil du groupe', async () => {
+    api.groupes.push(GROUPE_EXEMPLE);
     await seConnecter();
-    await fireEvent.press(screen.getByText("Ouvrir un groupe d'exemple"));
+    await fireEvent.press(await screen.findByText('Lisbonne entre potes'));
 
     await fireEvent.press(await screen.findByText('‹ Mes groupes'));
-    expect(await screen.findByText('Aucun groupe')).toBeTruthy();
+    expect(await screen.findByText('Lisbonne entre potes')).toBeTruthy();
     expect(screen).toHavePathname('/');
+  });
+
+  describe('Mes groupes', () => {
+    const groupe = (id: string, nom: string, dateDebut: string, dateFin: string, ville = '') => ({
+      ...GROUPE_EXEMPLE,
+      id,
+      nom,
+      ville: ville || null,
+      paysCode: 'FR',
+      dateDebut,
+      dateFin,
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers({
+        now: new Date(2026, 11, 19, 10),
+        doNotFake: ['nextTick', 'setImmediate'],
+      });
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('liste mes groupes : à venir et en cours en haut, terminés en bas', async () => {
+      api.groupes.push(
+        groupe('bzh', 'Road trip Bretagne', '2026-08-03', '2026-08-10'),
+        groupe('ski', 'Week-end ski', '2027-01-15', '2027-01-17', 'Les Arcs'),
+        groupe('noel', 'Noël en famille', '2026-12-18', '2026-12-26', 'Lyon'),
+      );
+      await seConnecter();
+
+      expect(await screen.findByText('Week-end ski')).toBeTruthy();
+      expect(screen.getByText('Les Arcs, France · 15 – 17 janv. 2027')).toBeTruthy();
+      expect(screen.getByText('Lyon, France · 18 – 26 déc. 2026')).toBeTruthy();
+      expect(screen.getByText('France · 3 – 10 août 2026')).toBeTruthy();
+      const ordre = screen
+        .getAllByText(
+          /^(À venir et en cours|Terminés|Noël en famille|Week-end ski|Road trip Bretagne)$/,
+        )
+        .map((el) => el.props.children as string);
+      expect(ordre).toEqual([
+        'À venir et en cours',
+        'Noël en famille',
+        'Week-end ski',
+        'Terminés',
+        'Road trip Bretagne',
+      ]);
+
+      await fireEvent.press(screen.getByText('Week-end ski'));
+      expect(await screen.findByText('Le résumé du voyage apparaîtra ici.')).toBeTruthy();
+      expect(screen).toHavePathname('/groupes/ski');
+    });
+
+    it('sans groupe, invite à créer un groupe ou à rejoindre par lien', async () => {
+      await seConnecter();
+
+      expect(await screen.findByText("Aucun voyage pour l'instant")).toBeTruthy();
+      expect(
+        screen.getByText("Crée un groupe ou rejoins tes amis en ouvrant leur lien d'invitation."),
+      ).toBeTruthy();
+      expect(screen.queryByText('Terminés')).toBeNull();
+      await fireEvent.press(screen.getByText('Créer un groupe'));
+      expect(await screen.findByText('Nouveau groupe')).toBeTruthy();
+    });
   });
 
   it('déconnecte depuis le profil et revient à l’accueil', async () => {
@@ -382,7 +459,7 @@ describe('Navigation', () => {
   describe('création d’un groupe', () => {
     async function surNouveauGroupe() {
       await seConnecter();
-      await fireEvent.press(screen.getByText('Créer un groupe'));
+      await fireEvent.press(await screen.findByText('Créer un groupe'));
       expect(await screen.findByText('Nouveau groupe')).toBeTruthy();
       expect(screen).toHavePathname('/nouveau-groupe');
     }

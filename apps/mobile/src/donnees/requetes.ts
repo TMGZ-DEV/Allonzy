@@ -56,6 +56,12 @@ export function useModifierProfil() {
   });
 }
 
+/** « Mes groupes » : groupes dont l'utilisateur connecté est membre actif. */
+export function useMesGroupes() {
+  const { client: api } = useSession();
+  return useQuery({ queryKey: cles.groupes.liste(), queryFn: () => api.mesGroupes() });
+}
+
 /** Création d'un groupe : « Mes groupes » est à relire. */
 export function useCreerGroupe() {
   const { client: api } = useSession();

@@ -36,6 +36,11 @@ export function routesGroupes(
   const routes = Router();
   routes.use(exigerAuthentification(jetonsAcces));
 
+  // « Mes groupes » : seulement ceux dont l'utilisateur connecté est membre actif.
+  routes.get('/', async (_req, res) => {
+    res.json(await service.listerMesGroupes(utilisateurId(res)));
+  });
+
   routes.post('/', limiteur(QUINZE_MINUTES, limites.creationParIp), async (req, res) => {
     const { corps } = entrees(req, { corps: schemaCreationGroupe });
     res.status(201).json(await service.creer(utilisateurId(res), corps));

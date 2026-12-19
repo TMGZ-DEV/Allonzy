@@ -52,11 +52,13 @@ export {
 } from './formats';
 export {
   type AjoutMembre,
+  classerGroupes,
   type CreationGroupe,
   DEVISE_PAR_DEFAUT,
   type Devise,
   DEVISES,
   type Groupe,
+  type GroupesClasses,
   type MembreAjoute,
   type MembreGroupe,
   NOM_GROUPE_MAX,

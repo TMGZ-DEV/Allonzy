@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import path from 'node:path';
 
-import { aujourdhuiAffiche, jourAffiche, versJour } from './dates';
+import { aujourdhui, aujourdhuiAffiche, jourAffiche, periodeAffichee, versJour } from './dates';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 
 const SAM = '00000000-0000-4000-8000-00000000000a';
@@ -50,6 +50,17 @@ async function ouvrirFormulaire() {
 }
 
 describe('dates', () => {
+  it('affiche une période sans répéter le mois ni l’année communs', () => {
+    expect(periodeAffichee('2027-04-12', '2027-04-19')).toBe('12 – 19 avr. 2027');
+    expect(periodeAffichee('2027-03-28', '2027-04-02')).toBe('28 mars – 2 avr. 2027');
+    expect(periodeAffichee('2026-12-30', '2027-01-02')).toBe('30 déc. 2026 – 2 janv. 2027');
+    expect(periodeAffichee('2027-05-01', '2027-05-01')).toBe('1 mai 2027');
+  });
+
+  it('donne le jour local de l’appareil au format de l’API', () => {
+    expect(aujourdhui(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05');
+  });
+
   it('convertit les jours entre saisie et API', () => {
     expect(versJour('3/4/2027')).toBe('2027-04-03');
     expect(versJour('2027-04-03')).toBeNull();
