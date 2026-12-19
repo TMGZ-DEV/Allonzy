@@ -1,0 +1,47 @@
+// Messagerie de groupe (T03.1) : contrat entre l'API et l'application mobile.
+import { z } from 'zod';
+
+import { schemaIdentifiant, schemaInstantUtc } from './formats';
+
+/** Longueur maximale d'un message, après retrait des espaces de début et de fin. */
+export const MESSAGE_MAX = 2000;
+/** Messages renvoyés par GET /groupes/:groupeId/messages : les plus récents. */
+export const MESSAGES_PAR_PAGE = 50;
+
+/** Corps de POST /groupes/:groupeId/messages. Un message vide (ou fait d'espaces) est refusé. */
+export const schemaEnvoiMessage = z.strictObject({
+  contenu: z
+    .string('Écris un message')
+    .trim()
+    .min(1, 'Écris un message')
+    .max(MESSAGE_MAX, `${String(MESSAGE_MAX)} caractères au plus`),
+});
+export type EnvoiMessage = z.input<typeof schemaEnvoiMessage>;
+
+/**
+ * Message vu par un membre du groupe. `creeLe` : instant UTC ISO 8601. Schéma relu par le mobile
+ * sur l'événement temps réel `message:nouveau` (le client ne fait pas confiance au serveur à l'aveugle).
+ */
+export const schemaMessage = z.object({
+  id: schemaIdentifiant,
+  groupeId: schemaIdentifiant,
+  contenu: z.string().min(1).max(MESSAGE_MAX),
+  creeLe: schemaInstantUtc,
+  auteur: z.object({ utilisateurId: schemaIdentifiant, pseudo: z.string() }),
+});
+export type Message = z.infer<typeof schemaMessage>;
+
+/** Réponse de GET /groupes/:groupeId/messages : les derniers messages, du plus ancien au plus récent. */
+export interface ListeMessages {
+  messages: Message[];
+}
+
+/** Ajoute un message à une liste triée sans le doubler (reçu par l'envoi et par le temps réel). */
+export function ajouterMessage(messages: readonly Message[], message: Message): Message[] {
+  if (messages.some((m) => m.id === message.id)) return [...messages];
+  const liste = [...messages, message];
+  // Comparaison des instants ISO UTC : l'ordre alphabétique est l'ordre chronologique.
+  return liste.sort((a, b) =>
+    a.creeLe === b.creeLe ? a.id.localeCompare(b.id) : a.creeLe < b.creeLe ? -1 : 1,
+  );
+}

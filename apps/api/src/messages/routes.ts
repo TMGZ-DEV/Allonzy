@@ -1,0 +1,53 @@
+import { schemaEnvoiMessage, schemaIdentifiant } from '@allonzy/shared';
+import { Router } from 'express';
+import { z } from 'zod';
+
+import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
+import type { JetonsAcces } from '../auth/jetons';
+import type { PrismaClient } from '../base';
+import { exigerMembre, membreCourant } from '../groupes/acces';
+import { entrees } from '../validation';
+import type { ServiceMessages } from './service';
+
+/** Messages envoyés par IP et par quart d'heure : une conversation animée, pas un script. */
+export const MESSAGES_PAR_IP = 600;
+
+const params = z.strictObject({ groupeId: schemaIdentifiant });
+
+/** Messagerie d'un groupe, réservée à ses membres actifs (montée à la racine de l'API). */
+export function routesMessages(
+  service: ServiceMessages,
+  prisma: PrismaClient,
+  jetonsAcces: JetonsAcces,
+  messagesParIp = MESSAGES_PAR_IP,
+): Router {
+  const routes = Router();
+  const chemin = '/groupes/:groupeId/messages';
+
+  routes.post(
+    chemin,
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, messagesParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { corps } = entrees(req, { params, corps: schemaEnvoiMessage });
+      res
+        .status(201)
+        .json(
+          await service.envoyer(membreCourant(res).groupeId, utilisateurId(res), corps.contenu),
+        );
+    },
+  );
+
+  routes.get(
+    chemin,
+    exigerAuthentification(jetonsAcces),
+    exigerMembre(prisma),
+    async (req, res) => {
+      entrees(req, { params });
+      res.json(await service.lister(membreCourant(res).groupeId));
+    },
+  );
+
+  return routes;
+}

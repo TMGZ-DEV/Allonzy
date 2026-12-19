@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { schemaIdentifiant } from './formats';
+import type { Message } from './messages';
 
 /** Chemin Socket.IO, sous le préfixe de l'API. */
 export const CHEMIN_TEMPS_REEL = '/api/v1/temps-reel';
@@ -42,4 +43,6 @@ export interface EvenementsServeur {
   'groupe:retire': (corps: SalonGroupe) => void;
   /** Un administrateur a ajouté l'utilisateur à un groupe : sa liste de groupes est à relire. */
   'groupe:ajoute': (corps: SalonGroupe) => void;
+  /** Nouveau message dans un groupe dont le client a rejoint le salon (T03.1). */
+  'message:nouveau': (message: Message) => void;
 }

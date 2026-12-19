@@ -5,6 +5,7 @@ import {
   CHEMIN_TEMPS_REEL,
   type EvenementsClient,
   type EvenementsServeur,
+  type Message,
   schemaAuthTempsReel,
   schemaSalonGroupe,
 } from '@allonzy/shared';
@@ -190,6 +191,15 @@ export function retirerDuGroupe(io: ServeurTempsReel, groupeId: string, utilisat
 /** Avertit toutes les connexions d'un utilisateur qu'il a été ajouté à un groupe (T02.2). */
 export function signalerAjout(io: ServeurTempsReel, groupeId: string, utilisateurId: string) {
   io.in(salonUtilisateur(utilisateurId)).emit('groupe:ajoute', { groupeId });
+}
+
+/**
+ * Diffuse un nouveau message à toutes les connexions du salon de son groupe, auteur compris
+ * (ses autres appareils). Seuls les membres actifs entrent dans le salon, et un membre retiré
+ * en sort (`retirerDuGroupe`).
+ */
+export function diffuserMessage(io: ServeurTempsReel, message: Message) {
+  io.to(salonGroupe(message.groupeId)).emit('message:nouveau', message);
 }
 
 /** Coupe toutes les connexions d'un utilisateur (sessions fermées par un nouveau mot de passe). */
