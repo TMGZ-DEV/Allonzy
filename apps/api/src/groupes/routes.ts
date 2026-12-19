@@ -14,7 +14,7 @@ export interface LimitesGroupes {
   creationParIp: number;
   /**
    * Ajouts de membres par IP et par quart d'heure : freine la recherche de pseudos au hasard.
-   * Les retraits ont leur propre compteur, avec la même limite.
+   * Les retraits et les départs ont chacun leur propre compteur, avec la même limite.
    */
   ajoutMembreParIp: number;
   /** Ajouts de membres par compte et par jour : une rotation d'IP ne lève pas cette limite. */
@@ -77,6 +77,18 @@ export function routesGroupes(
       });
       const admin = membreCourant(res);
       await service.retirerMembre(admin.groupeId, utilisateurId(res), params.utilisateurId);
+      res.status(204).end();
+    },
+  );
+
+  // Départ de l'utilisateur connecté (T02.6) ; s'il est le dernier, le groupe est supprimé.
+  routes.post(
+    '/:groupeId/quitter',
+    limiteur(QUINZE_MINUTES, limites.ajoutMembreParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      entrees(req, { params: z.strictObject({ groupeId: schemaIdentifiant }) });
+      await service.quitter(membreCourant(res).groupeId, utilisateurId(res));
       res.status(204).end();
     },
   );

@@ -176,6 +176,59 @@ export class ServiceGroupes {
   }
 
   /**
+   * L'utilisateur (membre actif, vérifié par l'appelant) quitte le groupe (T02.6). Un simple
+   * membre part comme dans un retrait : `partiLe` est posé, ses dépenses restent. L'administrateur
+   * doit d'abord transférer son rôle (T02.7), sauf s'il est le dernier membre actif : le groupe
+   * est alors supprimé avec ses données.
+   */
+  async quitter(groupeId: string, utilisateurId: string): Promise<void> {
+    // Filtre sur le rôle et `partiLe` : un départ simultané ne compte qu'une fois.
+    const { count } = await this.prisma.membre.updateMany({
+      where: { groupeId, utilisateurId, role: RoleMembre.MEMBRE, partiLe: null },
+      data: { partiLe: new Date() },
+    });
+    if (count === 0) await this.supprimerSiDernierAdmin(groupeId, utilisateurId);
+    try {
+      this.options.surMembreRetire?.(groupeId, utilisateurId);
+    } catch {
+      // Le départ est fait : l'accès est déjà coupé par le contrôle de chaque requête.
+    }
+  }
+
+  /** Départ de l'administrateur : le groupe n'est supprimé que s'il n'y reste aucun autre membre actif. */
+  private async supprimerSiDernierAdmin(groupeId: string, adminId: string): Promise<void> {
+    // Une seule requête conditionnelle : pas de fenêtre entre le décompte et la suppression.
+    // shortcut: un ajout validé pendant cette requête même peut être emporté avec le groupe.
+    const { count } = await this.prisma.groupe.deleteMany({
+      where: {
+        id: groupeId,
+        membres: {
+          some: { utilisateurId: adminId, role: RoleMembre.ADMIN, partiLe: null },
+          none: {
+            utilisateurId: { not: adminId },
+            partiLe: null,
+            utilisateur: { supprimeLe: null },
+          },
+        },
+      },
+    });
+    if (count > 0) return;
+    const adhesion = await this.prisma.membre.findFirst({
+      where: { groupeId, utilisateurId: adminId, partiLe: null },
+      select: { role: true },
+    });
+    if (adhesion?.role === RoleMembre.ADMIN) {
+      throw new ErreurApi(
+        409,
+        'ADMIN_DOIT_TRANSFERER',
+        'Transfère d’abord ton rôle d’administrateur à un autre membre.',
+      );
+    }
+    // Déjà parti (départ simultané) : même réponse qu'à un non-membre.
+    throw new ErreurApi(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.');
+  }
+
+  /**
    * Membres actifs du groupe (partis, retirés et comptes supprimés exclus), l'administrateur
    * en tête puis par pseudo. L'appelant a vérifié que l'utilisateur connecté en est membre.
    */

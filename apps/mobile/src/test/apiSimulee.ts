@@ -63,6 +63,8 @@ export interface ApiSimulee {
   soldes: Map<string, ListeSoldes>;
   /** Retraits reçus par DELETE /groupes/:id/membres/:utilisateurId : [groupeId, utilisateurId]. */
   membresRetires: [string, string][];
+  /** Départs reçus par POST /groupes/:id/quitter (id du groupe). */
+  departs: string[];
   /** Liens créés par POST /groupes/:id/invitation (id du groupe, dans l'ordre). */
   liensCrees: string[];
   /** L'utilisateur simulé n'est pas administrateur : invitations et ajouts refusés (403). */
@@ -109,6 +111,7 @@ export function simulerApi(): ApiSimulee {
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
   const membres: ApiSimulee['membres'] = new Map();
   const membresRetires: ApiSimulee['membresRetires'] = [];
+  const departs: string[] = [];
   const liensCrees: string[] = [];
   const depenses: ApiSimulee['depenses'] = new Map();
   const depensesRecues: ApiSimulee['depensesRecues'] = [];
@@ -385,6 +388,19 @@ export function simulerApi(): ApiSimulee {
           depenses.set(groupeId, [creee, ...(depenses.get(groupeId) ?? [])]);
           return Promise.resolve(reponse(201, creee));
         }
+        const depart = /^\/groupes\/([^/]+)\/quitter$/.exec(chemin);
+        if (depart && init?.method === 'POST') {
+          if (!accesValides.has(auth.replace('Bearer ', ''))) {
+            return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+          }
+          const groupeId = depart[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          departs.push(groupeId);
+          membres.delete(groupeId);
+          return Promise.resolve(reponse(204));
+        }
         const retrait = /^\/groupes\/([^/]+)\/membres\/([^/]+)$/.exec(chemin);
         if (retrait && init?.method === 'DELETE') {
           if (!accesValides.has(auth.replace('Bearer ', ''))) {
@@ -502,6 +518,7 @@ export function simulerApi(): ApiSimulee {
     pseudosExistants,
     membresAjoutes,
     membresRetires,
+    departs,
     membres,
     liensCrees,
     depenses,
