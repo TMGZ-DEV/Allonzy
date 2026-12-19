@@ -2,11 +2,18 @@ import { MESSAGE_MAX, type Message, schemaEnvoiMessage } from '@allonzy/shared';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ErreurClientApi } from '../../../../api';
-import { Bouton, EtatVide, Texte } from '../../../../composants';
+import { Bouton, EtatVide, Lien, Texte } from '../../../../composants';
 import { EtatRequete, useEnvoyerMessage, useMessages, useMoi } from '../../../../donnees';
 import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
 import { useTheme } from '../../../../theme';
@@ -25,10 +32,19 @@ interface EnAttente {
 type ElementConversation =
   { type: 'message'; message: Message } | { type: 'attente'; attente: EnAttente };
 
+/** Chargement des messages plus anciens, déclenché en remontant la conversation (T03.2). */
+interface Historique {
+  /** D'autres messages précèdent ceux affichés. */
+  aSuivre: boolean;
+  enCours: boolean;
+  enEchec: boolean;
+  charger: () => void;
+}
+
 /**
- * Onglet Messages du groupe (T03.1) : la conversation, les nouveaux messages en bas et en
- * direct (salon du groupe rejoint par les onglets), puis la zone de saisie. Un message qui
- * n'a pas pu partir reste affiché avec « Réessayer ».
+ * Onglet Messages du groupe (T03.1, T03.2) : la conversation, les nouveaux messages en bas et
+ * en direct (salon du groupe rejoint par les onglets), les plus anciens chargés en remontant,
+ * puis la zone de saisie. Un message qui n'a pas pu partir reste affiché avec « Réessayer ».
  */
 export default function OngletMessages() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -39,6 +55,15 @@ export default function OngletMessages() {
   const { mutateAsync: envoyerMessage } = useEnvoyerMessage(id);
   const [saisie, setSaisie] = useState('');
   const [enAttente, setEnAttente] = useState<EnAttente[]>([]);
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = messages;
+  const historique: Historique = {
+    aSuivre: hasNextPage,
+    enCours: isFetchingNextPage,
+    enEchec: isFetchNextPageError,
+    charger: () => {
+      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    },
+  };
 
   const changerEtat = useCallback((cle: string, etat: EtatEnvoi | null) => {
     setEnAttente((liste) =>
@@ -114,6 +139,7 @@ export default function OngletMessages() {
               <Conversation
                 messages={liste}
                 enAttente={enAttente}
+                historique={historique}
                 moiId={moiId}
                 onReessayer={reessayer}
                 onRetirer={retirer}
@@ -168,13 +194,24 @@ export default function OngletMessages() {
 interface ConversationProps {
   messages: Message[];
   enAttente: EnAttente[];
+  historique: Historique;
   moiId: string | undefined;
   onReessayer: (attente: EnAttente) => void;
   onRetirer: (attente: EnAttente) => void;
 }
 
-/** Liste inversée : elle s'ouvre sur les derniers messages, et les nouveaux arrivent en bas. */
-function Conversation({ messages, enAttente, moiId, onReessayer, onRetirer }: ConversationProps) {
+/**
+ * Liste inversée : elle s'ouvre sur les derniers messages, les nouveaux arrivent en bas et les
+ * plus anciens se chargent en haut, quand on approche du début de ceux affichés.
+ */
+function Conversation({
+  messages,
+  enAttente,
+  historique,
+  moiId,
+  onReessayer,
+  onRetirer,
+}: ConversationProps) {
   const theme = useTheme();
   const elements = useMemo<ElementConversation[]>(() => {
     // Le temps réel peut livrer le message avant la réponse de l'envoi : pas de double bulle.
@@ -188,11 +225,16 @@ function Conversation({ messages, enAttente, moiId, onReessayer, onRetirer }: Co
   }, [messages, enAttente]);
   return (
     <FlatList
+      testID="conversation"
       inverted
       data={elements}
       keyExtractor={(e) => (e.type === 'message' ? e.message.id : e.attente.cle)}
       contentContainerStyle={{ padding: theme.tailles.margeEcran, gap: theme.espacements.m }}
       keyboardShouldPersistTaps="handled"
+      onEndReached={historique.enEchec ? undefined : historique.charger}
+      onEndReachedThreshold={0.5}
+      // Liste inversée : le pied s'affiche en haut, au-dessus du plus ancien message.
+      ListFooterComponent={<DebutConversation historique={historique} />}
       renderItem={({ item }) =>
         item.type === 'message' ? (
           <Bulle
@@ -217,5 +259,39 @@ function Conversation({ messages, enAttente, moiId, onReessayer, onRetirer }: Co
         )
       }
     />
+  );
+}
+
+/** Haut de la conversation : charger les plus anciens, chargement, échec avec « Réessayer », ou début. */
+function DebutConversation({ historique }: { historique: Historique }) {
+  const theme = useTheme();
+  if (historique.enCours) {
+    return (
+      <ActivityIndicator
+        color={theme.couleurs.primaire}
+        accessibilityLabel="Chargement des anciens messages"
+      />
+    );
+  }
+  if (historique.enEchec) {
+    return (
+      <View style={{ alignItems: 'center' }}>
+        <Texte couleur="texteSecondaire">Les anciens messages n’ont pas pu être chargés.</Texte>
+        <Lien libelle="Réessayer" onPress={historique.charger} />
+      </View>
+    );
+  }
+  // Le défilement charge seul ; le lien sert aussi au lecteur d'écran, qui ne fait pas défiler.
+  if (historique.aSuivre) {
+    return (
+      <View style={{ alignItems: 'center' }}>
+        <Lien libelle="Messages précédents" onPress={historique.charger} />
+      </View>
+    );
+  }
+  return (
+    <Texte couleur="texteSecondaire" style={{ textAlign: 'center' }}>
+      Début de la conversation
+    </Texte>
   );
 }

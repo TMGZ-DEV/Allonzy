@@ -1,5 +1,5 @@
-// Messagerie du groupe (T03.1) : envoi, affichage de l'auteur et de l'heure, réception en direct ; vraies routes, API et temps réel simulés.
-import type { Message } from '@allonzy/shared';
+// Messagerie du groupe (T03.1, T03.2) : historique paginé, envoi, affichage de l'auteur et de l'heure, réception en direct ; vraies routes, API et temps réel simulés.
+import { type Message, MESSAGES_PAR_PAGE } from '@allonzy/shared';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -176,5 +176,109 @@ describe('messagerie du groupe', () => {
     expect(await screen.findByText('Trop bien merci')).toBeTruthy();
     expect(screen.getByText(/^hugo · /)).toBeTruthy();
     expect(api.appels().filter((a) => a.endsWith('/messages'))).toHaveLength(lecturesAvant);
+  });
+
+  describe('historique (T03.2)', () => {
+    const TOTAL = MESSAGES_PAR_PAGE + 10;
+    const debut = Date.parse('2027-04-01T08:00:00Z');
+    const historique = Array.from({ length: TOTAL }, (_, i): Message => ({
+      ...deHugo(`Message ${String(i)}`, new Date(debut + i * 60_000).toISOString()),
+      id: `00000000-0000-4000-8000-${String(1000 + i).padStart(12, '0')}`,
+    }));
+
+    /** Contenus des messages affichés, dans l'ordre de l'écran (liste inversée : récents d'abord). */
+    const affiches = () =>
+      screen.queryAllByText(/^Message \d+$|^Tout dernier$/).map((t) => t.props.children as string);
+
+    /** Haut de la conversation : « Messages précédents » charge la page plus ancienne. */
+    const remonter = async () => {
+      await fireEvent.press(await screen.findByText('Messages précédents'));
+    };
+
+    beforeEach(() => {
+      api.messages.set(GROUPE, [...historique]);
+    });
+
+    const lecturesAnciens = () => api.appels().filter((a) => a.includes('/messages?avant='));
+    /** Numéros des messages affichés : décroissants, puisque la liste inversée montre les récents d'abord. */
+    const numeros = () => affiches().map((t) => Number(t.replace('Message ', '')));
+
+    it('s’ouvre sur les derniers messages puis charge les plus anciens en remontant', async () => {
+      await ouvrir();
+      expect(await screen.findByText(`Message ${String(TOTAL - 1)}`)).toBeTruthy();
+      expect(numeros()[0]).toBe(TOTAL - 1);
+      expect(numeros()).toEqual([...numeros()].sort((x, y) => y - x));
+      expect(lecturesAnciens()).toEqual([]);
+      expect(screen.getByText('Messages précédents')).toBeTruthy();
+      expect(screen.queryByText('Début de la conversation')).toBeNull();
+
+      await remonter();
+
+      // Page suivante : les messages qui précèdent le plus ancien affiché (le 11e).
+      await waitFor(() => {
+        expect(lecturesAnciens()).toEqual([
+          `/groupes/${GROUPE}/messages?avant=${historique[10]?.id ?? ''}`,
+        ]);
+      });
+      expect(await screen.findByText('Début de la conversation')).toBeTruthy();
+      expect(numeros()[0]).toBe(TOTAL - 1);
+      expect(numeros()).toEqual([...numeros()].sort((x, y) => y - x));
+
+      // Tout est chargé : plus rien à demander.
+      expect(screen.queryByText('Messages précédents')).toBeNull();
+      expect(lecturesAnciens()).toHaveLength(1);
+    });
+
+    it('ajoute en bas les nouveaux messages après le chargement des anciens', async () => {
+      await ouvrir();
+      await screen.findByText(`Message ${String(TOTAL - 1)}`);
+      await remonter();
+      await screen.findByText('Début de la conversation');
+      await waitFor(() => {
+        expect(mockServeur.socket.salons()).toEqual([GROUPE]);
+      });
+
+      await act(() => {
+        mockServeur.socket.recevoir('message:nouveau', {
+          ...deHugo('Tout dernier', new Date(debut + TOTAL * 60_000).toISOString()),
+          id: '00000000-0000-4000-8000-0000000009ff',
+        });
+      });
+
+      await waitFor(() => {
+        expect(affiches()[0]).toBe('Tout dernier');
+      });
+      expect(affiches()[1]).toBe(`Message ${String(TOTAL - 1)}`);
+      expect(screen.getByText('Début de la conversation')).toBeTruthy();
+    });
+
+    it('propose de réessayer quand les anciens messages ne se chargent pas', async () => {
+      const fetchApi = api.fetch;
+      let enPanne = true;
+      global.fetch = jest.fn<typeof fetch>((entree, init) =>
+        enPanne && (entree as string).includes('avant=')
+          ? // Erreur que le client ne relance pas seul (un échec réseau est d'abord réessayé).
+            Promise.resolve({
+              status: 404,
+              ok: false,
+              json: () =>
+                Promise.resolve({
+                  erreur: { code: 'MESSAGE_INTROUVABLE', message: 'Introuvable.' },
+                }),
+            } as Response)
+          : fetchApi(entree, init),
+      );
+      await ouvrir();
+      await screen.findByText(`Message ${String(TOTAL - 1)}`);
+
+      await remonter();
+
+      expect(
+        await screen.findByText('Les anciens messages n’ont pas pu être chargés.'),
+      ).toBeTruthy();
+      enPanne = false;
+      await fireEvent.press(screen.getByText('Réessayer'));
+      expect(await screen.findByText('Début de la conversation')).toBeTruthy();
+    });
   });
 });

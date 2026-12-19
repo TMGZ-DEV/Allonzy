@@ -201,11 +201,16 @@ export class ClientApi {
     });
   }
 
-  /** Derniers messages du groupe, du plus ancien au plus récent. Réservé aux membres. */
-  messages(groupeId: string): Promise<ListeMessages> {
-    return this.requete<ListeMessages>(`/groupes/${encodeURIComponent(groupeId)}/messages`, {
-      authentifie: true,
-    });
+  /**
+   * Une page de messages du groupe, du plus ancien au plus récent : les derniers, ou ceux qui
+   * précèdent le message `avant`. Réservé aux membres.
+   */
+  messages(groupeId: string, avant?: string): Promise<ListeMessages> {
+    const requete = avant ? `?avant=${encodeURIComponent(avant)}` : '';
+    return this.requete<ListeMessages>(
+      `/groupes/${encodeURIComponent(groupeId)}/messages${requete}`,
+      { authentifie: true },
+    );
   }
 
   /** Envoie un message au groupe ; l'API le diffuse aux membres connectés. Réservé aux membres. */

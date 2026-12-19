@@ -93,10 +93,7 @@ export class ServiceMessages {
       });
       if (!repere) throw new ErreurApi(404, 'MESSAGE_INTROUVABLE', 'Message introuvable.');
       curseur = {
-        OR: [
-          { creeLe: { lt: repere.creeLe } },
-          { creeLe: repere.creeLe, id: { lt: repere.id } },
-        ],
+        OR: [{ creeLe: { lt: repere.creeLe } }, { creeLe: repere.creeLe, id: { lt: repere.id } }],
       };
     }
     // Un message de plus que la page : s'il existe, d'autres messages précèdent la page.
