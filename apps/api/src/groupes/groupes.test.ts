@@ -45,6 +45,7 @@ describe.skipIf(!url)('création d’un groupe (allonzy_test)', () => {
         routesGroupes(new ServiceGroupes(prisma), prisma, jetonsAcces, {
           creationParIp: creationsParIp,
           ajoutMembreParIp: 1000,
+          ajoutMembreParCompte: 1000,
         }),
       );
     });

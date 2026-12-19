@@ -14,9 +14,17 @@ export interface LimitesGroupes {
   creationParIp: number;
   /** Ajouts de membres par IP et par quart d'heure : freine la recherche de pseudos au hasard. */
   ajoutMembreParIp: number;
+  /** Ajouts de membres par compte et par jour : une rotation d'IP ne lève pas cette limite. */
+  ajoutMembreParCompte: number;
 }
 
-export const LIMITES_GROUPES: LimitesGroupes = { creationParIp: 20, ajoutMembreParIp: 30 };
+export const LIMITES_GROUPES: LimitesGroupes = {
+  creationParIp: 20,
+  ajoutMembreParIp: 30,
+  ajoutMembreParCompte: 100,
+};
+
+const UN_JOUR = 24 * 60 * 60 * 1000;
 
 /** Routes des groupes de l'utilisateur connecté (montées sous /groupes). */
 export function routesGroupes(
@@ -37,6 +45,9 @@ export function routesGroupes(
   routes.post(
     '/:groupeId/membres',
     limiteur(QUINZE_MINUTES, limites.ajoutMembreParIp),
+    limiteur(UN_JOUR, limites.ajoutMembreParCompte, {
+      keyGenerator: (_req, res) => `compte:${utilisateurId(res)}`,
+    }),
     exigerAdmin(prisma),
     async (req, res) => {
       const { corps } = entrees(req, {

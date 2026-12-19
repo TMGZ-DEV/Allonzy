@@ -36,16 +36,22 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
     const service = new ServiceGroupes(prisma, {
       surMembreAjoute: (groupeId, utilisateurId) => signaux.push([groupeId, utilisateurId]),
     });
-    app = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+    app = monter(service, 1000);
+    appLimitee = monter(service, 2);
+  }, 60_000);
+
+  let appLimitee: Express;
+  const monter = (service: ServiceGroupes, ajoutMembreParCompte: number) =>
+    creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
       api.use(
         '/groupes',
         routesGroupes(service, prisma, jetonsAcces, {
           creationParIp: 1000,
           ajoutMembreParIp: 1000,
+          ajoutMembreParCompte,
         }),
       );
     });
-  }, 60_000);
 
   afterAll(async () => {
     await prisma.groupe.deleteMany({ where: { id: { in: groupeIds } } });
@@ -90,8 +96,8 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
     return g.id;
   }
 
-  const ajouter = (jeton: string, groupeId: string, corps: object) =>
-    request(app)
+  const ajouter = (jeton: string, groupeId: string, corps: object, application = app) =>
+    request(application)
       .post(`/api/v1/groupes/${groupeId}/membres`)
       .set('Authorization', `Bearer ${jeton}`)
       .send(corps);
@@ -193,5 +199,29 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
       'ENTREE_INVALIDE',
     );
     expect(await adhesion(g, invite.id)).toBeNull();
+  });
+
+  it('limite les ajouts par compte, quelle que soit l’IP', async () => {
+    const admin = await utilisateur();
+    const autreAdmin = await utilisateur();
+    const g = await groupe(admin);
+    const g2 = await groupe(autreAdmin);
+    const invites = [await utilisateur(), await utilisateur(), await utilisateur()];
+
+    for (const invite of invites.slice(0, 2)) {
+      expect((await ajouter(admin.jeton, g, { pseudo: invite.pseudo }, appLimitee)).status).toBe(
+        201,
+      );
+    }
+    const refus = await ajouter(admin.jeton, g, { pseudo: invites[2]?.pseudo ?? '' }, appLimitee);
+    expect(refus.status).toBe(429);
+    // Un autre compte garde sa propre limite.
+    const autre = await ajouter(
+      autreAdmin.jeton,
+      g2,
+      { pseudo: invites[2]?.pseudo ?? '' },
+      appLimitee,
+    );
+    expect(autre.status).toBe(201);
   });
 });

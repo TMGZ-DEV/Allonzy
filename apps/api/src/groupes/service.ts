@@ -109,7 +109,11 @@ export class ServiceGroupes {
         throw err;
       }
     }
-    this.options.surMembreAjoute?.(groupeId, utilisateurId);
+    try {
+      this.options.surMembreAjoute?.(groupeId, utilisateurId);
+    } catch {
+      // Le signal ne sert qu'à rafraîchir l'affichage : l'ajout, déjà fait, reste un succès.
+    }
     return { utilisateurId, pseudo: compte.pseudo };
   }
 }
