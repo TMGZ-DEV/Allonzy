@@ -21,6 +21,7 @@ const SELECTION = {
   montantCentimes: true,
   devise: true,
   date: true,
+  creeParId: true,
   payeur: { select: { id: true, pseudo: true } },
   participations: {
     select: { partCentimes: true, utilisateur: { select: { id: true, pseudo: true } } },
@@ -34,11 +35,23 @@ interface DepenseLue {
   montantCentimes: number;
   devise: string;
   date: Date;
+  creeParId: string | null;
   payeur: { id: string; pseudo: string };
   participations: { partCentimes: number; utilisateur: { id: string; pseudo: string } }[];
 }
 
-function versDepense(d: DepenseLue): Depense {
+/** Celui qui lit une dépense : décide s'il peut la modifier ou la supprimer. */
+export interface Lecteur {
+  utilisateurId: string;
+  admin: boolean;
+}
+
+/** Seul l'auteur de la dépense ou l'administrateur du groupe peut la modifier ou la supprimer. */
+function peutModifier(creeParId: string | null, lecteur: Lecteur): boolean {
+  return lecteur.admin || creeParId === lecteur.utilisateurId;
+}
+
+function versDepense(d: DepenseLue, lecteur: Lecteur): Depense {
   return {
     id: d.id,
     titre: d.titre,
@@ -52,8 +65,14 @@ function versDepense(d: DepenseLue): Depense {
       pseudo: p.utilisateur.pseudo,
       partCentimes: p.partCentimes,
     })),
+    peutModifier: peutModifier(d.creeParId, lecteur),
   };
 }
+
+const introuvable = () => new ErreurApi(404, 'DEPENSE_INTROUVABLE', 'Cette dépense n’existe pas.');
+
+/** Jour AAAA-MM-JJ en date à minuit UTC, comme la colonne `date` est relue. */
+const versDate = (jour: string) => new Date(`${jour}T00:00:00Z`);
 
 /** Ordre d'arrivée dans le groupe ; l'identifiant départage deux arrivées simultanées. */
 const ORDRE_ARRIVEE: Prisma.MembreOrderByWithRelationInput[] = [
@@ -69,9 +88,92 @@ export class ServiceDepenses {
    * vérifié que l'utilisateur connecté est membre actif du groupe ; le payeur et chaque
    * participant doivent l'être aussi. Le montant est dans la devise du groupe.
    */
-  async creer(groupeId: string, auteurId: string, depense: DepenseValide): Promise<Depense> {
+  async creer(groupeId: string, auteur: Lecteur, depense: DepenseValide): Promise<Depense> {
+    const participations = await this.repartir(groupeId, depense);
+    const groupe = await this.prisma.groupe.findUniqueOrThrow({
+      where: { id: groupeId },
+      select: { devise: true },
+    });
+    const creee = await this.prisma.depense.create({
+      data: {
+        groupeId,
+        titre: depense.titre,
+        montantCentimes: depense.montantCentimes,
+        devise: groupe.devise,
+        // Sans date, le jour UTC du serveur ; l'app envoie toujours le jour local de l'utilisateur.
+        date: versDate(depense.date ?? new Date().toISOString().slice(0, 10)),
+        payeurId: depense.payeurId,
+        creeParId: auteur.utilisateurId,
+        participations: { create: participations },
+      },
+      select: SELECTION,
+    });
+    return versDepense(creee, auteur);
+  }
+
+  /**
+   * Remplace une dépense du groupe (titre, montant, payeur, participants, date) et recalcule
+   * les parts : les soldes, calculés à la lecture, suivent. Réservé à l'auteur de la dépense ou
+   * à l'administrateur. Mêmes règles qu'à la création ; sans date, la dépense garde la sienne.
+   */
+  async modifier(
+    groupeId: string,
+    depenseId: string,
+    lecteur: Lecteur,
+    depense: DepenseValide,
+  ): Promise<Depense> {
+    await this.exigerModifiable(groupeId, depenseId, lecteur);
+    const participations = await this.repartir(groupeId, depense);
+    const modifiee = await this.prisma.$transaction(async (tx) => {
+      // updateMany : une dépense supprimée entre-temps répond 404 au lieu d'une erreur Prisma.
+      const { count } = await tx.depense.updateMany({
+        where: { id: depenseId, groupeId },
+        data: {
+          titre: depense.titre,
+          montantCentimes: depense.montantCentimes,
+          ...(depense.date ? { date: versDate(depense.date) } : {}),
+          payeurId: depense.payeurId,
+        },
+      });
+      if (count === 0) throw introuvable();
+      await tx.participation.deleteMany({ where: { depenseId } });
+      await tx.participation.createMany({
+        data: participations.map((p) => ({ ...p, depenseId })),
+      });
+      return tx.depense.findFirstOrThrow({ where: { id: depenseId }, select: SELECTION });
+    });
+    return versDepense(modifiee, lecteur);
+  }
+
+  /** Supprime une dépense du groupe et ses parts. Réservé à l'auteur ou à l'administrateur. */
+  async supprimer(groupeId: string, depenseId: string, lecteur: Lecteur): Promise<void> {
+    await this.exigerModifiable(groupeId, depenseId, lecteur);
+    // deleteMany : une suppression simultanée ne lève pas d'erreur, le résultat est le même.
+    await this.prisma.depense.deleteMany({ where: { id: depenseId, groupeId } });
+  }
+
+  /** 404 si la dépense n'est pas dans le groupe, 403 si le lecteur ne peut pas la modifier. */
+  private async exigerModifiable(groupeId: string, depenseId: string, lecteur: Lecteur) {
+    const existante = await this.prisma.depense.findFirst({
+      where: { id: depenseId, groupeId },
+      select: { creeParId: true },
+    });
+    if (!existante) throw introuvable();
+    if (!peutModifier(existante.creeParId, lecteur)) {
+      throw new ErreurApi(
+        403,
+        'DEPENSE_NON_MODIFIABLE',
+        'Seul l’auteur de la dépense ou l’administrateur peut la modifier ou la supprimer.',
+      );
+    }
+  }
+
+  /**
+   * Parts égales des participants, après avoir vérifié que le payeur et chaque participant
+   * sont membres actifs du groupe. Les centimes en trop vont aux premiers arrivés (T04.4).
+   */
+  private async repartir(groupeId: string, depense: DepenseValide) {
     const personnes = [...new Set([depense.payeurId, ...depense.participantIds])];
-    // Ordre d'arrivée dans le groupe : celui qui reçoit les centimes en trop (T04.4).
     const membres = await this.prisma.membre.findMany({
       where: {
         groupeId,
@@ -89,37 +191,14 @@ export class ServiceDepenses {
         'Le payeur et les participants doivent faire partie du groupe.',
       );
     }
-    const groupe = await this.prisma.groupe.findUniqueOrThrow({
-      where: { id: groupeId },
-      select: { devise: true },
-    });
     const choisis = new Set(depense.participantIds);
     const participants = membres.map((m) => m.utilisateurId).filter((id) => choisis.has(id));
     const parts = partsEgales(depense.montantCentimes, participants.length);
-    const creee = await this.prisma.depense.create({
-      data: {
-        groupeId,
-        titre: depense.titre,
-        montantCentimes: depense.montantCentimes,
-        devise: groupe.devise,
-        // Sans date, le jour UTC du serveur ; l'app envoie toujours le jour local de l'utilisateur.
-        date: new Date(`${depense.date ?? new Date().toISOString().slice(0, 10)}T00:00:00Z`),
-        payeurId: depense.payeurId,
-        creeParId: auteurId,
-        participations: {
-          create: participants.map((utilisateurId, i) => ({
-            utilisateurId,
-            partCentimes: parts[i] ?? 0,
-          })),
-        },
-      },
-      select: SELECTION,
-    });
-    return versDepense(creee);
+    return participants.map((utilisateurId, i) => ({ utilisateurId, partCentimes: parts[i] ?? 0 }));
   }
 
   /** Dépenses du groupe, la plus récente d'abord. L'appelant a vérifié l'appartenance. */
-  async lister(groupeId: string): Promise<ListeDepenses> {
+  async lister(groupeId: string, lecteur: Lecteur): Promise<ListeDepenses> {
     const [groupe, depenses] = await Promise.all([
       this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
       this.prisma.depense.findMany({
@@ -128,20 +207,20 @@ export class ServiceDepenses {
         select: SELECTION,
       }),
     ]);
-    return { devise: groupe.devise, depenses: depenses.map(versDepense) };
+    return { devise: groupe.devise, depenses: depenses.map((d) => versDepense(d, lecteur)) };
   }
 
   /**
    * Une dépense du groupe. Filtrée par le groupe dont l'appelant est membre : une dépense
    * d'un autre groupe répond comme une dépense inexistante.
    */
-  async lire(groupeId: string, depenseId: string): Promise<Depense> {
+  async lire(groupeId: string, depenseId: string, lecteur: Lecteur): Promise<Depense> {
     const depense = await this.prisma.depense.findFirst({
       where: { id: depenseId, groupeId },
       select: SELECTION,
     });
-    if (!depense) throw new ErreurApi(404, 'DEPENSE_INTROUVABLE', 'Cette dépense n’existe pas.');
-    return versDepense(depense);
+    if (!depense) throw introuvable();
+    return versDepense(depense, lecteur);
   }
 
   /**

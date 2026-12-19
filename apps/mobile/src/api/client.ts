@@ -3,6 +3,7 @@ import type {
   Depense,
   ListeDepenses,
   ListeSoldes,
+  ModificationDepense,
   AdhesionInvitation,
   AjoutMembre,
   Connexion,
@@ -204,6 +205,26 @@ export class ClientApi {
       corps: depense,
       authentifie: true,
     });
+  }
+
+  /** Remplace une dépense du groupe. Réservé à son auteur et à l'administrateur. */
+  modifierDepense(
+    groupeId: string,
+    depenseId: string,
+    depense: ModificationDepense,
+  ): Promise<Depense> {
+    return this.requete<Depense>(
+      `/groupes/${encodeURIComponent(groupeId)}/depenses/${encodeURIComponent(depenseId)}`,
+      { methode: 'PUT', corps: depense, authentifie: true },
+    );
+  }
+
+  /** Supprime une dépense du groupe. Réservé à son auteur et à l'administrateur. */
+  supprimerDepense(groupeId: string, depenseId: string): Promise<void> {
+    return this.requete<undefined>(
+      `/groupes/${encodeURIComponent(groupeId)}/depenses/${encodeURIComponent(depenseId)}`,
+      { methode: 'DELETE', authentifie: true },
+    );
   }
 
   /** Ajoute au groupe le compte de ce pseudo. Réservé à l'admin. */

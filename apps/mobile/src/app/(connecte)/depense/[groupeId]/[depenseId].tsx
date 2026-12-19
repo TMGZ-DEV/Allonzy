@@ -1,14 +1,23 @@
 import { formaterMontant } from '@allonzy/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Avatar, Bouton, ElementListe, Ecran, Texte } from '../../../../composants';
+import { ErreurClientApi } from '../../../../api';
+import { Avatar, Bouton, Carte, ElementListe, Ecran, Texte } from '../../../../composants';
 import { jourAffiche } from '../../../../dates';
-import { EtatRequete, useDepense, useMoi, useTirerPourRafraichir } from '../../../../donnees';
+import {
+  EtatRequete,
+  useDepense,
+  useMoi,
+  useSupprimerDepense,
+  useTirerPourRafraichir,
+} from '../../../../donnees';
 
 /**
  * Détail d'une dépense du groupe : titre, montant, payeur, date et part de chaque participant.
- * L'utilisateur connecté y est nommé « toi ».
+ * L'utilisateur connecté y est nommé « toi ». Son auteur et l'administrateur peuvent la
+ * modifier ou la supprimer, après confirmation.
  */
 export default function DetailDepense() {
   const { groupeId, depenseId } = useLocalSearchParams<{ groupeId: string; depenseId: string }>();
@@ -17,18 +26,34 @@ export default function DetailDepense() {
   const moiId = useMoi().data?.id;
   const rafraichir = useTirerPourRafraichir(depense.refetch);
   const nom = (utilisateurId: string, pseudo: string) => (utilisateurId === moiId ? 'toi' : pseudo);
+  const { mutateAsync: supprimerDepense, isPending: suppression } = useSupprimerDepense(
+    groupeId,
+    depenseId,
+  );
+  const [confirmation, setConfirmation] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  function retourListe() {
+    // Ouvert sans historique (lien direct) : retour à l'onglet Dépenses du groupe.
+    if (router.canGoBack()) router.back();
+    else router.replace(`/groupes/${groupeId}/depenses`);
+  }
+
+  async function supprimer() {
+    setErreur(null);
+    try {
+      await supprimerDepense();
+      retourListe();
+    } catch (err) {
+      setErreur(
+        err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
+      );
+    }
+  }
 
   return (
     <Ecran rafraichir={rafraichir}>
-      <Bouton
-        libelle="‹ Dépenses"
-        variante="contour"
-        onPress={() => {
-          // Ouvert sans historique (lien direct) : retour à l'onglet Dépenses du groupe.
-          if (router.canGoBack()) router.back();
-          else router.replace(`/groupes/${groupeId}/depenses`);
-        }}
-      />
+      <Bouton libelle="‹ Dépenses" variante="contour" onPress={retourListe} />
       <EtatRequete requete={depense}>
         {(d) => (
           <View>
@@ -53,6 +78,52 @@ export default function DetailDepense() {
                 />
               );
             })}
+            {d.peutModifier ? (
+              confirmation ? (
+                <Carte>
+                  <Texte variante="corpsFort">Supprimer cette dépense ?</Texte>
+                  <Texte couleur="texteSecondaire">
+                    Elle disparaîtra pour tout le groupe et les soldes seront recalculés.
+                  </Texte>
+                  <Bouton
+                    libelle="Oui, supprimer"
+                    chargement={suppression}
+                    onPress={() => {
+                      void supprimer();
+                    }}
+                  />
+                  <Bouton
+                    libelle="Annuler"
+                    variante="contour"
+                    onPress={() => {
+                      setConfirmation(false);
+                    }}
+                  />
+                </Carte>
+              ) : (
+                <>
+                  <Bouton
+                    libelle="Modifier"
+                    variante="secondaire"
+                    onPress={() => {
+                      router.push(`/modifier-depense/${groupeId}/${depenseId}`);
+                    }}
+                  />
+                  <Bouton
+                    libelle="Supprimer"
+                    variante="contour"
+                    onPress={() => {
+                      setConfirmation(true);
+                    }}
+                  />
+                </>
+              )
+            ) : null}
+            {erreur ? (
+              <Texte couleur="erreur" accessibilityRole="alert">
+                {erreur}
+              </Texte>
+            ) : null}
           </View>
         )}
       </EtatRequete>

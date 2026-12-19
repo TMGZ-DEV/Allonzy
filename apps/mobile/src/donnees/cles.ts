@@ -12,9 +12,9 @@ export const cles = {
     detail: (idGroupe: string) => [...cles.groupes.tous, idGroupe] as const,
     /** Sous le détail : relue avec lui (ajout d'un membre, temps réel). */
     membres: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'membres'] as const,
-    /** Sous le détail : relue après la création d'une dépense. */
+    /** Sous le détail : relue après la création, la modification ou la suppression d'une dépense. */
     depenses: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'depenses'] as const,
-    /** Sous la liste des dépenses : relus avec elle, donc après chaque nouvelle dépense. */
+    /** Sous la liste des dépenses : relus avec elle, donc après chaque changement de dépense. */
     soldes: (idGroupe: string) => [...cles.groupes.depenses(idGroupe), 'soldes'] as const,
     /** Sous la liste des dépenses : relue avec elle. */
     depense: (idGroupe: string, idDepense: string) =>

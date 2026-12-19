@@ -1,16 +1,25 @@
-import { schemaCreationDepense, schemaIdentifiant } from '@allonzy/shared';
-import { Router } from 'express';
+import {
+  schemaCreationDepense,
+  schemaIdentifiant,
+  schemaModificationDepense,
+} from '@allonzy/shared';
+import { type Response, Router } from 'express';
 import { z } from 'zod';
 
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
 import type { JetonsAcces } from '../auth/jetons';
-import type { PrismaClient } from '../base';
+import { type PrismaClient, RoleMembre } from '../base';
 import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
-import type { ServiceDepenses } from './service';
+import type { Lecteur, ServiceDepenses } from './service';
 
-/** Dépenses créées par IP et par quart d'heure : large pour un usage normal, freine un script. */
-export const CREATION_DEPENSE_PAR_IP = 120;
+/** Écritures par IP et par quart d'heure, compteur propre à chaque route (création, modification, suppression) : large pour un usage normal, freine un script. */
+export const ECRITURES_DEPENSE_PAR_IP = 120;
+
+/** Utilisateur connecté et son rôle dans le groupe de la route (posé par `exigerMembre`). */
+function lecteur(res: Response): Lecteur {
+  return { utilisateurId: utilisateurId(res), admin: membreCourant(res).role === RoleMembre.ADMIN };
+}
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
 const paramsDetail = z.strictObject({ groupeId: schemaIdentifiant, depenseId: schemaIdentifiant });
@@ -20,7 +29,7 @@ export function routesDepenses(
   service: ServiceDepenses,
   prisma: PrismaClient,
   jetonsAcces: JetonsAcces,
-  creationParIp = CREATION_DEPENSE_PAR_IP,
+  ecrituresParIp = ECRITURES_DEPENSE_PAR_IP,
 ): Router {
   const routes = Router();
   const chemin = '/groupes/:groupeId/depenses';
@@ -28,13 +37,11 @@ export function routesDepenses(
   routes.post(
     chemin,
     exigerAuthentification(jetonsAcces),
-    limiteur(QUINZE_MINUTES, creationParIp),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
     exigerMembre(prisma),
     async (req, res) => {
       const { corps } = entrees(req, { params, corps: schemaCreationDepense });
-      res
-        .status(201)
-        .json(await service.creer(membreCourant(res).groupeId, utilisateurId(res), corps));
+      res.status(201).json(await service.creer(membreCourant(res).groupeId, lecteur(res), corps));
     },
   );
 
@@ -44,7 +51,7 @@ export function routesDepenses(
     exigerMembre(prisma),
     async (req, res) => {
       entrees(req, { params });
-      res.json(await service.lister(membreCourant(res).groupeId));
+      res.json(await service.lister(membreCourant(res).groupeId, lecteur(res)));
     },
   );
 
@@ -54,7 +61,36 @@ export function routesDepenses(
     exigerMembre(prisma),
     async (req, res) => {
       const { params: p } = entrees(req, { params: paramsDetail });
-      res.json(await service.lire(membreCourant(res).groupeId, p.depenseId));
+      res.json(await service.lire(membreCourant(res).groupeId, p.depenseId, lecteur(res)));
+    },
+  );
+
+  // Modifier ou supprimer : réservé à l'auteur de la dépense ou à l'administrateur (service).
+  routes.put(
+    `${chemin}/:depenseId`,
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p, corps } = entrees(req, {
+        params: paramsDetail,
+        corps: schemaModificationDepense,
+      });
+      res.json(
+        await service.modifier(membreCourant(res).groupeId, p.depenseId, lecteur(res), corps),
+      );
+    },
+  );
+
+  routes.delete(
+    `${chemin}/:depenseId`,
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p } = entrees(req, { params: paramsDetail });
+      await service.supprimer(membreCourant(res).groupeId, p.depenseId, lecteur(res));
+      res.status(204).end();
     },
   );
 

@@ -1,4 +1,4 @@
-// Tests de la création, de la liste (T04.1), du détail (T04.2) et des soldes (T04.4) des dépenses sur la base de test (voir test/base-de-test.ts).
+// Tests de la création, de la liste (T04.1), du détail (T04.2), des soldes (T04.4), de la modification et de la suppression (T04.5) des dépenses sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import type { Depense, ListeDepenses, ListeSoldes } from '@allonzy/shared';
@@ -174,7 +174,8 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
     const res = await lire(c.jeton, g, creee.id);
     expect(res.status).toBe(200);
     const depense = res.body as Depense;
-    expect(depense).toEqual(creee);
+    // c n’est ni l’auteur ni l’administrateur : il ne peut pas la modifier.
+    expect(depense).toEqual({ ...creee, peutModifier: false });
     expect(depense).toMatchObject({
       titre: 'Taxi',
       montantCentimes: 1000,
@@ -389,5 +390,154 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
     }
     expect((await request(app).get(`/api/v1/groupes/${g}/soldes`)).status).toBe(401);
     expect(code(await lireSoldes(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+  });
+
+  const modifier = (jeton: string, groupeId: string, depenseId: string, corps: object) =>
+    request(app)
+      .put(`/api/v1/groupes/${groupeId}/depenses/${depenseId}`)
+      .set('Authorization', `Bearer ${jeton}`)
+      .send(corps);
+
+  const supprimer = (jeton: string, groupeId: string, depenseId: string) =>
+    request(app)
+      .delete(`/api/v1/groupes/${groupeId}/depenses/${depenseId}`)
+      .set('Authorization', `Bearer ${jeton}`);
+
+  describe('modification et suppression (T04.5)', () => {
+    /** a administrateur, b auteur de la dépense, c simple membre. */
+    async function scene() {
+      const [a, b, c] = [await utilisateur(), await utilisateur(), await utilisateur()];
+      const g = await groupeOrdonne([a, b, c]);
+      const depense = (
+        await creer(b.jeton, g, {
+          titre: 'Taxi',
+          montantCentimes: 3000,
+          payeurId: b.id,
+          participantIds: [a.id, b.id, c.id],
+          date: '2027-04-02',
+        })
+      ).body as Depense;
+      return { a, b, c, g, depense };
+    }
+
+    it('indique qui peut modifier : l’auteur et l’administrateur', async () => {
+      const { a, b, c, g, depense } = await scene();
+      expect(depense.peutModifier).toBe(true);
+      const vu = async (jeton: string) =>
+        ((await lister(jeton, g)).body as ListeDepenses).depenses[0]?.peutModifier;
+      expect(await vu(a.jeton)).toBe(true);
+      expect(await vu(b.jeton)).toBe(true);
+      expect(await vu(c.jeton)).toBe(false);
+    });
+
+    it('modifie la dépense, recalcule les parts et les soldes', async () => {
+      const { a, b, c, g, depense } = await scene();
+      const res = await modifier(b.jeton, g, depense.id, {
+        titre: 'Taxi aéroport',
+        montantCentimes: 1001,
+        payeurId: a.id,
+        participantIds: [b.id, c.id],
+      });
+      expect(res.body).toMatchObject({ id: depense.id });
+      const modifiee = res.body as Depense;
+      expect(modifiee).toMatchObject({
+        id: depense.id,
+        titre: 'Taxi aéroport',
+        montantCentimes: 1001,
+        date: '2027-04-02',
+        payeur: { utilisateurId: a.id },
+      });
+      // Centime en trop au premier arrivé parmi les participants (b avant c).
+      expect(
+        Object.fromEntries(modifiee.participants.map((p) => [p.utilisateurId, p.partCentimes])),
+      ).toEqual({
+        [b.id]: 501,
+        [c.id]: 500,
+      });
+      const soldes = (await lireSoldes(c.jeton, g)).body as ListeSoldes;
+      expect(parUtilisateur(soldes)).toEqual({ [a.id]: 1001, [b.id]: -501, [c.id]: -500 });
+    });
+
+    it('laisse l’administrateur modifier et supprimer la dépense d’un autre', async () => {
+      const { a, g, depense } = await scene();
+      const res = await modifier(a.jeton, g, depense.id, {
+        titre: 'Taxi',
+        montantCentimes: 3000,
+        payeurId: a.id,
+        participantIds: [a.id],
+        date: '2027-04-03',
+      });
+      expect(res.status).toBe(200);
+      expect((res.body as Depense).date).toBe('2027-04-03');
+      expect((await supprimer(a.jeton, g, depense.id)).status).toBe(204);
+    });
+
+    it('supprime la dépense et remet les soldes à zéro', async () => {
+      const { a, b, c, g, depense } = await scene();
+      expect((await supprimer(b.jeton, g, depense.id)).status).toBe(204);
+      expect(await prisma.depense.count({ where: { groupeId: g } })).toBe(0);
+      expect(await prisma.participation.count({ where: { depenseId: depense.id } })).toBe(0);
+      const soldes = (await lireSoldes(a.jeton, g)).body as ListeSoldes;
+      expect(parUtilisateur(soldes)).toEqual({ [a.id]: 0, [b.id]: 0, [c.id]: 0 });
+      expect(code(await supprimer(b.jeton, g, depense.id))).toBe('DEPENSE_INTROUVABLE');
+    });
+
+    it('refuse un membre qui n’est ni l’auteur ni l’administrateur', async () => {
+      const { c, g, depense } = await scene();
+      const corps = { titre: 'X', montantCentimes: 1, payeurId: c.id, participantIds: [c.id] };
+      const res = await modifier(c.jeton, g, depense.id, corps);
+      expect(res.status).toBe(403);
+      expect(code(res)).toBe('DEPENSE_NON_MODIFIABLE');
+      expect(code(await supprimer(c.jeton, g, depense.id))).toBe('DEPENSE_NON_MODIFIABLE');
+      const intacte = await prisma.depense.findUniqueOrThrow({ where: { id: depense.id } });
+      expect(intacte.titre).toBe('Taxi');
+    });
+
+    it('refuse les non-membres, les dépenses d’un autre groupe et les entrées invalides', async () => {
+      const { a, b, g, depense } = await scene();
+      const etranger = await utilisateur();
+      const autre = await groupe([etranger]);
+      const corps = { titre: 'X', montantCentimes: 100, payeurId: b.id, participantIds: [b.id] };
+
+      expect(code(await modifier(etranger.jeton, g, depense.id, corps))).toBe('ACCES_REFUSE');
+      expect(code(await supprimer(etranger.jeton, g, depense.id))).toBe('ACCES_REFUSE');
+      // L'administrateur d'un autre groupe n'atteint pas la dépense par son propre groupe.
+      expect(code(await supprimer(etranger.jeton, autre, depense.id))).toBe('DEPENSE_INTROUVABLE');
+      expect(code(await modifier(b.jeton, g, depense.id, { ...corps, montantCentimes: -5 }))).toBe(
+        'ENTREE_INVALIDE',
+      );
+      expect(code(await modifier(b.jeton, g, depense.id, { ...corps, creeParId: a.id }))).toBe(
+        'ENTREE_INVALIDE',
+      );
+      expect(
+        code(await modifier(b.jeton, g, depense.id, { ...corps, participantIds: [etranger.id] })),
+      ).toBe('HORS_GROUPE');
+      expect(code(await supprimer(b.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+      expect(
+        (await request(app).delete(`/api/v1/groupes/${g}/depenses/${depense.id}`)).status,
+      ).toBe(401);
+      const putSansJeton = await request(app)
+        .put(`/api/v1/groupes/${g}/depenses/${depense.id}`)
+        .send(corps);
+      expect(putSansJeton.status).toBe(401);
+      expect(await prisma.depense.count({ where: { id: depense.id } })).toBe(1);
+    });
+
+    it('refuse de garder un participant parti du groupe', async () => {
+      const { b, c, g, depense } = await scene();
+      await prisma.membre.update({
+        where: { groupeId_utilisateurId: { groupeId: g, utilisateurId: c.id } },
+        data: { partiLe: new Date() },
+      });
+      const corps = {
+        titre: 'Taxi',
+        montantCentimes: 3000,
+        payeurId: b.id,
+        participantIds: [b.id, c.id],
+      };
+      expect(code(await modifier(b.jeton, g, depense.id, corps))).toBe('HORS_GROUPE');
+      const sansC = await modifier(b.jeton, g, depense.id, { ...corps, participantIds: [b.id] });
+      expect(sansC.status).toBe(200);
+    });
   });
 });
