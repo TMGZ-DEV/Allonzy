@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  calculerSoldes,
   centimesDepuisSaisie,
   formaterMontant,
+  formaterSolde,
   MONTANT_MAX_CENTIMES,
   partsEgales,
   schemaCreationDepense,
@@ -80,5 +82,53 @@ describe('schemaCreationDepense', () => {
     for (const corps of invalides) {
       expect(schemaCreationDepense.safeParse(corps).success).toBe(false);
     }
+  });
+});
+
+describe('calculerSoldes', () => {
+  const C = '00000000-0000-4000-8000-000000000003';
+  /** Dépense à parts égales, centimes en trop dans l'ordre donné (celui d'arrivée). */
+  const depense = (payeurId: string, montantCentimes: number, ids: string[]) => ({
+    payeurId,
+    montantCentimes,
+    parts: partsEgales(montantCentimes, ids.length).map((partCentimes, i) => ({
+      utilisateurId: ids[i] ?? '',
+      partCentimes,
+    })),
+  });
+
+  it('10 € payés par A pour trois : A reçoit 6,66 €, B et C doivent 3,33 €', () => {
+    const soldes = calculerSoldes([A, B, C], [depense(A, 1000, [A, B, C])]);
+    expect(Object.fromEntries(soldes)).toEqual({ [A]: 666, [B]: -333, [C]: -333 });
+  });
+
+  it('cumule toutes les dépenses, payeur non participant compris', () => {
+    const soldes = calculerSoldes(
+      [A, B, C],
+      [depense(A, 1000, [A, B, C]), depense(B, 3000, [A, C]), depense(C, 1, [A, B])],
+    );
+    expect(Object.fromEntries(soldes)).toEqual({ [A]: -835, [B]: 2667, [C]: -1832 });
+  });
+
+  it('donne un solde nul à qui n’a aucune dépense', () => {
+    expect(Object.fromEntries(calculerSoldes([A, B], []))).toEqual({ [A]: 0, [B]: 0 });
+  });
+
+  it('garde la somme des soldes à zéro, au centime près', () => {
+    const ids = [A, B, C];
+    const depenses = Array.from({ length: 200 }, (_, i) =>
+      depense(ids[i % 3] ?? A, 1 + ((i * 7919) % 99_999), ids.slice(0, 1 + (i % 3))),
+    );
+    const total = [...calculerSoldes(ids, depenses).values()].reduce((a, b) => a + b, 0);
+    expect(total).toBe(0);
+  });
+});
+
+describe('formaterSolde', () => {
+  it('écrit toujours le signe, sauf pour zéro', () => {
+    const espaces = (texte: string) => texte.replace(/\s/g, ' ');
+    expect(espaces(formaterSolde(4250, 'EUR'))).toBe('+42,50 €');
+    expect(espaces(formaterSolde(-21700, 'EUR'))).toMatch(/^[-−]217,00 €$/);
+    expect(espaces(formaterSolde(0, 'EUR'))).toBe('0,00 €');
   });
 });

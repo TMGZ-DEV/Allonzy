@@ -14,5 +14,6 @@ export {
   useGenererInvitation,
   useMembres,
   useMoi,
+  useSoldes,
   useTirerPourRafraichir,
 } from './requetes';

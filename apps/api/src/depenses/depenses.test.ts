@@ -1,7 +1,7 @@
-// Tests de la création, de la liste (T04.1) et du détail (T04.2) des dépenses sur la base de test (voir test/base-de-test.ts).
+// Tests de la création, de la liste (T04.1), du détail (T04.2) et des soldes (T04.4) des dépenses sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
-import type { Depense, ListeDepenses } from '@allonzy/shared';
+import type { Depense, ListeDepenses, ListeSoldes } from '@allonzy/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -291,5 +291,103 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
     expect(sansJeton.status).toBe(401);
     expect(code(await lister(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
     expect(await prisma.depense.count({ where: { groupeId: g } })).toBe(0);
+  });
+
+  const lireSoldes = (jeton: string, groupeId: string) =>
+    request(app).get(`/api/v1/groupes/${groupeId}/soldes`).set('Authorization', `Bearer ${jeton}`);
+
+  /** Groupe aux arrivées échelonnées, dans l'ordre de `membres` (le premier est administrateur). */
+  async function groupeOrdonne(membres: Compte[]) {
+    const g = await groupe([]);
+    await prisma.membre.createMany({
+      data: membres.map((m, i) => ({
+        groupeId: g,
+        utilisateurId: m.id,
+        role: i === 0 ? RoleMembre.ADMIN : RoleMembre.MEMBRE,
+        rejointLe: new Date(Date.UTC(2026, 0, 1 + i)),
+      })),
+    });
+    return g;
+  }
+
+  const parUtilisateur = (corps: ListeSoldes) =>
+    Object.fromEntries(corps.soldes.map((s) => [s.utilisateurId, s.soldeCentimes]));
+
+  it('donne les centimes en trop dans l’ordre d’arrivée : 10 € / 3 = 3,34 + 3,33 + 3,33', async () => {
+    const [a, b, c] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    // c arrive le premier, puis a, puis b : c doit 3,34 €, quel que soit l'ordre envoyé.
+    const g = await groupeOrdonne([c, a, b]);
+
+    const res = await creer(b.jeton, g, {
+      titre: 'Taxi',
+      montantCentimes: 1000,
+      payeurId: a.id,
+      participantIds: [b.id, a.id, c.id],
+    });
+    expect(res.status).toBe(201);
+    const parts = Object.fromEntries(
+      (res.body as Depense).participants.map((p) => [p.utilisateurId, p.partCentimes]),
+    );
+    expect(parts).toEqual({ [c.id]: 334, [a.id]: 333, [b.id]: 333 });
+
+    const soldes = await lireSoldes(c.jeton, g);
+    expect(soldes.status).toBe(200);
+    const corps = soldes.body as ListeSoldes;
+    expect(corps.devise).toBe('EUR');
+    expect(corps.soldes.map((s) => s.utilisateurId)).toEqual([c.id, a.id, b.id]);
+    expect(parUtilisateur(corps)).toEqual({ [c.id]: -334, [a.id]: 667, [b.id]: -333 });
+    expect(corps.soldes.reduce((t, s) => t + s.soldeCentimes, 0)).toBe(0);
+    expect(corps.soldes[0]).toEqual({
+      utilisateurId: c.id,
+      pseudo: c.pseudo,
+      soldeCentimes: -334,
+      parti: false,
+    });
+  });
+
+  it('met les soldes à jour après chaque dépense et garde celui d’un membre parti', async () => {
+    const [a, b, c] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupeOrdonne([a, b, c]);
+
+    const avant = (await lireSoldes(a.jeton, g)).body as ListeSoldes;
+    expect(parUtilisateur(avant)).toEqual({ [a.id]: 0, [b.id]: 0, [c.id]: 0 });
+
+    await creer(a.jeton, g, {
+      titre: 'Hôtel',
+      montantCentimes: 9001,
+      payeurId: c.id,
+      participantIds: [a.id, b.id, c.id],
+    });
+    await creer(a.jeton, g, {
+      titre: 'Glaces',
+      montantCentimes: 701,
+      payeurId: a.id,
+      participantIds: [b.id, c.id],
+    });
+    const apres = (await lireSoldes(b.jeton, g)).body as ListeSoldes;
+    // Hôtel : 30,01 + 30,00 + 30,00 ; glaces : 3,51 + 3,50.
+    expect(parUtilisateur(apres)).toEqual({ [a.id]: -2300, [b.id]: -3351, [c.id]: 5651 });
+
+    await prisma.membre.update({
+      where: { groupeId_utilisateurId: { groupeId: g, utilisateurId: c.id } },
+      data: { partiLe: new Date() },
+    });
+    const sansC = (await lireSoldes(a.jeton, g)).body as ListeSoldes;
+    expect(sansC.soldes.find((s) => s.utilisateurId === c.id)).toMatchObject({
+      soldeCentimes: 5651,
+      parti: true,
+    });
+    expect(sansC.soldes.reduce((t, s) => t + s.soldeCentimes, 0)).toBe(0);
+  });
+
+  it('réserve les soldes aux membres actifs du groupe', async () => {
+    const [a, etranger, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([a], [parti]);
+
+    for (const intrus of [etranger, parti]) {
+      expect(code(await lireSoldes(intrus.jeton, g))).toBe('ACCES_REFUSE');
+    }
+    expect((await request(app).get(`/api/v1/groupes/${g}/soldes`)).status).toBe(401);
+    expect(code(await lireSoldes(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
   });
 });

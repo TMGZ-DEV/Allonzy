@@ -4,6 +4,8 @@ import {
   type Depense,
   type Groupe,
   type MembreGroupe,
+  calculerSoldes,
+  type ListeSoldes,
   partsEgales,
   type Profil,
 } from '@allonzy/shared';
@@ -48,6 +50,8 @@ export interface ApiSimulee {
   depenses: Map<string, Depense[]>;
   /** Corps reçus par POST /groupes/:id/depenses : [groupeId, corps]. */
   depensesRecues: [string, CreationDepense][];
+  /** Soldes imposés (membres partis…) ; sinon calculés depuis `membres` et `depenses`. */
+  soldes: Map<string, ListeSoldes>;
   /** Liens créés par POST /groupes/:id/invitation (id du groupe, dans l'ordre). */
   liensCrees: string[];
   /** L'utilisateur simulé n'est pas administrateur : invitations et ajouts refusés (403). */
@@ -83,6 +87,7 @@ export function simulerApi(): ApiSimulee {
   const liensCrees: string[] = [];
   const depenses: ApiSimulee['depenses'] = new Map();
   const depensesRecues: ApiSimulee['depensesRecues'] = [];
+  const soldes: ApiSimulee['soldes'] = new Map();
   const invitations: ApiSimulee['invitations'] = new Map();
   const groupes: ApiSimulee['groupes'] = [];
 
@@ -200,6 +205,32 @@ export function simulerApi(): ApiSimulee {
               ? reponse(200, trouvee)
               : erreur(404, 'DEPENSE_INTROUVABLE', 'Cette dépense n’existe pas.'),
           );
+        }
+        const demandeSoldes = /^\/groupes\/([^/]+)\/soldes$/.exec(chemin);
+        if (demandeSoldes) {
+          const groupeId = demandeSoldes[1] ?? '';
+          const liste = membres.get(groupeId);
+          if (!liste) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const calcules = calculerSoldes(
+            liste.map((m) => m.utilisateurId),
+            (depenses.get(groupeId) ?? []).map((d) => ({
+              payeurId: d.payeur.utilisateurId,
+              montantCentimes: d.montantCentimes,
+              parts: d.participants,
+            })),
+          );
+          const corps: ListeSoldes = soldes.get(groupeId) ?? {
+            devise: 'EUR',
+            soldes: liste.map((m) => ({
+              utilisateurId: m.utilisateurId,
+              pseudo: m.pseudo,
+              soldeCentimes: calcules.get(m.utilisateurId) ?? 0,
+              parti: false,
+            })),
+          };
+          return Promise.resolve(reponse(200, corps));
         }
         const depense = /^\/groupes\/([^/]+)\/depenses$/.exec(chemin);
         if (depense) {
@@ -321,6 +352,7 @@ export function simulerApi(): ApiSimulee {
     liensCrees,
     depenses,
     depensesRecues,
+    soldes,
     get pasAdmin() {
       return etat.pasAdmin;
     },

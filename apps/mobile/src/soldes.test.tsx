@@ -1,0 +1,93 @@
+// Soldes du groupe (T04.4) dans l'onglet Dépenses : vraies routes, API simulée.
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import * as SecureStore from 'expo-secure-store';
+import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import path from 'node:path';
+
+import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+
+const SAM = '00000000-0000-4000-8000-00000000000a';
+const TOM = '00000000-0000-4000-8000-00000000000b';
+
+jest.mock('expo-secure-store', () => {
+  const valeurs = new Map<string, string>();
+  return {
+    getItemAsync: (cle: string) => Promise.resolve(valeurs.get(cle) ?? null),
+    setItemAsync: (cle: string, valeur: string) => {
+      valeurs.set(cle, valeur);
+      return Promise.resolve();
+    },
+    deleteItemAsync: (cle: string) => {
+      valeurs.delete(cle);
+      return Promise.resolve();
+    },
+  };
+});
+
+const routes = path.join(__dirname, 'app');
+let api: ApiSimulee;
+
+beforeEach(async () => {
+  api = simulerApi();
+  global.fetch = api.fetch;
+  await SecureStore.setItemAsync('allonzy.jetonRafraichissement', 'rafraichissement-0');
+  api.jetonsValides.add('rafraichissement-0');
+  // « lea » est l'utilisateur connecté.
+  api.membres.set('groupe-1', [
+    { utilisateurId: ID_MOI, pseudo: 'lea', role: 'ADMIN' },
+    { utilisateurId: SAM, pseudo: 'sam', role: 'MEMBRE' },
+    { utilisateurId: TOM, pseudo: 'tom', role: 'MEMBRE' },
+  ]);
+});
+
+/** Montant affiché, espaces insécables et signe moins typographique compris. */
+const montant = (signe: '+' | '-', valeur: string) =>
+  new RegExp(`^${signe === '+' ? '\\+' : '[-−]'}${valeur}\\s€$`);
+
+describe('Soldes du groupe', () => {
+  it('montre tout le monde à 0 €, puis les soldes à jour après une nouvelle dépense', async () => {
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+    expect(await screen.findByText('Tout le monde est à 0 €')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Dépenses' }));
+    await fireEvent.press(await screen.findByText('Ajouter une dépense'));
+    await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Taxi');
+    await fireEvent.changeText(screen.getByLabelText('Montant'), '10');
+    expect(await screen.findByText('Payé par : lea')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+    expect(await screen.findByText('Taxi')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Soldes' }));
+    // 10 € / 3 = 3,34 (lea, arrivée la première) + 3,33 + 3,33 ; lea a payé.
+    expect(await screen.findByText(montant('+', '6,66'))).toBeTruthy();
+    expect(screen.getAllByText(montant('-', '3,33'))).toHaveLength(2);
+    expect(screen.getByText('Toi')).toBeTruthy();
+    expect(screen.getByText('sam')).toBeTruthy();
+    expect(screen.getAllByText('doit rembourser')).toHaveLength(2);
+  });
+
+  it('garde le solde d’un membre parti et le signale', async () => {
+    api.soldes.set('groupe-1', {
+      devise: 'EUR',
+      soldes: [
+        { utilisateurId: ID_MOI, pseudo: 'lea', soldeCentimes: -4250, parti: false },
+        { utilisateurId: SAM, pseudo: 'sam', soldeCentimes: 4250, parti: true },
+        { utilisateurId: TOM, pseudo: 'tom', soldeCentimes: 0, parti: false },
+      ],
+    });
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+
+    expect(await screen.findByText(montant('+', '42,50'))).toBeTruthy();
+    expect(screen.getByText('A quitté le groupe · doit recevoir')).toBeTruthy();
+    expect(screen.getByText(montant('-', '42,50'))).toBeTruthy();
+    expect(screen.getByText('à jour')).toBeTruthy();
+  });
+
+  it('affiche le refus de l’API à un non-membre', async () => {
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-2/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+    expect(await screen.findAllByText('Tu n’as pas accès à ce groupe.')).not.toHaveLength(0);
+  });
+});
