@@ -1,0 +1,132 @@
+// Données personnelles (T15.7) : politique de confidentialité, export et suppression du compte.
+// Liste des données et durées de conservation : docs/decisions/2026-12-20-donnees-personnelles.md
+import { z } from 'zod';
+
+/** Adresse publique de la politique (page servie par l'API, hors de /api/v1 ; exigée par les stores). */
+export const CHEMIN_CONFIDENTIALITE = '/confidentialite';
+
+export interface SectionPolitique {
+  titre: string;
+  paragraphes: readonly string[];
+}
+
+/**
+ * Politique de confidentialité, texte unique affiché par l'app et par la page publique.
+ * Changer le texte : changer aussi `version` et `misAJourLe`.
+ */
+export const POLITIQUE_CONFIDENTIALITE = {
+  version: 1,
+  misAJourLe: '2026-12-20',
+  sections: [
+    {
+      titre: 'Qui sommes-nous ?',
+      paragraphes: [
+        'Allonzy est une application d’organisation de voyages entre amis, développée par une petite équipe étudiante. Nous ne vendons pas tes données, n’affichons pas de publicité et ne faisons aucun pistage publicitaire.',
+      ],
+    },
+    {
+      titre: 'Les données que nous gardons',
+      paragraphes: [
+        'Ton compte : ton adresse e-mail, ton mot de passe (seulement sous forme chiffrée irréversible) ou l’identifiant de ton compte Google ou Apple, ton pseudo, et si tu les donnes ton prénom et ta bio.',
+        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages et, plus tard, tes photos.',
+        'Technique : des sessions de connexion (jetons à durée limitée) et des journaux d’erreurs sans contenu personnel, pour corriger les plantages.',
+      ],
+    },
+    {
+      titre: 'Pourquoi',
+      paragraphes: [
+        'Uniquement pour faire fonctionner l’app : te connecter, partager tes voyages avec les membres de tes groupes et calculer qui doit quoi. Les membres d’un groupe voient ton pseudo, ton prénom, ta bio, tes dépenses et tes messages dans ce groupe.',
+      ],
+    },
+    {
+      titre: 'Combien de temps',
+      paragraphes: [
+        'Tant que ton compte existe. Les sessions expirent au bout de 30 jours sans utilisation, les liens envoyés par e-mail au bout de 30 minutes (mot de passe oublié) ou de 24 heures (vérification de l’adresse), et les rapports de plantage sont effacés au bout de 30 jours.',
+        'Quand tu supprimes ton compte, ton e-mail, ton mot de passe, ton prénom, ta bio, tes photos et tes connexions Google et Apple sont effacés tout de suite. Tes dépenses et tes messages restent dans tes groupes sous le nom « Ancien membre », pour que les comptes des autres restent justes.',
+      ],
+    },
+    {
+      titre: 'Où',
+      paragraphes: [
+        'Sur nos serveurs, dans l’Union européenne. Les e-mails passent par un service d’envoi et les rapports de plantage par un service de suivi d’erreurs, eux aussi hébergés dans l’Union européenne.',
+      ],
+    },
+    {
+      titre: 'Tes droits',
+      paragraphes: [
+        'Depuis l’écran « Mon profil », tu peux modifier ton profil, exporter toutes tes données dans un fichier et supprimer ton compte.',
+        'Si tu t’es connecté avec Apple, la suppression révoque aussi l’accès d’Allonzy à ton identifiant Apple. Avec Google, Allonzy ne garde aucun accès à ton compte ; tu peux retirer l’app de la liste des connexions dans les réglages de ton compte Google.',
+        'Pour toute question ou pour exercer tes droits (accès, rectification, effacement, portabilité), écris à l’équipe d’Allonzy à l’adresse de contact indiquée sur la fiche de l’app dans l’App Store ou Google Play. Tu peux aussi saisir la CNIL.',
+      ],
+    },
+  ],
+} as const satisfies { version: number; misAJourLe: string; sections: readonly SectionPolitique[] };
+
+/**
+ * Corps facultatif de DELETE /profil. Un compte relié à Apple doit fournir une connexion Apple
+ * fraîche (`apple`) pour que l'accès soit révoqué chez Apple, ou `sansRevocationApple` quand
+ * l'appareil ne peut pas se connecter avec Apple (Android) : l'accès reste alors chez Apple,
+ * mais le compte est quand même relié à rien et effacé.
+ */
+export const schemaSuppressionCompte = z
+  .strictObject({
+    apple: z
+      .strictObject({
+        jetonIdentite: z.string().min(1).max(4096),
+        codeAutorisation: z.string().min(1).max(1024),
+      })
+      .optional(),
+    sansRevocationApple: z.literal(true).optional(),
+  })
+  .refine((corps) => !(corps.apple && corps.sansRevocationApple), {
+    message: 'apple et sansRevocationApple sont exclusifs',
+  });
+
+export type SuppressionCompte = z.input<typeof schemaSuppressionCompte>;
+
+/** Code d'erreur (409) : le compte est relié à Apple, la suppression attend une connexion Apple. */
+export const CODE_REVOCATION_APPLE_REQUISE = 'REVOCATION_APPLE_REQUISE';
+
+/** Nom du fichier rendu par GET /profil/export. */
+export const NOM_FICHIER_EXPORT = 'allonzy-mes-donnees.json';
+
+/** Réponse de GET /profil/export : toutes les données liées au compte connecté (dates en ISO UTC). */
+export interface ExportDonnees {
+  exporteLe: string;
+  compte: {
+    id: string;
+    email: string | null;
+    emailVerifieLe: string | null;
+    pseudo: string;
+    prenom: string | null;
+    bio: string | null;
+    creeLe: string;
+    connexions: { fournisseur: 'GOOGLE' | 'APPLE'; creeLe: string }[];
+  };
+  groupes: {
+    id: string;
+    nom: string;
+    paysCode: string;
+    ville: string | null;
+    dateDebut: string;
+    dateFin: string;
+    devise: string;
+    role: 'ADMIN' | 'MEMBRE';
+    rejointLe: string;
+    partiLe: string | null;
+  }[];
+  /** Dépenses que j'ai payées, créées ou dont j'ai une part. */
+  depenses: {
+    id: string;
+    groupeId: string;
+    titre: string;
+    montantCentimes: number;
+    devise: string;
+    date: string;
+    payeeParMoi: boolean;
+    creeeParMoi: boolean;
+    maPartCentimes: number | null;
+    creeLe: string;
+  }[];
+  messages: { id: string; groupeId: string; contenu: string; creeLe: string }[];
+}

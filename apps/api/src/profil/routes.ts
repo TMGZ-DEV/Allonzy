@@ -1,4 +1,9 @@
-import { schemaCreationProfil, schemaModificationProfil } from '@allonzy/shared';
+import {
+  NOM_FICHIER_EXPORT,
+  schemaCreationProfil,
+  schemaModificationProfil,
+  schemaSuppressionCompte,
+} from '@allonzy/shared';
 import { Router } from 'express';
 
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
@@ -21,6 +26,8 @@ export function routesProfil(
   const routes = Router();
   routes.use(exigerAuthentification(jetonsAcces));
   const limite = limiteur(QUINZE_MINUTES, creationsParIp);
+  // Compteur à part : un export lit beaucoup de lignes, et ne doit pas user les essais de pseudo.
+  const limiteExport = limiteur(QUINZE_MINUTES, creationsParIp);
 
   routes.get('/', async (req, res) => {
     entrees(req);
@@ -37,10 +44,22 @@ export function routesProfil(
     res.json(await service.modifier(utilisateurId(res), corps));
   });
 
-  // Suppression du compte (T01.2) : la confirmation est demandée par l'application.
-  routes.delete('/', limite, async (req, res) => {
+  // Export de mes données (T15.7) : un fichier JSON à télécharger.
+  routes.get('/export', limiteExport, async (req, res) => {
     entrees(req);
-    await service.supprimer(utilisateurId(res));
+    const donnees = await service.exporter(utilisateurId(res));
+    res
+      .set('Cache-Control', 'no-store')
+      .attachment(NOM_FICHIER_EXPORT)
+      .type('json')
+      .send(JSON.stringify(donnees, null, 2));
+  });
+
+  // Suppression du compte (T01.2) : la confirmation est demandée par l'application ; corps
+  // facultatif pour révoquer l'accès Apple (T15.7).
+  routes.delete('/', limite, async (req, res) => {
+    const { corps } = entrees(req, { corps: schemaSuppressionCompte });
+    await service.supprimer(utilisateurId(res), corps);
     res.status(204).end();
   });
 

@@ -149,6 +149,16 @@ describe('StockagePhotos sans réseau', () => {
     }
   });
 
+  it("n'efface jamais comme photo de profil une clé d'un autre compte ou d'un groupe", async () => {
+    for (const cle of [
+      `profils/${AUTRE_GROUPE}/${nom()}`,
+      `groupes/${GROUPE}/${nom()}`,
+      `profils/${GROUPE}/../x.jpg`,
+    ]) {
+      expect(await codeErreur(stockage.supprimerPhotoProfil(GROUPE, cle))).toBe('404 NON_TROUVE');
+    }
+  });
+
   it('signe une URL de lecture de 5 minutes, au type imposé par la clé', async () => {
     const cle = `groupes/${GROUPE}/${nom()}`;
     const lecture = new URL((await stockage.urlLecture(GROUPE, cle)).url);
@@ -203,7 +213,7 @@ describe.skipIf(!garage)('StockagePhotos sur Garage', () => {
 
   // Nettoyage du bucket de test : tout ce que les tests ont déposé pour ce groupe.
   afterAll(async () => {
-    for (const dossier of ['envois', 'groupes']) {
+    for (const dossier of ['envois', 'groupes', 'profils']) {
       const liste = await interne.send(
         new ListObjectsV2Command({ Bucket: garage?.bucket, Prefix: `${dossier}/${GROUPE}/` }),
       );
@@ -236,6 +246,17 @@ describe.skipIf(!garage)('StockagePhotos sur Garage', () => {
 
     await stockage.supprimer(GROUPE, photo.cle);
     expect((await fetch((await stockage.urlLecture(GROUPE, photo.cle)).url)).status).toBe(404);
+  });
+
+  it('efface la photo de profil du compte (suppression du compte)', async () => {
+    const cle = `profils/${GROUPE}/${randomUUID()}.jpg`;
+    const objet = { Bucket: garage?.bucket, Key: cle };
+    await interne.send(new PutObjectCommand({ ...objet, Body: JPEG, ContentType: 'image/jpeg' }));
+    await stockage.supprimerPhotoProfil(GROUPE, cle);
+    const liste = await interne.send(
+      new ListObjectsV2Command({ Bucket: garage?.bucket, Prefix: cle }),
+    );
+    expect(liste.KeyCount ?? 0).toBe(0);
   });
 
   it("réutiliser l'URL d'envoi après validation ne touche pas la photo validée", async () => {

@@ -49,6 +49,16 @@ export {
   type Virement,
 } from './depenses';
 export {
+  CHEMIN_CONFIDENTIALITE,
+  CODE_REVOCATION_APPLE_REQUISE,
+  type ExportDonnees,
+  NOM_FICHIER_EXPORT,
+  POLITIQUE_CONFIDENTIALITE,
+  schemaSuppressionCompte,
+  type SectionPolitique,
+  type SuppressionCompte,
+} from './donnees-personnelles';
+export {
   schemaCodePays,
   schemaDevise,
   schemaIdentifiant,

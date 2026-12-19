@@ -1,8 +1,11 @@
 import {
   clePseudo,
+  CODE_REVOCATION_APPLE_REQUISE,
+  type ExportDonnees,
   PSEUDO_ANCIEN_MEMBRE,
   type Profil,
   type schemaCreationProfil,
+  type schemaSuppressionCompte,
 } from '@allonzy/shared';
 import type { z } from 'zod';
 
@@ -11,6 +14,15 @@ import { ErreurApi } from '../erreurs';
 
 /** Corps de POST ou PUT /profil après validation (prénom et bio vides ramenés à null). */
 type ProfilValide = z.output<typeof schemaCreationProfil>;
+
+/** Corps de DELETE /profil après validation. */
+type SuppressionValide = z.output<typeof schemaSuppressionCompte>;
+
+/** Preuve d'une connexion Apple fraîche, pour révoquer l'accès chez Apple. */
+export type PreuveApple = NonNullable<SuppressionValide['apple']>;
+
+const iso = (date: Date) => date.toISOString();
+const jour = (date: Date) => date.toISOString().slice(0, 10);
 
 const sessionInvalide = () =>
   new ErreurApi(401, 'SESSION_INVALIDE', 'Session expirée, reconnecte-toi.');
@@ -21,6 +33,14 @@ export interface OptionsProfil {
    * retire l'utilisateur des salons temps réel et ferme ses connexions. Une erreur est ignorée.
    */
   surCompteSupprime?: (utilisateurId: string, groupeIds: string[]) => void;
+  /**
+   * Révoque l'accès Apple avant la suppression (exigé par l'App Store), avec la preuve d'une
+   * connexion Apple fraîche reliée au compte ; lève une `ErreurApi` sinon. Absent (clé de
+   * révocation non configurée) : un compte Apple est seulement délié.
+   */
+  revoquerApple?: (utilisateurId: string, preuve: PreuveApple) => Promise<void>;
+  /** Efface une photo du compte dans le stockage, après la suppression. Une erreur est ignorée. */
+  effacerPhoto?: (utilisateurId: string, cle: string) => Promise<void>;
 }
 
 export class ServiceProfil {
@@ -70,10 +90,16 @@ export class ServiceProfil {
    * - e-mail, mot de passe, prénom, bio, photo et comptes Google ou Apple sont effacés ;
    *   les sessions sont fermées (jetons révoqués, jetons d'accès refusés par `supprimeLe`).
    * La ligne de l'utilisateur est gardée : dépenses, parts et messages la référencent.
+   * Avant : l'accès Apple est révoqué chez Apple (T15.7) ; après : la photo est effacée de Garage.
    */
-  async supprimer(utilisateurId: string): Promise<void> {
+  async supprimer(utilisateurId: string, corps: SuppressionValide = {}): Promise<void> {
+    await this.revoquerApple(utilisateurId, corps);
     const maintenant = new Date();
-    const groupeIds = await this.prisma.$transaction(async (tx) => {
+    const { groupeIds, photoCle } = await this.prisma.$transaction(async (tx) => {
+      const avant = await tx.utilisateur.findFirst({
+        where: { id: utilisateurId, supprimeLe: null },
+        select: { photoCle: true },
+      });
       // Écrit en premier : verrouille la ligne, une suppression simultanée attend puis échoue.
       const { count } = await tx.utilisateur.updateMany({
         where: { id: utilisateurId, supprimeLe: null },
@@ -128,13 +154,135 @@ export class ServiceProfil {
         where: { utilisateurId, revoqueLe: null },
         data: { revoqueLe: maintenant },
       });
-      return adhesions.map((a) => a.groupeId);
+      return { groupeIds: adhesions.map((a) => a.groupeId), photoCle: avant?.photoCle ?? null };
     });
     try {
       this.options.surCompteSupprime?.(utilisateurId, groupeIds);
     } catch {
       // Le compte est supprimé : l'accès est déjà coupé par le contrôle de chaque requête.
     }
+    if (photoCle && this.options.effacerPhoto) {
+      // La clé n'est plus référencée : un échec laisse un objet orphelin, journalisé par l'appelant.
+      await this.options.effacerPhoto(utilisateurId, photoCle).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Un compte relié à Apple doit prouver une connexion Apple fraîche, sauf `sansRevocationApple`
+   * (appareil sans connexion Apple) : l'identité est alors seulement déliée.
+   */
+  private async revoquerApple(utilisateurId: string, corps: SuppressionValide): Promise<void> {
+    const { revoquerApple } = this.options;
+    if (!revoquerApple || corps.sansRevocationApple) return;
+    const relie = await this.prisma.identiteExterne.findFirst({
+      where: { utilisateurId, fournisseur: 'APPLE', utilisateur: { supprimeLe: null } },
+      select: { id: true },
+    });
+    if (!relie) return;
+    if (!corps.apple) {
+      throw new ErreurApi(
+        409,
+        CODE_REVOCATION_APPLE_REQUISE,
+        'Confirme avec Apple pour supprimer ton compte.',
+      );
+    }
+    await revoquerApple(utilisateurId, corps.apple);
+  }
+
+  /**
+   * Export de toutes les données liées au compte (T15.7) : profil, connexions, groupes (même
+   * quittés), dépenses payées, créées ou partagées, messages écrits. Jamais le mot de passe.
+   */
+  async exporter(utilisateurId: string): Promise<ExportDonnees> {
+    const compte = await this.prisma.utilisateur.findFirst({
+      where: { id: utilisateurId, supprimeLe: null },
+      select: {
+        id: true,
+        email: true,
+        emailVerifieLe: true,
+        pseudo: true,
+        prenom: true,
+        bio: true,
+        creeLe: true,
+        identites: { select: { fournisseur: true, creeLe: true }, orderBy: { creeLe: 'asc' } },
+      },
+    });
+    if (!compte) throw sessionInvalide();
+    const [adhesions, depenses, messages] = await Promise.all([
+      this.prisma.membre.findMany({
+        where: { utilisateurId },
+        orderBy: { rejointLe: 'asc' },
+        select: { role: true, rejointLe: true, partiLe: true, groupe: true },
+      }),
+      this.prisma.depense.findMany({
+        where: {
+          OR: [
+            { payeurId: utilisateurId },
+            { creeParId: utilisateurId },
+            { participations: { some: { utilisateurId } } },
+          ],
+        },
+        orderBy: [{ date: 'asc' }, { creeLe: 'asc' }],
+        select: {
+          id: true,
+          groupeId: true,
+          titre: true,
+          montantCentimes: true,
+          devise: true,
+          date: true,
+          payeurId: true,
+          creeParId: true,
+          creeLe: true,
+          participations: { where: { utilisateurId }, select: { partCentimes: true } },
+        },
+      }),
+      this.prisma.message.findMany({
+        where: { auteurId: utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: { id: true, groupeId: true, contenu: true, creeLe: true },
+      }),
+    ]);
+    return {
+      exporteLe: iso(new Date()),
+      compte: {
+        id: compte.id,
+        email: compte.email,
+        emailVerifieLe: compte.emailVerifieLe ? iso(compte.emailVerifieLe) : null,
+        pseudo: compte.pseudo,
+        prenom: compte.prenom,
+        bio: compte.bio,
+        creeLe: iso(compte.creeLe),
+        connexions: compte.identites.map((i) => ({
+          fournisseur: i.fournisseur,
+          creeLe: iso(i.creeLe),
+        })),
+      },
+      groupes: adhesions.map(({ role, rejointLe, partiLe, groupe }) => ({
+        id: groupe.id,
+        nom: groupe.nom,
+        paysCode: groupe.paysCode,
+        ville: groupe.ville,
+        dateDebut: jour(groupe.dateDebut),
+        dateFin: jour(groupe.dateFin),
+        devise: groupe.devise,
+        role,
+        rejointLe: iso(rejointLe),
+        partiLe: partiLe ? iso(partiLe) : null,
+      })),
+      depenses: depenses.map((d) => ({
+        id: d.id,
+        groupeId: d.groupeId,
+        titre: d.titre,
+        montantCentimes: d.montantCentimes,
+        devise: d.devise,
+        date: jour(d.date),
+        payeeParMoi: d.payeurId === utilisateurId,
+        creeeParMoi: d.creeParId === utilisateurId,
+        maPartCentimes: d.participations[0]?.partCentimes ?? null,
+        creeLe: iso(d.creeLe),
+      })),
+      messages: messages.map((m) => ({ ...m, creeLe: iso(m.creeLe) })),
+    };
   }
 
   /** Écrit le profil si `profilCreeLe` correspond au filtre ; rend le nombre de lignes modifiées. */
