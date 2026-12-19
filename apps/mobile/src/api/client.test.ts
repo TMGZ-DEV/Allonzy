@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
-import { simulerApi, stockageMemoire } from '../test/apiSimulee';
+import { ID_MOI, simulerApi, stockageMemoire } from '../test/apiSimulee';
 import { ClientApi, ErreurClientApi } from './client';
 
 const URL = 'http://api.test/api/v1';
@@ -57,7 +57,7 @@ describe('ClientApi', () => {
     const { api, stockage, client } = await clientConnecte();
     api.accesValides.clear(); // le jeton d'accès a expiré
 
-    await expect(client.moi()).resolves.toMatchObject({ id: 'u1' });
+    await expect(client.moi()).resolves.toMatchObject({ id: ID_MOI });
     expect(api.appels()).toEqual(['/auth/connexion', '/auth/moi', '/auth/rafraichir', '/auth/moi']);
     expect(stockage.valeur).toBe('rafraichissement-2');
   });
@@ -108,7 +108,7 @@ describe('ClientApi', () => {
     api.jetonsValides.add('stocke');
     const client = new ClientApi(URL, stockageMemoire('stocke'), api.fetch);
     await expect(client.restaurer()).resolves.toBe(true);
-    await expect(client.moi()).resolves.toMatchObject({ id: 'u1' });
+    await expect(client.moi()).resolves.toMatchObject({ id: ID_MOI });
   });
 
   it('déconnexion : révoque le jeton côté serveur et l’efface localement', async () => {
@@ -140,7 +140,7 @@ describe('ClientApi', () => {
     expect(stockage.valeur).toBe('rafraichissement-1');
 
     horsLigne = false;
-    await expect(client.moi()).resolves.toMatchObject({ id: 'u1' });
+    await expect(client.moi()).resolves.toMatchObject({ id: ID_MOI });
   });
 
   it('démarrage hors ligne : la session stockée est gardée', async () => {

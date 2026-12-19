@@ -37,10 +37,15 @@ export function routesDepenses(
     },
   );
 
-  routes.get(chemin, exigerAuthentification(jetonsAcces), exigerMembre(prisma), async (req, res) => {
-    entrees(req, { params });
-    res.json(await service.lister(membreCourant(res).groupeId));
-  });
+  routes.get(
+    chemin,
+    exigerAuthentification(jetonsAcces),
+    exigerMembre(prisma),
+    async (req, res) => {
+      entrees(req, { params });
+      res.json(await service.lister(membreCourant(res).groupeId));
+    },
+  );
 
   return routes;
 }

@@ -12,14 +12,24 @@ export interface ElementListeProps {
   /** Élément à droite, par exemple un montant. */
   droite?: ReactNode;
   onPress?: () => void;
+  /** Ligne à cocher : annoncée comme case à cocher, dans cet état. */
+  coche?: boolean;
 }
 
 /** Ligne de liste : titre, sous-titre et éléments optionnels à gauche et à droite. */
-export function ElementListe({ titre, sousTitre, gauche, droite, onPress }: ElementListeProps) {
+export function ElementListe({
+  titre,
+  sousTitre,
+  gauche,
+  droite,
+  onPress,
+  coche,
+}: ElementListeProps) {
   const theme = useTheme();
   return (
     <Pressable
-      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityRole={coche !== undefined ? 'checkbox' : onPress ? 'button' : undefined}
+      accessibilityState={coche !== undefined ? { checked: coche } : undefined}
       disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => ({

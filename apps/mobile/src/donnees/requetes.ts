@@ -1,4 +1,4 @@
-import type { AjoutMembre, CreationGroupe, CreationProfil } from '@allonzy/shared';
+import type { AjoutMembre, CreationDepense, CreationGroupe, CreationProfil } from '@allonzy/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
@@ -75,6 +75,25 @@ export function useAjouterMembre(groupeId: string) {
   return useMutation({
     mutationFn: (ajout: AjoutMembre) => api.ajouterMembre(groupeId, ajout),
     onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.detail(groupeId) }),
+  });
+}
+
+/** Dépenses du groupe, la plus récente d'abord, avec la devise du groupe. */
+export function useDepenses(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.depenses(groupeId),
+    queryFn: () => api.depenses(groupeId),
+  });
+}
+
+/** Création d'une dépense : la liste des dépenses du groupe est à relire. */
+export function useCreerDepense(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (depense: CreationDepense) => api.creerDepense(groupeId, depense),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.depenses(groupeId) }),
   });
 }
 

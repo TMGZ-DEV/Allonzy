@@ -1,4 +1,7 @@
 import type {
+  CreationDepense,
+  Depense,
+  ListeDepenses,
   AdhesionInvitation,
   AjoutMembre,
   Connexion,
@@ -156,6 +159,22 @@ export class ClientApi {
   /** Membres actifs du groupe, l'administrateur en tête. Réservé aux membres. */
   membres(groupeId: string): Promise<MembreGroupe[]> {
     return this.requete<MembreGroupe[]>(`/groupes/${encodeURIComponent(groupeId)}/membres`, {
+      authentifie: true,
+    });
+  }
+
+  /** Dépenses du groupe (la plus récente d'abord) et sa devise. Réservé aux membres. */
+  depenses(groupeId: string): Promise<ListeDepenses> {
+    return this.requete<ListeDepenses>(`/groupes/${encodeURIComponent(groupeId)}/depenses`, {
+      authentifie: true,
+    });
+  }
+
+  /** Enregistre une dépense du groupe, répartie à parts égales. Réservé aux membres. */
+  creerDepense(groupeId: string, depense: CreationDepense): Promise<Depense> {
+    return this.requete<Depense>(`/groupes/${encodeURIComponent(groupeId)}/depenses`, {
+      methode: 'POST',
+      corps: depense,
       authentifie: true,
     });
   }

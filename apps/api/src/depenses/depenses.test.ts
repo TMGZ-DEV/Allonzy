@@ -97,7 +97,9 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
       .send(corps);
 
   const lister = (jeton: string, groupeId: string) =>
-    request(app).get(`/api/v1/groupes/${groupeId}/depenses`).set('Authorization', `Bearer ${jeton}`);
+    request(app)
+      .get(`/api/v1/groupes/${groupeId}/depenses`)
+      .set('Authorization', `Bearer ${jeton}`);
 
   it('crée une dépense répartie à parts égales, dans la devise du groupe', async () => {
     const [a, b, c] = [await utilisateur(), await utilisateur(), await utilisateur()];

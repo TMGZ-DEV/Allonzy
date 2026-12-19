@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,8 +8,8 @@ import {
   schemaCreationDepense,
 } from './depenses';
 
-const A = randomUUID();
-const B = randomUUID();
+const A = '00000000-0000-4000-8000-000000000001';
+const B = '00000000-0000-4000-8000-000000000002';
 const VALIDE = { titre: 'Courses', montantCentimes: 1250, payeurId: A, participantIds: [A, B] };
 
 describe('centimesDepuisSaisie', () => {

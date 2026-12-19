@@ -6,8 +6,10 @@ export { FournisseurDonnees, suivrePremierPlan } from './FournisseurDonnees';
 export {
   useAccepterInvitation,
   useAjouterMembre,
+  useCreerDepense,
   useCreerGroupe,
   useCreerProfil,
+  useDepenses,
   useGenererInvitation,
   useMembres,
   useMoi,
