@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   calculerSoldes,
+  calculerVirements,
   centimesDepuisSaisie,
   formaterMontant,
   formaterSolde,
@@ -130,5 +131,57 @@ describe('formaterSolde', () => {
     expect(espaces(formaterSolde(4250, 'EUR'))).toBe('+42,50 €');
     expect(espaces(formaterSolde(-21700, 'EUR'))).toMatch(/^[-−]217,00 €$/);
     expect(espaces(formaterSolde(0, 'EUR'))).toBe('0,00 €');
+  });
+});
+
+describe('calculerVirements', () => {
+  const solde = (id: string, soldeCentimes: number) => ({ id, soldeCentimes });
+  const lignes = (soldes: { id: string; soldeCentimes: number }[]) =>
+    calculerVirements(soldes).map((v) => `${v.de.id}→${v.a.id}:${v.montantCentimes}`);
+
+  /** Solde de chacun reconstitué depuis les virements : reçu moins versé. */
+  const equilibre = (soldes: { id: string; soldeCentimes: number }[]) => {
+    const net = new Map(soldes.map((s) => [s.id, 0]));
+    for (const v of calculerVirements(soldes)) {
+      net.set(v.a.id, (net.get(v.a.id) ?? 0) + v.montantCentimes);
+      net.set(v.de.id, (net.get(v.de.id) ?? 0) - v.montantCentimes);
+    }
+    return soldes.every((s) => net.get(s.id) === s.soldeCentimes);
+  };
+
+  it('rembourse le plus gros créancier par le plus gros débiteur', () => {
+    expect(lignes([solde('A', 666), solde('B', -333), solde('C', -333)])).toEqual([
+      'B→A:333',
+      'C→A:333',
+    ]);
+    expect(
+      lignes([solde('A', -5000), solde('B', 1000), solde('C', 6000), solde('D', -2000)]),
+    ).toEqual(['A→C:5000', 'D→B:1000', 'D→C:1000']);
+  });
+
+  it('ne propose aucun virement quand les comptes sont soldés', () => {
+    expect(lignes([])).toEqual([]);
+    expect(lignes([solde('A', 0), solde('B', 0)])).toEqual([]);
+  });
+
+  it('ignore les soldes nuls et départage les égalités dans l’ordre donné', () => {
+    expect(
+      lignes([solde('A', 0), solde('B', -500), solde('C', 500), solde('D', -500), solde('E', 500)]),
+    ).toEqual(['B→C:500', 'D→E:500']);
+  });
+
+  it('équilibre exactement les soldes, en au plus n − 1 virements', () => {
+    // Soldes pseudo-aléatoires dont la somme vaut zéro, le dernier compensant les autres.
+    for (let essai = 0; essai < 50; essai++) {
+      const n = 2 + (essai % 9);
+      const soldes = Array.from({ length: n - 1 }, (_, i) =>
+        solde(`P${i}`, (((essai + 1) * (i + 3) * 7919) % 20_001) - 10_000),
+      );
+      soldes.push(solde('Z', -soldes.reduce((t, s) => t + s.soldeCentimes, 0)));
+      expect(equilibre(soldes)).toBe(true);
+      const nonNuls = soldes.filter((s) => s.soldeCentimes !== 0).length;
+      expect(calculerVirements(soldes).length).toBeLessThanOrEqual(Math.max(0, nonNuls - 1));
+      expect(calculerVirements(soldes).every((v) => v.montantCentimes > 0)).toBe(true);
+    }
   });
 });

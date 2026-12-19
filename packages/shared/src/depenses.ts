@@ -152,3 +152,50 @@ export interface ListeSoldes {
   devise: string;
   soldes: SoldeMembre[];
 }
+
+/** Virement à faire pour solder les comptes : `de` doit `montantCentimes` à `a`. */
+export interface Virement<T> {
+  de: T;
+  a: T;
+  montantCentimes: number;
+}
+
+/**
+ * Virements qui soldent les comptes, au plus un de moins que le nombre de personnes à solde non
+ * nul : à chaque tour, le plus gros débiteur rembourse le plus gros créancier, du montant le plus
+ * petit des deux, ce qui solde au moins l'un d'eux. À égalité, l'ordre de `soldes` départage.
+ * La somme des virements reçus (moins ceux faits) par chacun égale exactement son solde, si les
+ * soldes somment à zéro (voir `calculerSoldes`).
+ */
+export function calculerVirements<T extends { soldeCentimes: number }>(
+  soldes: readonly T[],
+): Virement<T>[] {
+  const restes = soldes.map((personne) => ({ personne, reste: personne.soldeCentimes }));
+  const plusGros = (signe: 1 | -1) =>
+    restes.reduce<(typeof restes)[number] | undefined>(
+      (meilleur, r) => (signe * r.reste > (meilleur ? signe * meilleur.reste : 0) ? r : meilleur),
+      undefined,
+    );
+  const virements: Virement<T>[] = [];
+  for (;;) {
+    const creancier = plusGros(1);
+    const debiteur = plusGros(-1);
+    if (!creancier || !debiteur) return virements;
+    const montantCentimes = Math.min(creancier.reste, -debiteur.reste);
+    virements.push({ de: debiteur.personne, a: creancier.personne, montantCentimes });
+    creancier.reste -= montantCentimes;
+    debiteur.reste += montantCentimes;
+  }
+}
+
+/** Membre qui fait ou reçoit un remboursement, actuel ou parti. */
+export type MembreRemboursement = Omit<SoldeMembre, 'soldeCentimes'>;
+
+/**
+ * Réponse de GET /groupes/:groupeId/remboursements : les virements qui soldent les comptes, dans
+ * l'ordre du calcul (`calculerVirements`). Vide quand tous les soldes sont à zéro.
+ */
+export interface ListeRemboursements {
+  devise: string;
+  remboursements: Virement<MembreRemboursement>[];
+}

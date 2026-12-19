@@ -26,13 +26,16 @@ export {
 } from './auth';
 export {
   calculerSoldes,
+  calculerVirements,
   centimesDepuisSaisie,
   type CreationDepense,
   type Depense,
   formaterMontant,
   formaterSolde,
   type ListeDepenses,
+  type ListeRemboursements,
   type ListeSoldes,
+  type MembreRemboursement,
   type ModificationDepense,
   MONTANT_MAX_CENTIMES,
   type MouvementDepense,
@@ -43,6 +46,7 @@ export {
   schemaModificationDepense,
   type SoldeMembre,
   TITRE_DEPENSE_MAX,
+  type Virement,
 } from './depenses';
 export {
   schemaCodePays,
