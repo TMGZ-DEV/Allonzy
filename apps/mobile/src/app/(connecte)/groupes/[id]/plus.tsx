@@ -33,6 +33,11 @@ export default function OngletPlus() {
       await retirerMembre(membre.utilisateurId);
       setARetirer(null);
     } catch (err) {
+      // Déjà retiré (par un autre appareil) : la liste relue suffit, plus rien à confirmer.
+      if (err instanceof ErreurClientApi && err.code === 'MEMBRE_INCONNU') {
+        setARetirer(null);
+        void membres.refetch();
+      }
       setErreur(
         err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
       );

@@ -1,4 +1,4 @@
-// Liste des membres dans l'onglet Plus du groupe (T02.4) et retrait d'un membre (T02.3) : vraies routes, API simulée.
+// Onglet Plus du groupe : liste des membres (T02.4) et retrait d'un membre (T02.3). : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';

@@ -1,4 +1,5 @@
-// Tests de l'ajout d'un membre par pseudo (T02.2) sur la base de test (voir test/base-de-test.ts).
+// Tests de l'ajout (T02.2), de la liste (T02.4) et du retrait (T02.3) des membres,
+// sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import type { MembreAjoute, MembreGroupe } from '@allonzy/shared';
@@ -13,6 +14,7 @@ import type { CorpsErreur } from '../erreurs';
 import { creerJournal } from '../journal';
 import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
 import { routesGroupes } from './routes';
+import { ServiceDepenses } from '../depenses/service';
 import { ServiceGroupes } from './service';
 
 const url = urlDeTest();
@@ -324,6 +326,12 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
       expect(apres?.role).toBe(RoleMembre.MEMBRE);
       expect(apres?.partiLe).toBeInstanceOf(Date);
       expect(await prisma.depense.count({ where: { groupeId: g, payeurId: membre.id } })).toBe(1);
+      // Il reste dans les soldes, marqué parti.
+      const { soldes } = await new ServiceDepenses(prisma).soldes(g);
+      expect(soldes.find((x) => x.utilisateurId === membre.id)).toMatchObject({
+        soldeCentimes: 500,
+        parti: true,
+      });
       expect(retraits).toContainEqual([g, membre.id]);
       // L'accès est coupé dès la requête suivante.
       const refus = await lister(membre.jeton, g);
