@@ -33,6 +33,12 @@ export default function Bienvenue() {
       <Texte variante="legende" couleur="texteSecondaire">
         {description}
       </Texte>
+      <Lien
+        libelle="Politique de confidentialité"
+        onPress={() => {
+          router.push('/confidentialite');
+        }}
+      />
     </Ecran>
   );
 }

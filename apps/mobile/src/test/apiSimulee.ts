@@ -20,6 +20,8 @@ interface Corps extends Partial<Profil> {
   motDePasse?: string;
   jetonRafraichissement?: string;
   jetonIdentite?: string;
+  apple?: unknown;
+  sansRevocationApple?: true;
 }
 
 /** Identifiant de l'utilisateur simulé (un UUID, comme ceux de l'API). */
@@ -44,6 +46,10 @@ export interface ApiSimulee {
   comptesSupprimes: number;
   /** DELETE /profil répond par une erreur serveur. */
   suppressionEnPanne: boolean;
+  /** Compte relié à Apple : DELETE /profil sans `apple` ni `sansRevocationApple` répond 409. */
+  compteApple: boolean;
+  /** Corps reçus par DELETE /profil (y compris refusés). */
+  corpsSuppression: unknown[];
   /** Codes d'invitation : groupe rejoint, ou erreur renvoyée (statut, code, message). */
   invitations: Map<string, { groupeId: string } | [number, string, string]>;
   /**
@@ -113,8 +119,10 @@ export function simulerApi(): ApiSimulee {
     pasAdmin: false,
     comptesSupprimes: 0,
     suppressionEnPanne: false,
+    compteApple: false,
     messagerieEnPanne: false as ApiSimulee['messagerieEnPanne'],
   };
+  const corpsSuppression: unknown[] = [];
   const messages: ApiSimulee['messages'] = new Map();
   const messagesRecus: ApiSimulee['messagesRecus'] = [];
   const pseudosExistants = new Set<string>();
@@ -230,14 +238,38 @@ export function simulerApi(): ApiSimulee {
           );
         }
         return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+      case '/profil/export': {
+        if (!accesValides.has(auth.replace('Bearer ', ''))) {
+          return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+        }
+        return Promise.resolve(
+          reponse(200, {
+            exporteLe: '2026-12-20T10:00:00.000Z',
+            compte: { id: ID_MOI, email: 'a@b.fr', ...etat.profil, connexions: [] },
+            groupes: [],
+            depenses: [],
+            messages: [],
+          }),
+        );
+      }
       case '/profil': {
         if (!accesValides.has(auth.replace('Bearer ', ''))) {
           return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
         }
         // DELETE supprime le compte : toutes les sessions sont fermées.
         if (init?.method === 'DELETE') {
+          corpsSuppression.push(corps);
           if (etat.suppressionEnPanne) {
             return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Une erreur est survenue.'));
+          }
+          if (etat.compteApple && !corps.apple && !corps.sansRevocationApple) {
+            return Promise.resolve(
+              erreur(
+                409,
+                'REVOCATION_APPLE_REQUISE',
+                'Confirme avec Apple pour supprimer ton compte.',
+              ),
+            );
           }
           etat.comptesSupprimes += 1;
           jetonsValides.clear();
@@ -589,6 +621,13 @@ export function simulerApi(): ApiSimulee {
     set suppressionEnPanne(valeur) {
       etat.suppressionEnPanne = valeur;
     },
+    get compteApple() {
+      return etat.compteApple;
+    },
+    set compteApple(valeur) {
+      etat.compteApple = valeur;
+    },
+    corpsSuppression,
     invitations,
     groupes,
     pseudosExistants,

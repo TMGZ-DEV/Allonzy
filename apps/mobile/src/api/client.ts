@@ -15,6 +15,7 @@ import type {
   ConnexionGoogle,
   CreationGroupe,
   CreationProfil,
+  ExportDonnees,
   Groupe,
   Inscription,
   Invitation,
@@ -24,6 +25,7 @@ import type {
   ModificationProfil,
   MotDePasseOublie,
   Profil,
+  SuppressionCompte,
   TransfertAdmin,
   UtilisateurConnecte,
 } from '@allonzy/shared';
@@ -146,11 +148,16 @@ export class ClientApi {
    * Supprime le compte (T01.2) puis efface les jetons locaux : le serveur a déjà fermé
    * toutes les sessions, pas besoin d'appeler la déconnexion.
    */
-  async supprimerCompte(): Promise<void> {
-    await this.requete<undefined>('/profil', { methode: 'DELETE', authentifie: true });
+  async supprimerCompte(corps?: SuppressionCompte): Promise<void> {
+    await this.requete<undefined>('/profil', { methode: 'DELETE', corps, authentifie: true });
     this.generation += 1;
     this.jetonAcces = null;
     await this.stockage.effacer();
+  }
+
+  /** Export de toutes mes données (T15.7). */
+  exporterDonnees(): Promise<ExportDonnees> {
+    return this.requete<ExportDonnees>('/profil/export', { authentifie: true });
   }
 
   moi(): Promise<UtilisateurConnecte> {

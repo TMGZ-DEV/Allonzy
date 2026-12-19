@@ -4,6 +4,7 @@ import type {
   Inscription,
   ModificationProfil,
   MotDePasseOublie,
+  SuppressionCompte,
   UtilisateurConnecte,
 } from '@allonzy/shared';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
@@ -37,7 +38,7 @@ export interface Session {
   demanderReinitialisation: (demande: MotDePasseOublie) => Promise<void>;
   deconnecter: () => Promise<void>;
   /** Supprime le compte (T01.2) puis ferme la session sur ce téléphone. */
-  supprimerCompte: () => Promise<void>;
+  supprimerCompte: (corps?: SuppressionCompte) => Promise<void>;
 }
 
 /** Lit l'utilisateur connecté ; null si le réseau manque (la session reste ouverte). */
@@ -135,8 +136,8 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
           setUtilisateur(null);
         }
       },
-      supprimerCompte: async () => {
-        await client.supprimerCompte();
+      supprimerCompte: async (corps) => {
+        await client.supprimerCompte(corps);
         await invitationEnAttente.oublier().catch(() => undefined);
         setConnecte(false);
         setUtilisateur(null);

@@ -1,23 +1,28 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Share, View } from 'react-native';
+
+import { NOM_FICHIER_EXPORT } from '@allonzy/shared';
 
 import { ErreurClientApi } from '../../api';
 import { Avatar, Bouton, Carte, Ecran, Texte } from '../../composants';
 import {
   EtatRequete,
+  useExporterDonnees,
   useModifierProfil,
   useMoi,
   useSupprimerCompte,
   useTirerPourRafraichir,
 } from '../../donnees';
 import { FormulaireProfil } from '../../profil/FormulaireProfil';
+import { corpsSuppressionApple, estAnnulationApple } from '../../session/ConnexionApple';
 import { useSession } from '../../session/session';
 import { useTheme } from '../../theme';
 
 /**
  * Écran « Mon profil » : avatar, pseudo, prénom et bio, leur modification (mode édition
- * sur le même écran), la déconnexion et la suppression du compte après confirmation (T01.2).
+ * sur le même écran), la déconnexion et la suppression du compte après confirmation (T01.2),
+ * l'export de mes données et la politique de confidentialité (T15.7).
  */
 export default function Profil() {
   const { deconnecter } = useSession();
@@ -27,9 +32,14 @@ export default function Profil() {
   const router = useRouter();
   const theme = useTheme();
   const [edition, setEdition] = useState(false);
-  const { mutateAsync: supprimerCompte, isPending: suppression } = useSupprimerCompte();
+  const { mutateAsync: supprimerCompte, isPending: suppression } =
+    useSupprimerCompte(corpsSuppressionApple);
   const [aSupprimer, setASupprimer] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const { mutateAsync: exporterDonnees, isPending: exportEnCours } = useExporterDonnees();
+
+  const messageErreur = (err: unknown) =>
+    err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.';
 
   async function supprimer() {
     setErreur(null);
@@ -37,9 +47,24 @@ export default function Profil() {
       // En cas de succès, la session se ferme et l'écran de bienvenue remplace celui-ci.
       await supprimerCompte();
     } catch (err) {
-      setErreur(
-        err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
-      );
+      // Fenêtre d'Apple fermée : le compte reste, sans message d'erreur.
+      if (!estAnnulationApple(err)) setErreur(messageErreur(err));
+    }
+  }
+
+  /**
+   * Export (T15.7) : le fichier JSON rendu par l'API est proposé à la feuille de partage du
+   * téléphone (Fichiers, e-mail, messagerie…).
+   * shortcut: partagé en texte par `Share` de React Native, sans écrire de fichier sur l'appareil
+   * (pas de dépendance expo-file-system ni expo-sharing).
+   */
+  async function exporter() {
+    setErreur(null);
+    try {
+      const donnees = await exporterDonnees();
+      await Share.share({ title: NOM_FICHIER_EXPORT, message: JSON.stringify(donnees, null, 2) });
+    } catch (err) {
+      setErreur(messageErreur(err));
     }
   }
 
@@ -97,6 +122,21 @@ export default function Profil() {
       {edition ? null : (
         <>
           <Bouton
+            libelle="Exporter mes données"
+            variante="contour"
+            chargement={exportEnCours}
+            onPress={() => {
+              void exporter();
+            }}
+          />
+          <Bouton
+            libelle="Politique de confidentialité"
+            variante="contour"
+            onPress={() => {
+              router.push('/confidentialite');
+            }}
+          />
+          <Bouton
             libelle="Se déconnecter"
             variante="contour"
             onPress={() => {
@@ -107,9 +147,9 @@ export default function Profil() {
             <Carte>
               <Texte variante="corpsFort">Supprimer ton compte ?</Texte>
               <Texte couleur="texteSecondaire">
-                Ton e-mail, ton prénom, ta bio et ta photo seront effacés, et tu quitteras tous tes
-                groupes. Tes dépenses restent dans les soldes, sous le nom « Ancien membre ». C’est
-                définitif.
+                Ton e-mail, ton prénom, ta bio et ta photo seront effacés, tes connexions Google et
+                Apple supprimées, et tu quitteras tous tes groupes. Tes dépenses et tes messages
+                restent, sous le nom « Ancien membre ». C’est définitif.
               </Texte>
               <Bouton
                 libelle="Oui, supprimer mon compte"

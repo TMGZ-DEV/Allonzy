@@ -1,5 +1,6 @@
 import {
   ajouterMessage,
+  CODE_REVOCATION_APPLE_REQUISE,
   type AjoutMembre,
   type CreationDepense,
   type CreationGroupe,
@@ -9,6 +10,7 @@ import {
   type Message,
   type ModificationDepense,
   type ModificationProfil,
+  type SuppressionCompte,
 } from '@allonzy/shared';
 import {
   type InfiniteData,
@@ -20,6 +22,7 @@ import {
 } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
+import { ErreurClientApi } from '../api';
 import { useSession } from '../session/session';
 import { cles } from './cles';
 
@@ -42,9 +45,31 @@ export function useMoi() {
 }
 
 /** Suppression du compte (T01.2) : la session se ferme, le cache est vidé à la déconnexion. */
-export function useSupprimerCompte() {
+/**
+ * Suppression du compte. `corpsApple` donne le corps à renvoyer si l'API exige une connexion
+ * Apple (compte relié à Apple, T15.7) : `corpsSuppressionApple` de la connexion Apple.
+ */
+export function useSupprimerCompte(corpsApple: () => Promise<SuppressionCompte>) {
   const { supprimerCompte } = useSession();
-  return useMutation({ mutationFn: () => supprimerCompte() });
+  return useMutation({
+    mutationFn: async () => {
+      try {
+        await supprimerCompte();
+      } catch (err) {
+        // Compte relié à Apple : l'API attend une connexion Apple pour révoquer l'accès (T15.7).
+        if (!(err instanceof ErreurClientApi) || err.code !== CODE_REVOCATION_APPLE_REQUISE) {
+          throw err;
+        }
+        await supprimerCompte(await corpsApple());
+      }
+    },
+  });
+}
+
+/** Export de mes données (T15.7), lu à la demande et jamais gardé en cache. */
+export function useExporterDonnees() {
+  const { client } = useSession();
+  return useMutation({ mutationFn: () => client.exporterDonnees() });
 }
 
 /** Création du profil : met à jour la session puis rafraîchit l'utilisateur connecté. */

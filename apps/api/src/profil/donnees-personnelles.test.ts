@@ -187,9 +187,7 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
         .set('Authorization', `Bearer ${moi.jeton}`)
         .expect(200);
 
-      expect(res.headers['content-disposition']).toBe(
-        `attachment; filename=${NOM_FICHIER_EXPORT}`,
-      );
+      expect(res.headers['content-disposition']).toBe(`attachment; filename=${NOM_FICHIER_EXPORT}`);
       expect(res.headers['cache-control']).toBe('no-store');
       expect(res.text).not.toContain('empreinte-secrete');
       const donnees = res.body as ExportDonnees;
