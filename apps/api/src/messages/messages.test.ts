@@ -344,6 +344,11 @@ describe.skipIf(!url)('messagerie d’un groupe (allonzy_test)', () => {
     // Ordre chronologique d'un bout à l'autre de l'historique.
     const instants = lus.map((m) => Date.parse(m.creeLe));
     expect(instants).toEqual([...instants].sort((x, y) => x - y));
+    // À instant égal, l'ordre suit l'identifiant, comme le curseur.
+    lus.forEach((m, i) => {
+      const suivant = lus[i + 1];
+      if (suivant?.creeLe === m.creeLe) expect(m.id < suivant.id).toBe(true);
+    });
   });
 
   it('refuse un curseur invalide ou pris dans un autre groupe', async () => {
