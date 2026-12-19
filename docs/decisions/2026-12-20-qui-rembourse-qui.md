@@ -9,4 +9,4 @@ Décidé par l'agent (pilote auto)
 - `GET /groupes/:groupeId/remboursements` renvoie la devise et les virements, calculés depuis les soldes (membres partis compris). Réservé aux membres actifs. Rien n'est stocké.
 - Écran : section « Remboursements » sous les soldes, dans la vue « Soldes » de l'onglet Dépenses, plutôt qu'un troisième segment dont le libellé ne tiendrait pas sur un petit écran. Phrase tutoyée quand l'utilisateur est concerné, membre parti signalé en sous-titre.
 
-**Raison** : le plus simple qui couvre les critères, sans nouvelle route ni nouveau jeton de thème.
+**Raison** : le plus simple qui couvre les critères, sans nouvel écran de navigation ni nouveau jeton de thème.
