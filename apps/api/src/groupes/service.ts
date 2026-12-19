@@ -18,6 +18,17 @@ function jour(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Colonnes du groupe renvoyées au mobile (type `Groupe`, sans le rôle). */
+const CHAMPS_GROUPE = {
+  id: true,
+  nom: true,
+  paysCode: true,
+  ville: true,
+  dateDebut: true,
+  dateFin: true,
+  devise: true,
+} as const;
+
 const estConflitUnicite = (err: unknown) =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
@@ -58,15 +69,7 @@ export class ServiceGroupes {
         devise: groupe.devise,
         membres: { create: { utilisateurId, role: RoleMembre.ADMIN } },
       },
-      select: {
-        id: true,
-        nom: true,
-        paysCode: true,
-        ville: true,
-        dateDebut: true,
-        dateFin: true,
-        devise: true,
-      },
+      select: CHAMPS_GROUPE,
     });
     return {
       ...cree,
@@ -74,6 +77,29 @@ export class ServiceGroupes {
       dateFin: jour(cree.dateFin),
       role: RoleMembre.ADMIN,
     };
+  }
+
+  /**
+   * Groupes dont l'utilisateur est membre actif (groupes quittés ou dont il a été retiré exclus),
+   * par date de début croissante. Le classement « à venir et en cours » / « terminés » dépend du
+   * jour de l'appareil : l'app le fait avec `classerGroupes`.
+   */
+  async listerMesGroupes(utilisateurId: string): Promise<Groupe[]> {
+    const adhesions = await this.prisma.membre.findMany({
+      where: { utilisateurId, partiLe: null },
+      orderBy: [
+        { groupe: { dateDebut: 'asc' } },
+        { groupe: { dateFin: 'asc' } },
+        { groupeId: 'asc' },
+      ],
+      select: { role: true, groupe: { select: CHAMPS_GROUPE } },
+    });
+    return adhesions.map(({ role, groupe }) => ({
+      ...groupe,
+      dateDebut: jour(groupe.dateDebut),
+      dateFin: jour(groupe.dateFin),
+      role,
+    }));
   }
 
   /**
