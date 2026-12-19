@@ -186,6 +186,15 @@ export function useSoldes(groupeId: string) {
   });
 }
 
+/** Qui doit combien à qui, relu avec les soldes après chaque changement de dépense. */
+export function useRemboursements(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.remboursements(groupeId),
+    queryFn: () => api.remboursements(groupeId),
+  });
+}
+
 /** Une dépense du groupe, avec la part de chaque participant. */
 export function useDepense(groupeId: string, depenseId: string) {
   const { client: api } = useSession();

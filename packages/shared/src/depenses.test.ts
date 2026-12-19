@@ -137,7 +137,7 @@ describe('formaterSolde', () => {
 describe('calculerVirements', () => {
   const solde = (id: string, soldeCentimes: number) => ({ id, soldeCentimes });
   const lignes = (soldes: { id: string; soldeCentimes: number }[]) =>
-    calculerVirements(soldes).map((v) => `${v.de.id}→${v.a.id}:${v.montantCentimes}`);
+    calculerVirements(soldes).map((v) => `${v.de.id}→${v.a.id}:${String(v.montantCentimes)}`);
 
   /** Solde de chacun reconstitué depuis les virements : reçu moins versé. */
   const equilibre = (soldes: { id: string; soldeCentimes: number }[]) => {
@@ -175,7 +175,7 @@ describe('calculerVirements', () => {
     for (let essai = 0; essai < 50; essai++) {
       const n = 2 + (essai % 9);
       const soldes = Array.from({ length: n - 1 }, (_, i) =>
-        solde(`P${i}`, (((essai + 1) * (i + 3) * 7919) % 20_001) - 10_000),
+        solde(`P${String(i)}`, (((essai + 1) * (i + 3) * 7919) % 20_001) - 10_000),
       );
       soldes.push(solde('Z', -soldes.reduce((t, s) => t + s.soldeCentimes, 0)));
       expect(equilibre(soldes)).toBe(true);

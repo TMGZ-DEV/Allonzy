@@ -5,6 +5,7 @@ import type {
   ListeDepenses,
   ListeMessages,
   Message,
+  ListeRemboursements,
   ListeSoldes,
   ModificationDepense,
   AdhesionInvitation,
@@ -211,6 +212,14 @@ export class ClientApi {
     return this.requete<ListeSoldes>(`/groupes/${encodeURIComponent(groupeId)}/soldes`, {
       authentifie: true,
     });
+  }
+
+  /** Virements qui soldent les comptes du groupe : qui doit combien à qui. Réservé aux membres. */
+  remboursements(groupeId: string): Promise<ListeRemboursements> {
+    return this.requete<ListeRemboursements>(
+      `/groupes/${encodeURIComponent(groupeId)}/remboursements`,
+      { authentifie: true },
+    );
   }
 
   /**

@@ -470,7 +470,9 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
       a: { utilisateurId: c.id, pseudo: c.pseudo, parti: true },
       montantCentimes: 2601,
     });
-    const net: Record<string, number> = Object.fromEntries(Object.keys(soldes).map((id) => [id, 0]));
+    const net: Record<string, number> = Object.fromEntries(
+      Object.keys(soldes).map((id) => [id, 0]),
+    );
     for (const r of corps.remboursements) {
       net[r.a.utilisateurId] = (net[r.a.utilisateurId] ?? 0) + r.montantCentimes;
       net[r.de.utilisateurId] = (net[r.de.utilisateurId] ?? 0) - r.montantCentimes;

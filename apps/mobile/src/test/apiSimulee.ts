@@ -6,6 +6,8 @@ import {
   type MembreGroupe,
   type Message,
   calculerSoldes,
+  calculerVirements,
+  type ListeRemboursements,
   type ListeSoldes,
   MESSAGES_PAR_PAGE,
   partsEgales,
@@ -314,7 +316,7 @@ export function simulerApi(): ApiSimulee {
           }
           return Promise.resolve(reponse(200, trouvee));
         }
-        const demandeSoldes = /^\/groupes\/([^/]+)\/soldes$/.exec(chemin);
+        const demandeSoldes = /^\/groupes\/([^/]+)\/(soldes|remboursements)$/.exec(chemin);
         if (demandeSoldes) {
           const groupeId = demandeSoldes[1] ?? '';
           const liste = membres.get(groupeId);
@@ -338,7 +340,16 @@ export function simulerApi(): ApiSimulee {
               parti: false,
             })),
           };
-          return Promise.resolve(reponse(200, corps));
+          if (demandeSoldes[2] === 'soldes') return Promise.resolve(reponse(200, corps));
+          const remboursements: ListeRemboursements = {
+            devise: corps.devise,
+            remboursements: calculerVirements(corps.soldes).map(({ de, a, montantCentimes }) => ({
+              de: { utilisateurId: de.utilisateurId, pseudo: de.pseudo, parti: de.parti },
+              a: { utilisateurId: a.utilisateurId, pseudo: a.pseudo, parti: a.parti },
+              montantCentimes,
+            })),
+          };
+          return Promise.resolve(reponse(200, remboursements));
         }
         const messagerie = /^\/groupes\/([^/]+)\/messages$/.exec(chemin);
         if (messagerie) {

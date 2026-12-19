@@ -1,4 +1,4 @@
-// Soldes du groupe (T04.4) dans l'onglet Dépenses : vraies routes, API simulée.
+// Soldes du groupe (T04.4) et remboursements (T04.6) dans l'onglet Dépenses : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -90,5 +90,48 @@ describe('Soldes du groupe', () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-2/depenses' });
     await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
     expect(await screen.findAllByText('Tu n’as pas accès à ce groupe.')).not.toHaveLength(0);
+  });
+});
+
+describe('Remboursements', () => {
+  it('dit qui doit combien à qui, en tutoyant l’utilisateur connecté', async () => {
+    const ZOE = '00000000-0000-4000-8000-00000000000c';
+    api.soldes.set('groupe-1', {
+      devise: 'EUR',
+      soldes: [
+        { utilisateurId: ID_MOI, pseudo: 'lea', soldeCentimes: -1550, parti: false },
+        { utilisateurId: SAM, pseudo: 'sam', soldeCentimes: -2601, parti: false },
+        { utilisateurId: TOM, pseudo: 'tom', soldeCentimes: 6401, parti: true },
+        { utilisateurId: ZOE, pseudo: 'zoe', soldeCentimes: -2250, parti: false },
+      ],
+    });
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+
+    expect(await screen.findByText(/^sam doit 26,01\s€ à tom$/)).toBeTruthy();
+    expect(screen.getByText(/^zoe doit 22,50\s€ à tom$/)).toBeTruthy();
+    expect(screen.getByText(/^Tu dois 15,50\s€ à tom$/)).toBeTruthy();
+    expect(screen.getAllByText('tom a quitté le groupe')).toHaveLength(3);
+  });
+
+  it('suit les nouvelles dépenses et annonce des comptes soldés', async () => {
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+    expect(
+      await screen.findByText('Aucun remboursement à faire : les comptes sont soldés.'),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Dépenses' }));
+    await fireEvent.press(await screen.findByText('Ajouter une dépense'));
+    await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Taxi');
+    await fireEvent.changeText(screen.getByLabelText('Montant'), '10');
+    expect(await screen.findByText('Payé par : lea')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+    expect(await screen.findByText('Taxi')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Soldes' }));
+    // lea a payé 10 € pour trois : sam et tom lui doivent 3,33 € chacun.
+    expect(await screen.findByText(/^sam te doit 3,33\s€$/)).toBeTruthy();
+    expect(screen.getByText(/^tom te doit 3,33\s€$/)).toBeTruthy();
   });
 });
