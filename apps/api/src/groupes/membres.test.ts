@@ -1,4 +1,5 @@
-// Tests de l'ajout (T02.2), de la liste (T02.4) et du retrait (T02.3) des membres,
+// Tests de l'ajout (T02.2), de la liste (T02.4), du retrait (T02.3) des membres, du départ (T02.6)
+// et du transfert du rôle d'administrateur (T02.7),
 // sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
@@ -512,6 +513,120 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
         role: RoleMembre.MEMBRE,
         partiLe: PASSE.partiLe,
       });
+    });
+  });
+
+  describe('transfert du rôle d’administrateur (T02.7)', () => {
+    const transferer = (jeton: string, groupeId: string, corps: object) =>
+      request(app)
+        .post(`/api/v1/groupes/${groupeId}/admin`)
+        .set('Authorization', `Bearer ${jeton}`)
+        .send(corps);
+    const admins = (groupeId: string) =>
+      prisma.membre.findMany({
+        where: { groupeId, role: RoleMembre.ADMIN },
+        select: { utilisateurId: true },
+      });
+
+    it('l’administrateur donne son rôle à un membre actif et redevient simple membre', async () => {
+      const admin = await utilisateur();
+      const membre = await utilisateur();
+      const g = await groupe(admin);
+      await prisma.membre.create({ data: { groupeId: g, utilisateurId: membre.id } });
+
+      const res = await transferer(admin.jeton, g, { utilisateurId: membre.id });
+
+      expect(res.status).toBe(204);
+      expect(await admins(g)).toEqual([{ utilisateurId: membre.id }]);
+      expect(await adhesion(g, admin.id)).toEqual({ role: RoleMembre.MEMBRE, partiLe: null });
+      // L'ancien administrateur peut désormais quitter le groupe, le nouveau non.
+      expect(code(await transferer(admin.jeton, g, { utilisateurId: membre.id }))).toBe(
+        'ADMIN_REQUIS',
+      );
+      expect(
+        (
+          await request(app)
+            .post(`/api/v1/groupes/${g}/quitter`)
+            .set('Authorization', `Bearer ${admin.jeton}`)
+        ).status,
+      ).toBe(204);
+    });
+
+    it('deux transferts simultanés ne laissent qu’un seul administrateur', async () => {
+      const admin = await utilisateur();
+      const b = await utilisateur();
+      const c = await utilisateur();
+      const g = await groupe(admin);
+      await prisma.membre.createMany({
+        data: [
+          { groupeId: g, utilisateurId: b.id },
+          { groupeId: g, utilisateurId: c.id },
+        ],
+      });
+
+      const reponses = await Promise.all([
+        transferer(admin.jeton, g, { utilisateurId: b.id }),
+        transferer(admin.jeton, g, { utilisateurId: c.id }),
+      ]);
+
+      expect(reponses.map((r) => r.status).sort()).toEqual([204, 403]);
+      const restants = await admins(g);
+      expect(restants).toHaveLength(1);
+      expect([b.id, c.id]).toContain(restants[0]?.utilisateurId);
+    });
+
+    it('refuse un destinataire parti, supprimé, d’un autre groupe ou soi-même, sans rien changer', async () => {
+      const admin = await utilisateur();
+      const ancien = await utilisateur();
+      const supprime = await utilisateur({ supprime: true });
+      const ailleurs = await utilisateur();
+      const g = await groupe(admin);
+      await groupe(ailleurs);
+      await prisma.membre.createMany({
+        data: [
+          { groupeId: g, utilisateurId: ancien.id, ...PASSE },
+          { groupeId: g, utilisateurId: supprime.id },
+        ],
+      });
+
+      for (const cible of [ancien.id, supprime.id, ailleurs.id, randomUUID()]) {
+        const res = await transferer(admin.jeton, g, { utilisateurId: cible });
+        expect(res.status).toBe(404);
+        expect(code(res)).toBe('MEMBRE_INCONNU');
+      }
+      const soiMeme = await transferer(admin.jeton, g, { utilisateurId: admin.id });
+      expect(soiMeme.status).toBe(409);
+      expect(code(soiMeme)).toBe('DEJA_ADMIN');
+      expect(await admins(g)).toEqual([{ utilisateurId: admin.id }]);
+    });
+
+    it('refuse un non-administrateur, un non-membre, une requête sans jeton et une entrée invalide', async () => {
+      const admin = await utilisateur();
+      const membre = await utilisateur();
+      const etranger = await utilisateur();
+      const g = await groupe(admin);
+      await prisma.membre.create({ data: { groupeId: g, utilisateurId: membre.id } });
+
+      expect(code(await transferer(membre.jeton, g, { utilisateurId: membre.id }))).toBe(
+        'ADMIN_REQUIS',
+      );
+      expect(code(await transferer(etranger.jeton, g, { utilisateurId: etranger.id }))).toBe(
+        'ACCES_REFUSE',
+      );
+      expect(
+        (await request(app).post(`/api/v1/groupes/${g}/admin`).send({ utilisateurId: membre.id }))
+          .status,
+      ).toBe(401);
+      for (const corps of [
+        {},
+        { utilisateurId: 'pas-un-uuid' },
+        { utilisateurId: membre.id, role: 'ADMIN' },
+      ]) {
+        const res = await transferer(admin.jeton, g, corps);
+        expect(res.status).toBe(400);
+        expect(code(res)).toBe('ENTREE_INVALIDE');
+      }
+      expect(await admins(g)).toEqual([{ utilisateurId: admin.id }]);
     });
   });
 });

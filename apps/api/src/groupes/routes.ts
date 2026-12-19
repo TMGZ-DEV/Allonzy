@@ -1,4 +1,9 @@
-import { schemaAjoutMembre, schemaCreationGroupe, schemaIdentifiant } from '@allonzy/shared';
+import {
+  schemaAjoutMembre,
+  schemaCreationGroupe,
+  schemaIdentifiant,
+  schemaTransfertAdmin,
+} from '@allonzy/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -14,7 +19,8 @@ export interface LimitesGroupes {
   creationParIp: number;
   /**
    * Ajouts de membres par IP et par quart d'heure : freine la recherche de pseudos au hasard.
-   * Les retraits et les départs ont chacun leur propre compteur, avec la même limite.
+   * Les retraits, les départs et les transferts du rôle d'administrateur ont chacun leur propre
+   * compteur, avec la même limite.
    */
   ajoutMembreParIp: number;
   /** Ajouts de membres par compte et par jour : une rotation d'IP ne lève pas cette limite. */
@@ -77,6 +83,22 @@ export function routesGroupes(
       });
       const admin = membreCourant(res);
       await service.retirerMembre(admin.groupeId, utilisateurId(res), params.utilisateurId);
+      res.status(204).end();
+    },
+  );
+
+  // Transfert du rôle d'administrateur à un autre membre actif (T02.7).
+  routes.post(
+    '/:groupeId/admin',
+    limiteur(QUINZE_MINUTES, limites.ajoutMembreParIp),
+    exigerAdmin(prisma),
+    async (req, res) => {
+      const { corps } = entrees(req, {
+        params: z.strictObject({ groupeId: schemaIdentifiant }),
+        corps: schemaTransfertAdmin,
+      });
+      const admin = membreCourant(res);
+      await service.transfererAdmin(admin.groupeId, utilisateurId(res), corps.utilisateurId);
       res.status(204).end();
     },
   );
