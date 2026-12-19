@@ -20,6 +20,7 @@ import {
   type JetonsAcces,
   nouveauJetonRafraichissement,
 } from './jetons';
+import type { ServiceLiensEmail } from './liens-email';
 
 /** Coût bcrypt en production (liste de vérification sécurité : 12 ou plus). */
 export const COUT_BCRYPT = 12;
@@ -59,12 +60,15 @@ export interface OptionsAuth {
   jetonsAcces: JetonsAcces;
   /** Abaissé seulement dans les tests. */
   coutBcrypt?: number;
+  /** Absent (URL_LIENS non configurée) : aucun lien de vérification envoyé à l'inscription. */
+  liensEmail?: ServiceLiensEmail | undefined;
 }
 
 export class ServiceAuth {
   private readonly prisma: PrismaClient;
   private readonly jetonsAcces: JetonsAcces;
   private readonly cout: number;
+  private readonly liensEmail: ServiceLiensEmail | undefined;
   /** Empreinte comparée quand l'e-mail est inconnu : même durée de réponse que pour un vrai compte. */
   private readonly empreinteFactice: Promise<string>;
 
@@ -72,6 +76,7 @@ export class ServiceAuth {
     this.prisma = options.prisma;
     this.jetonsAcces = options.jetonsAcces;
     this.cout = options.coutBcrypt ?? COUT_BCRYPT;
+    this.liensEmail = options.liensEmail;
     this.empreinteFactice = bcrypt.hash(randomBytes(16).toString('hex'), this.cout);
   }
 
@@ -80,17 +85,19 @@ export class ServiceAuth {
    * le client enchaîne avec la connexion, qui échoue sans plus de détail si le compte
    * appartenait à quelqu'un d'autre. Un compte existant (créé par Google ou Apple notamment)
    * n'est jamais modifié : aucun mot de passe ne lui est attribué ici (T15.3) ; seul un lien
-   * envoyé à l'adresse (T15.6) le permettra.
+   * envoyé à l'adresse (T15.6) le permettra. Un compte créé reçoit un lien de vérification de
+   * son adresse, envoyé sans attendre (même durée de réponse que l'e-mail soit pris ou non).
    */
   async inscrire({ email, motDePasse }: Inscription): Promise<void> {
     const motDePasseHash = await bcrypt.hash(motDePasse, this.cout);
     for (let essai = 0; essai < 3; essai++) {
       const pseudo = pseudoProvisoire();
       try {
-        await this.prisma.utilisateur.create({
+        const cree = await this.prisma.utilisateur.create({
           data: { email, motDePasseHash, pseudo, pseudoCle: pseudo },
           select: { id: true },
         });
+        this.liensEmail?.envoyerVerification(cree.id, email);
         return;
       } catch (err) {
         if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {

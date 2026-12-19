@@ -28,7 +28,7 @@ export function descriptionApi(): string {
 export interface OptionsApplication {
   /** Origines web admises par CORS ; vide (défaut) : aucune requête d'un navigateur tiers. */
   originesCors?: readonly string[];
-  /** Pages publiques servies hors de /api/v1 (page de repli des invitations, /.well-known). */
+  /** Pages publiques servies hors de /api/v1 (repli des invitations, /.well-known, liens des e-mails). */
   pages?: Router;
   /** Suivi des plantages : reçoit chaque erreur 500 (absent : coupé, cas du local et des tests). */
   signalerPlantage?: SignalerPlantage;
@@ -59,6 +59,9 @@ export function creerApplication(
   app.disable('x-powered-by');
   app.use(middlewareJournal(logger));
   app.use(helmet());
+  // Pages publiques avant le contrôle d'origine : leurs formulaires (liens des e-mails) sont
+  // envoyés par le navigateur avec l'en-tête Origin de la page ; aucun ne s'appuie sur une session.
+  if (pages) app.use(pages);
   app.use(origineAdmise(new Set(originesCors)));
   // Sans cookie : les jetons passent par l'en-tête Authorization, jamais `credentials`.
   app.use(cors({ origin: [...originesCors], maxAge: 600 }));
@@ -70,7 +73,6 @@ export function creerApplication(
     res.json({ statut: 'ok' });
   });
   monter?.(api);
-  if (pages) app.use(pages);
   app.use('/api/v1', api);
 
   app.use(routeNonTrouvee);

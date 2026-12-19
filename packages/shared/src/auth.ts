@@ -60,10 +60,27 @@ export const schemaConnexionApple = z.strictObject({
   prenom: schemaCreationProfil.shape.prenom,
 });
 
+/** Jeton d'un lien envoyé par e-mail (T15.6) : 32 octets aléatoires en base64url. */
+export const schemaJetonEmail = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Lien invalide');
+
+/** Corps de POST /auth/verifier-email. */
+export const schemaVerificationEmail = z.strictObject({ jeton: schemaJetonEmail });
+
+/** Corps de POST /auth/mot-de-passe-oublie. */
+export const schemaMotDePasseOublie = z.strictObject({ email: schemaEmail });
+
+/** Nouveau mot de passe choisi depuis le lien reçu par e-mail. */
+export const schemaReinitialisation = z.strictObject({
+  jeton: schemaJetonEmail,
+  motDePasse: schemaMotDePasse,
+});
+
 export type Inscription = z.infer<typeof schemaInscription>;
 export type Connexion = z.infer<typeof schemaConnexion>;
 export type ConnexionGoogle = z.infer<typeof schemaConnexionGoogle>;
 export type ConnexionApple = z.input<typeof schemaConnexionApple>;
+export type MotDePasseOublie = z.infer<typeof schemaMotDePasseOublie>;
+export type Reinitialisation = z.infer<typeof schemaReinitialisation>;
 export type CorpsJetonRafraichissement = z.infer<typeof schemaJetonRafraichissement>;
 
 /** Réponse de la connexion et du renouvellement. */

@@ -19,6 +19,12 @@ enum FournisseurIdentite {
   APPLE
 }
 
+/// Objet d'un lien envoyé par e-mail (T15.6).
+enum ObjetJetonEmail {
+  VERIFICATION_EMAIL
+  REINITIALISATION_MOT_DE_PASSE
+}
+
 enum RoleMembre {
   ADMIN
   MEMBRE
@@ -46,8 +52,11 @@ model Utilisateur {
   modifieLe      DateTime  @updatedAt @db.Timestamptz(3)
   /// Compte supprimé (T01.2) : données personnelles effacées, ligne gardée pour les dépenses.
   supprimeLe     DateTime? @db.Timestamptz(3)
+  /// Sessions fermées (T15.6) : les jetons d'accès émis avant cet instant sont refusés.
+  sessionsDepuis DateTime? @db.Timestamptz(3)
 
   jetons      JetonRafraichissement[] @relation("JetonsUtilisateur")
+  jetonsEmail JetonEmail[]
   groupes     Membre[]
   invitations Invitation[]
   identites   IdentiteExterne[]
@@ -118,6 +127,25 @@ model JetonRafraichissement {
 
   @@index([utilisateurId])
   @@index([familleId])
+}
+
+/// Lien à usage unique envoyé par e-mail (T15.6) : vérification de l'adresse ou nouveau mot de passe.
+model JetonEmail {
+  id            String          @id @default(uuid()) @db.Uuid
+  utilisateurId String          @db.Uuid
+  objet         ObjetJetonEmail
+  /// Empreinte SHA-256 du jeton : le jeton lui-même n'est jamais stocké.
+  empreinte     String          @unique @db.Char(64)
+  /// Adresse à laquelle le lien a été envoyé : le lien ne vaut plus si l'adresse du compte change.
+  email         String
+  creeLe        DateTime        @default(now()) @db.Timestamptz(3)
+  expireLe      DateTime        @db.Timestamptz(3)
+  /// Renseigné au premier usage (ou quand un autre lien du même objet est utilisé) : refusé ensuite.
+  utiliseLe     DateTime?       @db.Timestamptz(3)
+
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@index([utilisateurId])
 }
 
 /// Lien d'invitation à un groupe (T14.4). Un seul lien actif par groupe : régénérer remplace l'ancien.

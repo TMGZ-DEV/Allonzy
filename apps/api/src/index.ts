@@ -1,9 +1,13 @@
 import { createServer } from 'node:http';
 
+import { Router } from 'express';
+
 import { creerApplication } from './application';
 import { VerificateurApple } from './auth/apple';
 import { VerificateurGoogle } from './auth/google';
 import { JetonsAcces } from './auth/jetons';
+import { controleSession, ServiceLiensEmail } from './auth/liens-email';
+import { pagesCompte } from './auth/pages';
 import { LIMITES_PAR_DEFAUT, routesAuth } from './auth/routes';
 import { ServiceAuth } from './auth/service';
 import { creerClientPrisma } from './base';
@@ -13,6 +17,7 @@ import { ServiceInvitations } from './invitations/service';
 import { ServiceProfil } from './profil/service';
 import { routesProfil } from './profil/routes';
 import { chargerConfig, ErreurConfiguration } from './config';
+import { creerExpediteur } from './emails/expediteur';
 import { creerJournal } from './journal';
 import { creerSuiviPlantages, surveillerProcessus } from './plantages';
 import { creerTempsReel } from './temps-reel/serveur';
@@ -28,8 +33,26 @@ try {
   const suiviPlantages = creerSuiviPlantages(config, logger);
   if (suiviPlantages) surveillerProcessus(suiviPlantages, logger);
   const prisma = creerClientPrisma(config.DATABASE_URL);
-  const jetonsAcces = new JetonsAcces(config.JWT_SECRET);
-  const serviceAuth = new ServiceAuth({ prisma, jetonsAcces });
+  const jetonsAcces = new JetonsAcces(config.JWT_SECRET, controleSession(prisma));
+  // Les liens des e-mails mènent aux pages /compte/… de cette API : sans URL_LIENS, pas de lien.
+  const liensEmail = config.URL_LIENS
+    ? new ServiceLiensEmail({
+        prisma,
+        expediteur: creerExpediteur(config, logger),
+        urlLiens: config.URL_LIENS,
+        logger,
+      })
+    : undefined;
+  if (!liensEmail) logger.warn('URL_LIENS absente : ni vérification d’adresse ni mot de passe oublié');
+  const serviceAuth = new ServiceAuth({ prisma, jetonsAcces, liensEmail });
+  const pages = Router();
+  pages.use(
+    pagesInvitation({
+      appleTeamId: config.APPLE_TEAM_ID,
+      empreintesAndroid: config.ANDROID_EMPREINTES_SHA256,
+    }),
+  );
+  if (liensEmail) pages.use(pagesCompte(liensEmail, LIMITES_PAR_DEFAUT.liensParIp));
   const app = creerApplication(
     logger,
     (api) => {
@@ -41,7 +64,10 @@ try {
         config.APPLE_CLIENT_IDS.length > 0
           ? new VerificateurApple(config.APPLE_CLIENT_IDS)
           : undefined;
-      api.use('/auth', routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google, apple));
+      api.use(
+        '/auth',
+        routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google, apple, liensEmail),
+      );
       api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
       api.use(
         routesInvitations(
@@ -54,10 +80,7 @@ try {
     {
       originesCors: config.CORS_ORIGINES,
       signalerPlantage: suiviPlantages?.signaler,
-      pages: pagesInvitation({
-        appleTeamId: config.APPLE_TEAM_ID,
-        empreintesAndroid: config.ANDROID_EMPREINTES_SHA256,
-      }),
+      pages,
     },
   );
   app.set('trust proxy', config.TRUST_PROXY);

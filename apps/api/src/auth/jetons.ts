@@ -11,10 +11,20 @@ const EMETTEUR = 'allonzy-api';
 const AUDIENCE = 'allonzy-mobile';
 const ALGORITHME = 'HS256';
 
+/**
+ * Dit si une session est encore ouverte : compte non supprimé et jeton émis après la dernière
+ * fermeture des sessions (réinitialisation du mot de passe). `emisLe` : secondes depuis l'epoch.
+ */
+export type ControleSession = (utilisateurId: string, emisLe: number) => Promise<boolean>;
+
 export class JetonsAcces {
   private readonly cle: Uint8Array;
 
-  constructor(secret: string) {
+  /** Sans `controleSession`, un jeton bien signé et non expiré suffit (tests unitaires). */
+  constructor(
+    secret: string,
+    private readonly controleSession?: ControleSession,
+  ) {
     this.cle = new TextEncoder().encode(secret);
   }
 
@@ -44,6 +54,11 @@ export class JetonsAcces {
         requiredClaims: ['sub', 'exp'],
       });
       if (!payload.sub || payload.exp === undefined) return null;
+      if (this.controleSession) {
+        // Jeton sans date d'émission : impossible de le situer avant ou après une fermeture.
+        if (payload.iat === undefined) return null;
+        if (!(await this.controleSession(payload.sub, payload.iat))) return null;
+      }
       return { utilisateurId: payload.sub, expireLe: payload.exp * 1000 };
     } catch {
       return null;
