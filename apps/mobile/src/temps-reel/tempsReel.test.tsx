@@ -1,4 +1,4 @@
-import { CHEMIN_TEMPS_REEL } from '@allonzy/shared';
+import { CHEMIN_TEMPS_REEL, type Message } from '@allonzy/shared';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { useQuery } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -48,6 +48,7 @@ describe('ConnexionTempsReel', () => {
     resynchroniser: jest.Mock<() => void>;
     groupeRetire: jest.Mock<(id: string) => void>;
     groupeAjoute: jest.Mock<(id: string) => void>;
+    messageRecu: jest.Mock<(message: Message) => void>;
   };
 
   beforeEach(() => {
@@ -56,7 +57,12 @@ describe('ConnexionTempsReel', () => {
     // Le jeton courant, puis un nouveau à chaque renouvellement.
     jetons = ['acces-1'];
     renouvellements = [];
-    rappels = { resynchroniser: jest.fn(), groupeRetire: jest.fn(), groupeAjoute: jest.fn() };
+    rappels = {
+      resynchroniser: jest.fn(),
+      groupeRetire: jest.fn(),
+      groupeAjoute: jest.fn(),
+      messageRecu: jest.fn(),
+    };
   });
 
   afterEach(() => {
@@ -242,6 +248,30 @@ describe('ConnexionTempsReel', () => {
     expect(rappels.groupeAjoute).not.toHaveBeenCalled();
     serveur.socket.recevoir('groupe:ajoute', { groupeId: G1 });
     expect(rappels.groupeAjoute).toHaveBeenCalledWith(G1);
+  });
+
+  it('nouveau message : transmis au cache seulement s’il est valide et d’un salon rejoint', async () => {
+    serveur.jetonsValides.add('acces-1');
+    const connexion = connecter();
+    await attendre();
+    const quitter = connexion.rejoindreGroupe(G1);
+    const message: Message = {
+      id: G2,
+      groupeId: G1,
+      contenu: 'On réserve le tram 28 ?',
+      creeLe: '2027-04-13T09:41:00.000Z',
+      auteur: { utilisateurId: G2, pseudo: 'hugo' },
+    };
+
+    serveur.socket.recevoir('message:nouveau', { ...message, contenu: '' });
+    serveur.socket.recevoir('message:nouveau', { ...message, groupeId: G2 });
+    expect(rappels.messageRecu).not.toHaveBeenCalled();
+    serveur.socket.recevoir('message:nouveau', message);
+    expect(rappels.messageRecu).toHaveBeenCalledWith(message);
+
+    quitter();
+    serveur.socket.recevoir('message:nouveau', message);
+    expect(rappels.messageRecu).toHaveBeenCalledTimes(1);
   });
 
   it('salon refusé (plus membre) : traité comme un retrait', async () => {

@@ -2,6 +2,8 @@ import {
   CHEMIN_TEMPS_REEL,
   type EvenementsClient,
   type EvenementsServeur,
+  type Message,
+  schemaMessage,
   schemaSalonGroupe,
 } from '@allonzy/shared';
 import { io, type ManagerOptions, type Socket, type SocketOptions } from 'socket.io-client';
@@ -22,6 +24,8 @@ export interface RappelsTempsReel {
   groupeRetire: (groupeId: string) => void;
   /** Un administrateur a ajouté l'utilisateur à un groupe. */
   groupeAjoute: (groupeId: string) => void;
+  /** Nouveau message dans un groupe dont le salon est rejoint. */
+  messageRecu: (message: Message) => void;
 }
 
 /** Délai avant un nouvel essai quand le serveur refuse même un jeton tout juste renouvelé. */
@@ -176,6 +180,11 @@ export class ConnexionTempsReel {
     this.socket.on('groupe:ajoute', (corps) => {
       const lu = schemaSalonGroupe.safeParse(corps);
       if (lu.success) this.rappels.groupeAjoute(lu.data.groupeId);
+    });
+    this.socket.on('message:nouveau', (corps) => {
+      // Relu comme toute entrée : un message mal formé ou d'un salon quitté est ignoré.
+      const lu = schemaMessage.safeParse(corps);
+      if (lu.success && this.groupes.has(lu.data.groupeId)) this.rappels.messageRecu(lu.data);
     });
   }
 

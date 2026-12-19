@@ -58,3 +58,17 @@ export function aujourdhuiAffiche(maintenant = new Date()): string {
   const deux = (n: number) => String(n).padStart(2, '0');
   return `${deux(maintenant.getDate())}/${deux(maintenant.getMonth() + 1)}/${String(maintenant.getFullYear())}`;
 }
+
+/**
+ * Horodatage d'un message (instant ISO UTC) dans l'heure locale de l'appareil : « 18:02 » le jour
+ * même, « 13 avr. 18:02 » un autre jour de l'année, « 13 avr. 2026 18:02 » une autre année.
+ */
+export function horodatageAffiche(instant: string, maintenant = new Date()): string {
+  const date = new Date(instant);
+  const deux = (n: number) => String(n).padStart(2, '0');
+  const heure = `${deux(date.getHours())}:${deux(date.getMinutes())}`;
+  if (aujourdhui(date) === aujourdhui(maintenant)) return heure;
+  const jour = `${String(date.getDate())} ${MOIS[date.getMonth()] ?? ''}`;
+  if (date.getFullYear() === maintenant.getFullYear()) return `${jour} ${heure}`;
+  return `${jour} ${String(date.getFullYear())} ${heure}`;
+}

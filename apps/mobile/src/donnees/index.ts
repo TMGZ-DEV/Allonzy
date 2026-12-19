@@ -4,6 +4,7 @@ export { creerClientRequetes, doitReessayer, messageErreur } from './clientReque
 export { EtatRequete } from './EtatRequete';
 export { FournisseurDonnees, suivrePremierPlan } from './FournisseurDonnees';
 export {
+  ajouterMessageAuCache,
   useAccepterInvitation,
   useAjouterMembre,
   useRetirerMembre,
@@ -14,9 +15,11 @@ export {
   useModifierProfil,
   useDepense,
   useDepenses,
+  useEnvoyerMessage,
   useGenererInvitation,
   useMembres,
   useMesGroupes,
+  useMessages,
   useMoi,
   useSoldes,
   useSupprimerDepense,
