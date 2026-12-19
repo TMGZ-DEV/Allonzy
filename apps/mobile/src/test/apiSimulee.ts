@@ -1,5 +1,5 @@
 // API d'authentification simulée en mémoire pour les tests (aucun appel réseau).
-import type { Groupe, Profil } from '@allonzy/shared';
+import type { Groupe, MembreGroupe, Profil } from '@allonzy/shared';
 import { jest } from '@jest/globals';
 
 interface Corps extends Partial<Profil> {
@@ -32,6 +32,8 @@ export interface ApiSimulee {
   pseudosExistants: Set<string>;
   /** Ajouts reçus par POST /groupes/:id/membres : [groupeId, pseudo]. */
   membresAjoutes: [string, string][];
+  /** Membres renvoyés par GET /groupes/:id/membres ; groupe absent : accès refusé (403). */
+  membres: Map<string, MembreGroupe[]>;
   /** Liens créés par POST /groupes/:id/invitation (id du groupe, dans l'ordre). */
   liensCrees: string[];
   /** L'utilisateur simulé n'est pas administrateur : invitations et ajouts refusés (403). */
@@ -63,6 +65,7 @@ export function simulerApi(): ApiSimulee {
   };
   const pseudosExistants = new Set<string>();
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
+  const membres: ApiSimulee['membres'] = new Map();
   const liensCrees: string[] = [];
   const invitations: ApiSimulee['invitations'] = new Map();
   const groupes: ApiSimulee['groupes'] = [];
@@ -174,6 +177,16 @@ export function simulerApi(): ApiSimulee {
           if (!accesValides.has(auth.replace('Bearer ', ''))) {
             return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
           }
+          const groupeId = action[1] ?? '';
+          // Lecture des membres : ouverte à tout membre, administrateur ou non.
+          if (action[2] === 'membres' && (init?.method ?? 'GET') === 'GET') {
+            const liste = membres.get(groupeId);
+            return Promise.resolve(
+              liste
+                ? reponse(200, [...liste])
+                : erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'),
+            );
+          }
           if (etat.pasAdmin) {
             return Promise.resolve(
               erreur(
@@ -183,7 +196,6 @@ export function simulerApi(): ApiSimulee {
               ),
             );
           }
-          const groupeId = action[1] ?? '';
           if (action[2] === 'invitation') {
             liensCrees.push(groupeId);
             const code = `code-${String(liensCrees.length)}`;
@@ -207,6 +219,7 @@ export function simulerApi(): ApiSimulee {
             );
           }
           membresAjoutes.push([groupeId, pseudo.toLowerCase()]);
+          membres.get(groupeId)?.push({ utilisateurId: `u-${pseudo}`, pseudo, role: 'MEMBRE' });
           return Promise.resolve(reponse(201, { utilisateurId: `u-${pseudo}`, pseudo }));
         }
         const invitation = /^\/invitations\/([^/]+)\/accepter$/.exec(chemin);
@@ -243,6 +256,7 @@ export function simulerApi(): ApiSimulee {
     groupes,
     pseudosExistants,
     membresAjoutes,
+    membres,
     liensCrees,
     get pasAdmin() {
       return etat.pasAdmin;

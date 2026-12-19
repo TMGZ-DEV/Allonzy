@@ -59,6 +59,15 @@ export function useGenererInvitation(groupeId: string) {
   return useMutation({ mutationFn: () => api.genererInvitation(groupeId) });
 }
 
+/** Membres actifs du groupe, l'administrateur en tête. */
+export function useMembres(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.membres(groupeId),
+    queryFn: () => api.membres(groupeId),
+  });
+}
+
 /** Ajout d'un membre par pseudo : le détail du groupe (ses membres) est à relire. */
 export function useAjouterMembre(groupeId: string) {
   const { client: api } = useSession();

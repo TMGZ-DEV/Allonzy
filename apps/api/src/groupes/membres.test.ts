@@ -227,7 +227,9 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
 
   describe('liste des membres (T02.4)', () => {
     const lister = (jeton: string, groupeId: string) =>
-      request(app).get(`/api/v1/groupes/${groupeId}/membres`).set('Authorization', `Bearer ${jeton}`);
+      request(app)
+        .get(`/api/v1/groupes/${groupeId}/membres`)
+        .set('Authorization', `Bearer ${jeton}`);
 
     it('montre les membres actifs, l’administrateur en tête, sans les partis ni les supprimés', async () => {
       const admin = await utilisateur();
@@ -252,11 +254,13 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
       const res = await lister(b.jeton, g);
 
       expect(res.status).toBe(200);
-      // Pseudos U<n> : tri par pseudo, après l'administrateur.
-      const attendus = [admin, ...[a, b].sort((x, y) => x.pseudo.localeCompare(y.pseudo))];
+      // L'administrateur en tête, puis les membres par pseudo (en minuscules).
+      const membres = [a, b].sort((x, y) =>
+        x.pseudo.toLowerCase().localeCompare(y.pseudo.toLowerCase()),
+      );
       expect(res.body as MembreGroupe[]).toEqual([
         { utilisateurId: admin.id, pseudo: admin.pseudo, role: 'ADMIN' },
-        ...attendus.slice(1).map((m) => ({ utilisateurId: m.id, pseudo: m.pseudo, role: 'MEMBRE' })),
+        ...membres.map((m) => ({ utilisateurId: m.id, pseudo: m.pseudo, role: 'MEMBRE' })),
       ]);
     });
 
