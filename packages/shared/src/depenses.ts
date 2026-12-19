@@ -73,6 +73,13 @@ export const schemaCreationDepense = z.strictObject({
 });
 export type CreationDepense = z.input<typeof schemaCreationDepense>;
 
+/**
+ * Corps de PUT /groupes/:groupeId/depenses/:depenseId : la dépense entière, comme à la
+ * création. Sans date, la dépense garde la sienne. La devise reste celle de la dépense.
+ */
+export const schemaModificationDepense = schemaCreationDepense;
+export type ModificationDepense = CreationDepense;
+
 /** Part d'un participant dans une dépense. */
 export interface PartDepense {
   utilisateurId: string;
@@ -89,6 +96,8 @@ export interface Depense {
   date: string;
   payeur: { utilisateurId: string; pseudo: string };
   participants: PartDepense[];
+  /** L'utilisateur connecté peut la modifier ou la supprimer : il l'a saisie, ou il est administrateur. */
+  peutModifier: boolean;
 }
 
 /** Réponse de GET /groupes/:groupeId/depenses : la plus récente d'abord. */
