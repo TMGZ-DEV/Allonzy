@@ -127,6 +127,23 @@ describe('messagerie du groupe', () => {
     expect(api.messagesRecus).toEqual([[GROUPE, 'Rendez-vous à 9 h']]);
   });
 
+  it('réponse perdue après enregistrement : « Réessayer » ne double pas le message', async () => {
+    api.messagerieEnPanne = 'reponsePerdue';
+    await ouvrir();
+    await screen.findByText('Aucun message');
+    await ecrire('Billets pris');
+    await fireEvent.press(screen.getByText('Envoyer'));
+    expect(await screen.findByText('Non envoyé · Réessayer')).toBeTruthy();
+
+    api.messagerieEnPanne = false;
+    await fireEvent.press(screen.getByText('Non envoyé · Réessayer'));
+    await waitFor(() => {
+      expect(screen.queryByText('Non envoyé · Réessayer')).toBeNull();
+    });
+    expect(screen.getAllByText('Billets pris')).toHaveLength(1);
+    expect(api.messages.get(GROUPE)).toHaveLength(1);
+  });
+
   it('reçoit en direct le message d’un autre membre, sans rechargement', async () => {
     await ouvrir();
     await screen.findByText('Aucun message');

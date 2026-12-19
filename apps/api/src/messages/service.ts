@@ -1,6 +1,7 @@
 import { type ListeMessages, type Message, MESSAGES_PAR_PAGE } from '@allonzy/shared';
 
-import type { PrismaClient } from '../base';
+import { Prisma, type PrismaClient } from '../base';
+import { ErreurApi } from '../erreurs';
 
 /** Champs lus pour renvoyer un message : de l'auteur, seulement son identifiant et son pseudo. */
 const SELECTION = {
@@ -44,13 +45,35 @@ export class ServiceMessages {
     private readonly options: OptionsMessages = {},
   ) {}
 
-  async envoyer(groupeId: string, auteurId: string, contenu: string): Promise<Message> {
-    const message = versMessage(
-      await this.prisma.message.create({
-        data: { groupeId, auteurId, contenu },
+  /**
+   * Enregistre puis diffuse un message. Nouvel essai avec le même `id` par le même auteur dans le
+   * même groupe : le message déjà enregistré est renvoyé, sans doublon ni nouvelle diffusion.
+   */
+  async envoyer(
+    groupeId: string,
+    auteurId: string,
+    envoi: { id?: string; contenu: string },
+  ): Promise<Message> {
+    let cree: MessageLu;
+    try {
+      cree = await this.prisma.message.create({
+        data: { id: envoi.id, groupeId, auteurId, contenu: envoi.contenu },
         select: SELECTION,
-      }),
-    );
+      });
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
+        throw err;
+      }
+      const existant = await this.prisma.message.findUnique({
+        where: { id: envoi.id },
+        select: SELECTION,
+      });
+      if (existant?.groupeId === groupeId && existant.auteur.id === auteurId) {
+        return versMessage(existant);
+      }
+      throw new ErreurApi(409, 'IDENTIFIANT_PRIS', 'Cet identifiant de message est déjà pris.');
+    }
+    const message = versMessage(cree);
     this.options.surMessage?.(message);
     return message;
   }

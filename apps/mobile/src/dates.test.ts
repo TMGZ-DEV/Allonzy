@@ -1,3 +1,5 @@
+import { describe, expect, it } from '@jest/globals';
+
 import { horodatageAffiche } from './dates';
 
 describe('horodatageAffiche', () => {

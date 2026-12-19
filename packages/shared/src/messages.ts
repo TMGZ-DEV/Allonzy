@@ -8,8 +8,13 @@ export const MESSAGE_MAX = 2000;
 /** Messages renvoyés par GET /groupes/:groupeId/messages : les plus récents. */
 export const MESSAGES_PAR_PAGE = 50;
 
-/** Corps de POST /groupes/:groupeId/messages. Un message vide (ou fait d'espaces) est refusé. */
+/**
+ * Corps de POST /groupes/:groupeId/messages. Un message vide (ou fait d'espaces) est refusé.
+ * `id` : UUID choisi par le client et repris au nouvel essai, pour qu'un envoi arrivé dont la
+ * réponse s'est perdue ne soit pas enregistré deux fois. Absent : l'API en choisit un.
+ */
 export const schemaEnvoiMessage = z.strictObject({
+  id: schemaIdentifiant.optional(),
   contenu: z
     .string('Écris un message')
     .trim()

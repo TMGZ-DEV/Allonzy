@@ -1,6 +1,7 @@
 import { MESSAGE_MAX, type Message, schemaEnvoiMessage } from '@allonzy/shared';
+import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,7 +10,11 @@ import { EtatRequete, useEnvoyerMessage, useMessages, useMoi } from '../../../..
 import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
 import { useTheme } from '../../../../theme';
 
-/** Message tapé par l'utilisateur, affiché pendant son envoi ou après un échec. */
+/**
+ * Message tapé par l'utilisateur, affiché pendant son envoi ou après un échec. `cle` est aussi
+ * l'identifiant envoyé à l'API, repris par « Réessayer » : un envoi arrivé dont la réponse
+ * s'est perdue n'est pas enregistré deux fois.
+ */
 interface EnAttente {
   cle: string;
   contenu: string;
@@ -33,7 +38,6 @@ export default function OngletMessages() {
   const { mutateAsync: envoyerMessage } = useEnvoyerMessage(id);
   const [saisie, setSaisie] = useState('');
   const [enAttente, setEnAttente] = useState<EnAttente[]>([]);
-  const compteur = useRef(0);
 
   const changerEtat = useCallback((cle: string, etat: EtatEnvoi | null) => {
     setEnAttente((liste) =>
@@ -46,7 +50,7 @@ export default function OngletMessages() {
   const envoyer = useCallback(
     (contenu: string, cle: string) => {
       // Une promesse par envoi : plusieurs messages peuvent partir à la suite.
-      envoyerMessage({ contenu })
+      envoyerMessage({ id: cle, contenu })
         .then(() => {
           changerEtat(cle, null);
         })
@@ -60,8 +64,7 @@ export default function OngletMessages() {
   const lu = schemaEnvoiMessage.safeParse({ contenu: saisie });
   const soumettre = () => {
     if (!lu.success) return;
-    compteur.current += 1;
-    const cle = `attente-${String(compteur.current)}`;
+    const cle = randomUUID();
     setEnAttente((liste) => [...liste, { cle, contenu: lu.data.contenu, etat: 'envoi' }]);
     setSaisie('');
     envoyer(lu.data.contenu, cle);
@@ -157,14 +160,16 @@ interface ConversationProps {
 /** Liste inversée : elle s'ouvre sur les derniers messages, et les nouveaux arrivent en bas. */
 function Conversation({ messages, enAttente, moiId, onReessayer }: ConversationProps) {
   const theme = useTheme();
-  const elements = useMemo<ElementConversation[]>(
-    () =>
-      [
-        ...messages.map((message): ElementConversation => ({ type: 'message', message })),
-        ...enAttente.map((attente): ElementConversation => ({ type: 'attente', attente })),
-      ].reverse(),
-    [messages, enAttente],
-  );
+  const elements = useMemo<ElementConversation[]>(() => {
+    // Le temps réel peut livrer le message avant la réponse de l'envoi : pas de double bulle.
+    const recus = new Set(messages.map((m) => m.id));
+    return [
+      ...messages.map((message): ElementConversation => ({ type: 'message', message })),
+      ...enAttente
+        .filter((attente) => !recus.has(attente.cle))
+        .map((attente): ElementConversation => ({ type: 'attente', attente })),
+    ].reverse();
+  }, [messages, enAttente]);
   return (
     <FlatList
       inverted

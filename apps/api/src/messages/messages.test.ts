@@ -236,6 +236,33 @@ describe.skipIf(!url)('messagerie d’un groupe (allonzy_test)', () => {
     expect(await prisma.message.count({ where: { groupeId: g } })).toBe(1);
   });
 
+  it('un nouvel essai avec le même identifiant ne crée ni doublon ni nouvelle diffusion', async () => {
+    const [a, b] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([a, b]);
+    const autre = await groupe([a]);
+    const { socket } = await rejoindre(b, g);
+    const chezB = recus(socket);
+    const id = randomUUID();
+
+    const premier = await envoyer(a.jeton, g, { id, contenu: 'On part à 8 h' });
+    expect(premier.status).toBe(201);
+    expect((premier.body as Message).id).toBe(id);
+    const second = await envoyer(a.jeton, g, { id, contenu: 'On part à 8 h' });
+    expect(second.status).toBe(201);
+    expect(second.body).toEqual(premier.body);
+    expect(await prisma.message.count({ where: { groupeId: g } })).toBe(1);
+
+    // Même identifiant par un autre auteur ou dans un autre groupe : refusé, sans rien révéler.
+    expect(code(await envoyer(b.jeton, g, { id, contenu: 'Pirate' }))).toBe('IDENTIFIANT_PRIS');
+    expect(code(await envoyer(a.jeton, autre, { id, contenu: 'Ailleurs' }))).toBe(
+      'IDENTIFIANT_PRIS',
+    );
+    expect(await prisma.message.count({ where: { id } })).toBe(1);
+
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect(chezB.map((m) => m.id)).toEqual([id]);
+  });
+
   it('réserve l’envoi et la lecture aux membres actifs du groupe', async () => {
     const [a, parti, etranger] = [await utilisateur(), await utilisateur(), await utilisateur()];
     const g = await groupe([a], [parti]);

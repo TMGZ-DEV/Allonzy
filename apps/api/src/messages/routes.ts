@@ -33,9 +33,7 @@ export function routesMessages(
       const { corps } = entrees(req, { params, corps: schemaEnvoiMessage });
       res
         .status(201)
-        .json(
-          await service.envoyer(membreCourant(res).groupeId, utilisateurId(res), corps.contenu),
-        );
+        .json(await service.envoyer(membreCourant(res).groupeId, utilisateurId(res), corps));
     },
   );
 
