@@ -41,6 +41,12 @@ export function useMoi() {
   });
 }
 
+/** Suppression du compte (T01.2) : la session se ferme, le cache est vidé à la déconnexion. */
+export function useSupprimerCompte() {
+  const { supprimerCompte } = useSession();
+  return useMutation({ mutationFn: () => supprimerCompte() });
+}
+
 /** Création du profil : met à jour la session puis rafraîchit l'utilisateur connecté. */
 export function useCreerProfil() {
   const { creerProfil } = useSession();

@@ -14,6 +14,7 @@ export {
   useCreerProfil,
   useModifierDepense,
   useModifierProfil,
+  useSupprimerCompte,
   useDepense,
   useDepenses,
   useEnvoyerMessage,

@@ -141,6 +141,17 @@ export class ClientApi {
     }
   }
 
+  /**
+   * Supprime le compte (T01.2) puis efface les jetons locaux : le serveur a déjà fermé
+   * toutes les sessions, pas besoin d'appeler la déconnexion.
+   */
+  async supprimerCompte(): Promise<void> {
+    await this.requete<undefined>('/profil', { methode: 'DELETE', authentifie: true });
+    this.generation += 1;
+    this.jetonAcces = null;
+    await this.stockage.effacer();
+  }
+
   moi(): Promise<UtilisateurConnecte> {
     return this.requete<UtilisateurConnecte>('/auth/moi', { authentifie: true });
   }

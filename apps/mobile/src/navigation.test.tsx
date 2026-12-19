@@ -395,6 +395,44 @@ describe('Navigation', () => {
     expect(await SecureStore.getItemAsync(CLE)).toBeNull();
   });
 
+  describe('suppression du compte', () => {
+    async function surConfirmation() {
+      await seConnecter();
+      await fireEvent.press(screen.getByText('Mon profil'));
+      expect(await screen.findByText('lea')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Supprimer mon compte'));
+      expect(await screen.findByText('Supprimer ton compte ?')).toBeTruthy();
+    }
+
+    it('demande confirmation, supprime puis revient à l’accueil déconnecté', async () => {
+      await surConfirmation();
+      expect(api.comptesSupprimes).toBe(0);
+      await fireEvent.press(screen.getByText('Oui, supprimer mon compte'));
+      expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
+      expect(screen).toHavePathname('/bienvenue');
+      expect(api.comptesSupprimes).toBe(1);
+      expect(api.appels()).not.toContain('/auth/deconnexion');
+      expect(await SecureStore.getItemAsync(CLE)).toBeNull();
+    });
+
+    it('annule sans rien envoyer', async () => {
+      await surConfirmation();
+      await fireEvent.press(screen.getByText('Annuler'));
+      expect(screen.queryByText('Supprimer ton compte ?')).toBeNull();
+      expect(screen.getByText('Supprimer mon compte')).toBeTruthy();
+      expect(api.comptesSupprimes).toBe(0);
+    });
+
+    it('affiche l’erreur et garde la session si la suppression échoue', async () => {
+      api.suppressionEnPanne = true;
+      await surConfirmation();
+      await fireEvent.press(screen.getByText('Oui, supprimer mon compte'));
+      expect(await screen.findByText('Une erreur est survenue.')).toBeTruthy();
+      expect(screen.getByText('Supprimer ton compte ?')).toBeTruthy();
+      expect(await SecureStore.getItemAsync(CLE)).not.toBeNull();
+    });
+  });
+
   describe('modification du profil', () => {
     async function surEdition() {
       api.profil = { pseudo: 'lea', prenom: 'Léa', bio: 'En route !' };
