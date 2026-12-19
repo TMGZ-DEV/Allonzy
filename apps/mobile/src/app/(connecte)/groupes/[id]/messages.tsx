@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ErreurClientApi } from '../../../../api';
 import { Bouton, EtatVide, Texte } from '../../../../composants';
 import { EtatRequete, useEnvoyerMessage, useMessages, useMoi } from '../../../../donnees';
 import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
@@ -54,8 +55,15 @@ export default function OngletMessages() {
         .then(() => {
           changerEtat(cle, null);
         })
-        .catch(() => {
-          changerEtat(cle, 'echec');
+        .catch((err: unknown) => {
+          // Réseau, serveur ou trop de requêtes : un nouvel essai peut passer. Sinon (message
+          // refusé, membre retiré…), réessayer échouerait toujours : on propose de retirer.
+          const passager =
+            !(err instanceof ErreurClientApi) ||
+            err.statut === 0 ||
+            err.statut === 429 ||
+            err.statut >= 500;
+          changerEtat(cle, passager ? 'echec' : { refus: err.message });
         });
     },
     [envoyerMessage, changerEtat],
@@ -73,6 +81,12 @@ export default function OngletMessages() {
   const reessayer = (attente: EnAttente) => {
     changerEtat(attente.cle, 'envoi');
     envoyer(attente.contenu, attente.cle);
+  };
+
+  /** Abandonne un message refusé ; son texte revient dans la zone de saisie si elle est vide. */
+  const retirer = (attente: EnAttente) => {
+    changerEtat(attente.cle, null);
+    setSaisie((actuelle) => actuelle || attente.contenu);
   };
 
   return (
@@ -102,6 +116,7 @@ export default function OngletMessages() {
                 enAttente={enAttente}
                 moiId={moiId}
                 onReessayer={reessayer}
+                onRetirer={retirer}
               />
             )
           }
@@ -155,10 +170,11 @@ interface ConversationProps {
   enAttente: EnAttente[];
   moiId: string | undefined;
   onReessayer: (attente: EnAttente) => void;
+  onRetirer: (attente: EnAttente) => void;
 }
 
 /** Liste inversée : elle s'ouvre sur les derniers messages, et les nouveaux arrivent en bas. */
-function Conversation({ messages, enAttente, moiId, onReessayer }: ConversationProps) {
+function Conversation({ messages, enAttente, moiId, onReessayer, onRetirer }: ConversationProps) {
   const theme = useTheme();
   const elements = useMemo<ElementConversation[]>(() => {
     // Le temps réel peut livrer le message avant la réponse de l'envoi : pas de double bulle.
@@ -193,6 +209,9 @@ function Conversation({ messages, enAttente, moiId, onReessayer }: ConversationP
             etat={item.attente.etat}
             onReessayer={() => {
               onReessayer(item.attente);
+            }}
+            onRetirer={() => {
+              onRetirer(item.attente);
             }}
           />
         )

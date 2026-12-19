@@ -4,8 +4,11 @@ import { Texte } from '../composants';
 import { horodatageAffiche } from '../dates';
 import { useTheme } from '../theme';
 
-/** État d'un message de l'utilisateur pas encore enregistré par l'API. */
-export type EtatEnvoi = 'envoi' | 'echec';
+/**
+ * État d'un message de l'utilisateur pas encore enregistré par l'API : en cours, échec passager
+ * (réseau, serveur : « Réessayer ») ou refus définitif (« Retirer », avec le motif de l'API).
+ */
+export type EtatEnvoi = 'envoi' | 'echec' | { refus: string };
 
 export interface BulleProps {
   contenu: string;
@@ -17,13 +20,14 @@ export interface BulleProps {
   moi: boolean;
   etat?: EtatEnvoi;
   onReessayer?: () => void;
+  onRetirer?: () => void;
 }
 
 /**
  * Bulle de la messagerie (maquette docs/design/maquettes/messagerie.svg) : « Hugo · 18:02 »
  * au-dessus des messages des autres, « 09:43 · Envoyé » sous les siens.
  */
-export function Bulle({ contenu, creeLe, auteur, moi, etat, onReessayer }: BulleProps) {
+export function Bulle({ contenu, creeLe, auteur, moi, etat, onReessayer, onRetirer }: BulleProps) {
   const theme = useTheme();
   const heure = creeLe ? horodatageAffiche(creeLe) : '';
   return (
@@ -52,7 +56,18 @@ export function Bulle({ contenu, creeLe, auteur, moi, etat, onReessayer }: Bulle
         </Texte>
       </View>
       {moi &&
-        (etat === 'echec' ? (
+        (typeof etat === 'object' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Non envoyé : ${etat.refus} Retirer`}
+            onPress={onRetirer}
+            hitSlop={theme.espacements.m}
+          >
+            <Texte variante="legende" couleur="erreur">
+              {`Non envoyé : ${etat.refus} · Retirer`}
+            </Texte>
+          </Pressable>
+        ) : etat === 'echec' ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Non envoyé, réessayer"

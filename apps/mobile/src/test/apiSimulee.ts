@@ -72,9 +72,10 @@ export interface ApiSimulee {
   messagesRecus: [string, string][];
   /**
    * Envoi de message en panne : POST /groupes/:id/messages répond 500, sans rien enregistrer
-   * (`true`) ou après avoir enregistré le message (`'reponsePerdue'`).
+   * (`true`) ou après avoir enregistré le message (`'reponsePerdue'`) ; `'refus'` : 403, comme
+   * pour un membre retiré entre-temps.
    */
-  messagerieEnPanne: boolean | 'reponsePerdue';
+  messagerieEnPanne: boolean | 'reponsePerdue' | 'refus';
 }
 
 function reponse(status: number, corps?: unknown): Response {
@@ -325,6 +326,9 @@ export function simulerApi(): ApiSimulee {
           }
           if (etat.messagerieEnPanne === true) {
             return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Erreur interne.'));
+          }
+          if (etat.messagerieEnPanne === 'refus') {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
           const { id, contenu } = JSON.parse(init?.body as string) as {
             id?: string;

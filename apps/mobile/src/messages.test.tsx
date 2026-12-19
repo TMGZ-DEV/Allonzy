@@ -127,6 +127,23 @@ describe('messagerie du groupe', () => {
     expect(api.messagesRecus).toEqual([[GROUPE, 'Rendez-vous à 9 h']]);
   });
 
+  it('refus définitif : pas de « Réessayer », « Retirer » rend le texte à la saisie', async () => {
+    api.messagerieEnPanne = 'refus';
+    await ouvrir();
+    await screen.findByText('Aucun message');
+    await ecrire('Je viens aussi');
+    await fireEvent.press(screen.getByText('Envoyer'));
+    const refus = await screen.findByText('Non envoyé : Tu n’as pas accès à ce groupe. · Retirer');
+    expect(screen.queryByText('Non envoyé · Réessayer')).toBeNull();
+
+    await fireEvent.press(refus);
+    await waitFor(() => {
+      expect(screen.queryByText(/Retirer/)).toBeNull();
+    });
+    expect(screen.getByLabelText('Écrire un message').props.value).toBe('Je viens aussi');
+    expect(api.messagesRecus).toEqual([]);
+  });
+
   it('réponse perdue après enregistrement : « Réessayer » ne double pas le message', async () => {
     api.messagerieEnPanne = 'reponsePerdue';
     await ouvrir();

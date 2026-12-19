@@ -100,7 +100,12 @@ try {
       api.use(routesDepenses(new ServiceDepenses(prisma), prisma, jetonsAcces));
       const messages = new ServiceMessages(prisma, {
         surMessage: (message) => {
-          if (tempsReel.io) diffuserMessage(tempsReel.io, message);
+          // Le message est déjà enregistré : une diffusion en échec ne doit pas devenir un 500.
+          try {
+            if (tempsReel.io) diffuserMessage(tempsReel.io, message);
+          } catch (err) {
+            logger.error({ err, messageId: message.id }, 'diffusion du message en échec');
+          }
         },
       });
       api.use(routesMessages(messages, prisma, jetonsAcces));

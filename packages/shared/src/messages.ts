@@ -19,7 +19,9 @@ export const schemaEnvoiMessage = z.strictObject({
     .string('Écris un message')
     .trim()
     .min(1, 'Écris un message')
-    .max(MESSAGE_MAX, `${String(MESSAGE_MAX)} caractères au plus`),
+    .max(MESSAGE_MAX, `${String(MESSAGE_MAX)} caractères au plus`)
+    // PostgreSQL refuse le caractère nul dans un texte : 400 plutôt qu'une erreur serveur.
+    .refine((texte) => !texte.includes('\u0000'), 'Caractère non autorisé'),
 });
 export type EnvoiMessage = z.input<typeof schemaEnvoiMessage>;
 

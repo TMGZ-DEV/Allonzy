@@ -34,6 +34,10 @@ describe('schemaEnvoiMessage', () => {
     expect(schemaEnvoiMessage.safeParse({ contenu: 'Salut', auteurId: 'x' }).success).toBe(false);
   });
 
+  it('refuse le caractère nul, que PostgreSQL ne stocke pas', () => {
+    expect(schemaEnvoiMessage.safeParse({ contenu: 'Sa\u0000lut' }).success).toBe(false);
+  });
+
   it('accepte un identifiant UUID choisi par le client, et rien d’autre', () => {
     const id = '0b8f5a0e-7c1d-4b3a-9e2f-1a2b3c4d5e6f';
     expect(schemaEnvoiMessage.parse({ id, contenu: 'Salut' })).toEqual({ id, contenu: 'Salut' });
