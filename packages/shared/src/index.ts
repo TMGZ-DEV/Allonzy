@@ -40,6 +40,7 @@ export {
   DEVISES,
   type Groupe,
   type MembreAjoute,
+  type MembreGroupe,
   NOM_GROUPE_MAX,
   NOM_GROUPE_MIN,
   nomPays,

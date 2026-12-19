@@ -10,5 +10,7 @@ export const cles = {
     /** « Mes groupes » : à invalider après la création, l'arrivée ou le départ d'un groupe. */
     liste: () => [...cles.groupes.tous, 'liste'] as const,
     detail: (idGroupe: string) => [...cles.groupes.tous, idGroupe] as const,
+    /** Sous le détail : relue avec lui (ajout d'un membre, temps réel). */
+    membres: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'membres'] as const,
   },
 };

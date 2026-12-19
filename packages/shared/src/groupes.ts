@@ -93,3 +93,13 @@ export interface MembreAjoute {
   utilisateurId: string;
   pseudo: string;
 }
+
+/**
+ * Membre actif d'un groupe (réponse de GET /groupes/:groupeId/membres). Pas de photo tant que
+ * les photos de profil n'existent pas : l'app affiche un avatar à initiales.
+ */
+export interface MembreGroupe {
+  utilisateurId: string;
+  pseudo: string;
+  role: 'ADMIN' | 'MEMBRE';
+}

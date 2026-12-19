@@ -11,6 +11,7 @@ import type {
   Invitation,
   JetonsSession,
   MembreAjoute,
+  MembreGroupe,
   MotDePasseOublie,
   Profil,
   UtilisateurConnecte,
@@ -148,6 +149,13 @@ export class ClientApi {
   genererInvitation(groupeId: string): Promise<Invitation> {
     return this.requete<Invitation>(`/groupes/${encodeURIComponent(groupeId)}/invitation`, {
       methode: 'POST',
+      authentifie: true,
+    });
+  }
+
+  /** Membres actifs du groupe, l'administrateur en tête. Réservé aux membres. */
+  membres(groupeId: string): Promise<MembreGroupe[]> {
+    return this.requete<MembreGroupe[]>(`/groupes/${encodeURIComponent(groupeId)}/membres`, {
       authentifie: true,
     });
   }

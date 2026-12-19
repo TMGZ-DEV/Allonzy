@@ -9,6 +9,7 @@ export {
   useCreerGroupe,
   useCreerProfil,
   useGenererInvitation,
+  useMembres,
   useMoi,
   useTirerPourRafraichir,
 } from './requetes';
