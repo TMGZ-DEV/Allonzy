@@ -170,6 +170,14 @@ export class ClientApi {
     });
   }
 
+  /** Une dépense du groupe : payeur, participants et part de chacun. Réservé aux membres. */
+  depense(groupeId: string, depenseId: string): Promise<Depense> {
+    return this.requete<Depense>(
+      `/groupes/${encodeURIComponent(groupeId)}/depenses/${encodeURIComponent(depenseId)}`,
+      { authentifie: true },
+    );
+  }
+
   /** Enregistre une dépense du groupe, répartie à parts égales. Réservé aux membres. */
   creerDepense(groupeId: string, depense: CreationDepense): Promise<Depense> {
     return this.requete<Depense>(`/groupes/${encodeURIComponent(groupeId)}/depenses`, {

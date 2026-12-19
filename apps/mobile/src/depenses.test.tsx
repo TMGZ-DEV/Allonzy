@@ -1,4 +1,4 @@
-// Création et liste des dépenses du groupe (T04.1) : vraies routes, API simulée.
+// Création, liste (T04.1) et détail (T04.2) des dépenses du groupe : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -129,6 +129,61 @@ describe('Dépenses du groupe', () => {
 
   it('affiche le refus de l’API à un non-membre', async () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-2/depenses' });
+    expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
+  });
+});
+
+describe('Détail d’une dépense', () => {
+  beforeEach(() => {
+    api.depenses.set('groupe-1', [
+      {
+        id: 'depense-taxi',
+        titre: 'Taxi',
+        montantCentimes: 1000,
+        devise: 'EUR',
+        date: '2027-04-03',
+        payeur: { utilisateurId: SAM, pseudo: 'sam' },
+        participants: [
+          { utilisateurId: ID_MOI, pseudo: 'lea', partCentimes: 334 },
+          { utilisateurId: SAM, pseudo: 'sam', partCentimes: 333 },
+          { utilisateurId: TOM, pseudo: 'tom', partCentimes: 333 },
+        ],
+      },
+    ]);
+  });
+
+  it('s’ouvre depuis la liste et montre montant, payeur, date et part de chacun', async () => {
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByText('Taxi'));
+
+    expect(await screen.findByText('Participants (3)')).toBeTruthy();
+    expect(screen.getByText(/10,00/)).toBeTruthy();
+    expect(screen.getByText('Payé par sam · 03/04/2027')).toBeTruthy();
+    expect(screen.getByText('Toi')).toBeTruthy();
+    expect(screen.getByText(/3,34/)).toBeTruthy();
+    expect(screen.getAllByText(/3,33/)).toHaveLength(2);
+
+    await fireEvent.press(screen.getByText('‹ Dépenses'));
+    expect(await screen.findByText('Ajouter une dépense')).toBeTruthy();
+  });
+
+  it('affiche l’erreur de l’API pour une dépense introuvable', async () => {
+    await renderRouter(routes, { initialUrl: '/depense/groupe-1/inconnue' });
+    expect(await screen.findByText('Cette dépense n’existe pas.')).toBeTruthy();
+  });
+
+  it('nomme « toi » le payeur quand c’est l’utilisateur connecté et revient à la liste sans historique', async () => {
+    const [taxi] = api.depenses.get('groupe-1') ?? [];
+    if (taxi) taxi.payeur = { utilisateurId: ID_MOI, pseudo: 'lea' };
+    await renderRouter(routes, { initialUrl: '/depense/groupe-1/depense-taxi' });
+    expect(await screen.findByText('Payé par toi · 03/04/2027')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('‹ Dépenses'));
+    expect(await screen.findByText('Ajouter une dépense')).toBeTruthy();
+  });
+
+  it('refuse le détail à qui n’est pas membre du groupe', async () => {
+    await renderRouter(routes, { initialUrl: '/depense/groupe-inconnu/depense-taxi' });
     expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
   });
 });

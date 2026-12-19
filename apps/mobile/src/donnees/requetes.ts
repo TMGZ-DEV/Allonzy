@@ -87,6 +87,15 @@ export function useDepenses(groupeId: string) {
   });
 }
 
+/** Une dépense du groupe, avec la part de chaque participant. */
+export function useDepense(groupeId: string, depenseId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.depense(groupeId, depenseId),
+    queryFn: () => api.depense(groupeId, depenseId),
+  });
+}
+
 /** Création d'une dépense : la liste des dépenses du groupe est à relire. */
 export function useCreerDepense(groupeId: string) {
   const { client: api } = useSession();
