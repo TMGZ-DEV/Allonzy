@@ -1,7 +1,7 @@
 // Tests de l'ajout d'un membre par pseudo (T02.2) sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
-import type { MembreAjoute } from '@allonzy/shared';
+import type { MembreAjoute, MembreGroupe } from '@allonzy/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -223,5 +223,57 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
       appLimitee,
     );
     expect(autre.status).toBe(201);
+  });
+
+  describe('liste des membres (T02.4)', () => {
+    const lister = (jeton: string, groupeId: string) =>
+      request(app).get(`/api/v1/groupes/${groupeId}/membres`).set('Authorization', `Bearer ${jeton}`);
+
+    it('montre les membres actifs, l’administrateur en tête, sans les partis ni les supprimés', async () => {
+      const admin = await utilisateur();
+      const b = await utilisateur();
+      const a = await utilisateur();
+      const parti = await utilisateur();
+      const supprime = await utilisateur();
+      const g = await groupe(admin);
+      await prisma.membre.createMany({
+        data: [
+          { groupeId: g, utilisateurId: b.id },
+          { groupeId: g, utilisateurId: a.id },
+          { groupeId: g, utilisateurId: parti.id, ...PASSE },
+          { groupeId: g, utilisateurId: supprime.id },
+        ],
+      });
+      await prisma.utilisateur.update({
+        where: { id: supprime.id },
+        data: { supprimeLe: new Date() },
+      });
+
+      const res = await lister(b.jeton, g);
+
+      expect(res.status).toBe(200);
+      // Pseudos U<n> : tri par pseudo, après l'administrateur.
+      const attendus = [admin, ...[a, b].sort((x, y) => x.pseudo.localeCompare(y.pseudo))];
+      expect(res.body as MembreGroupe[]).toEqual([
+        { utilisateurId: admin.id, pseudo: admin.pseudo, role: 'ADMIN' },
+        ...attendus.slice(1).map((m) => ({ utilisateurId: m.id, pseudo: m.pseudo, role: 'MEMBRE' })),
+      ]);
+    });
+
+    it('refuse un non-membre, un ancien membre et un identifiant invalide', async () => {
+      const admin = await utilisateur();
+      const etranger = await utilisateur();
+      const ancien = await utilisateur();
+      const g = await groupe(admin);
+      await prisma.membre.create({ data: { groupeId: g, utilisateurId: ancien.id, ...PASSE } });
+
+      for (const compte of [etranger, ancien]) {
+        const res = await lister(compte.jeton, g);
+        expect(res.status).toBe(403);
+        expect(code(res)).toBe('ACCES_REFUSE');
+      }
+      expect((await lister(admin.jeton, 'pas-un-uuid')).status).toBe(400);
+      expect((await request(app).get(`/api/v1/groupes/${g}/membres`)).status).toBe(401);
+    });
   });
 });

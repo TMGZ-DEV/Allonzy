@@ -2,6 +2,7 @@ import {
   clePseudo,
   type Groupe,
   type MembreAjoute,
+  type MembreGroupe,
   type schemaCreationGroupe,
 } from '@allonzy/shared';
 import type { z } from 'zod';
@@ -115,5 +116,27 @@ export class ServiceGroupes {
       // Le signal ne sert qu'à rafraîchir l'affichage : l'ajout, déjà fait, reste un succès.
     }
     return { utilisateurId, pseudo: compte.pseudo };
+  }
+
+  /**
+   * Membres actifs du groupe (partis, retirés et comptes supprimés exclus), l'administrateur
+   * en tête puis par pseudo. L'appelant a vérifié que l'utilisateur connecté en est membre.
+   */
+  async listerMembres(groupeId: string): Promise<MembreGroupe[]> {
+    const membres = await this.prisma.membre.findMany({
+      where: { groupeId, partiLe: null, utilisateur: { supprimeLe: null } },
+      select: { role: true, utilisateur: { select: { id: true, pseudo: true, pseudoCle: true } } },
+    });
+    return membres
+      .sort(
+        (a, b) =>
+          Number(b.role === RoleMembre.ADMIN) - Number(a.role === RoleMembre.ADMIN) ||
+          a.utilisateur.pseudoCle.localeCompare(b.utilisateur.pseudoCle),
+      )
+      .map(({ role, utilisateur }) => ({
+        utilisateurId: utilisateur.id,
+        pseudo: utilisateur.pseudo,
+        role,
+      }));
   }
 }

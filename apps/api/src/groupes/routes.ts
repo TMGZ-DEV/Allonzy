@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
 import type { JetonsAcces } from '../auth/jetons';
 import type { PrismaClient } from '../base';
-import { exigerAdmin, membreCourant } from './acces';
+import { exigerAdmin, exigerMembre, membreCourant } from './acces';
 import { entrees } from '../validation';
 import type { ServiceGroupes } from './service';
 
@@ -57,6 +57,12 @@ export function routesGroupes(
       res.status(201).json(await service.ajouterMembre(membreCourant(res).groupeId, corps.pseudo));
     },
   );
+
+  // Membres actifs, visibles par tout membre actif du groupe.
+  routes.get('/:groupeId/membres', exigerMembre(prisma), async (req, res) => {
+    entrees(req, { params: z.strictObject({ groupeId: schemaIdentifiant }) });
+    res.json(await service.listerMembres(membreCourant(res).groupeId));
+  });
 
   return routes;
 }
