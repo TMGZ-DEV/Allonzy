@@ -53,6 +53,12 @@ export const schemaModificationProfil = schemaCreationProfil;
 
 export type ModificationProfil = CreationProfil;
 
+/**
+ * Pseudo affiché à la place de celui d'un compte supprimé (T01.2). Il contient une espace,
+ * interdite par `schemaPseudo` : personne ne peut le choisir pour se faire passer pour lui.
+ */
+export const PSEUDO_ANCIEN_MEMBRE = 'Ancien membre';
+
 /** Clé d'unicité du pseudo, sans tenir compte des majuscules. */
 export function clePseudo(pseudo: string): string {
   return pseudo.toLowerCase();

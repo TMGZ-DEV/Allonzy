@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { clePseudo, schemaCreationProfil, schemaPseudo } from './profil';
+import { clePseudo, PSEUDO_ANCIEN_MEMBRE, schemaCreationProfil, schemaPseudo } from './profil';
 
 const valide = (pseudo: string) => schemaPseudo.safeParse(pseudo).success;
 
@@ -20,6 +20,10 @@ describe('schéma du profil', () => {
     expect(valide('ana@b')).toBe(false);
     expect(valide('Ωmega')).toBe(false);
     expect(valide('')).toBe(false);
+  });
+
+  it('refuse le pseudo des comptes supprimés', () => {
+    expect(valide(PSEUDO_ANCIEN_MEMBRE)).toBe(false);
   });
 
   it('retire les espaces autour et compose les accents', () => {

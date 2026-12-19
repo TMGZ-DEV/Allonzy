@@ -1,7 +1,12 @@
-import { clePseudo, type Profil, type schemaCreationProfil } from '@allonzy/shared';
+import {
+  clePseudo,
+  PSEUDO_ANCIEN_MEMBRE,
+  type Profil,
+  type schemaCreationProfil,
+} from '@allonzy/shared';
 import type { z } from 'zod';
 
-import { Prisma, type PrismaClient } from '../base';
+import { Prisma, type PrismaClient, RoleMembre } from '../base';
 import { ErreurApi } from '../erreurs';
 
 /** Corps de POST ou PUT /profil après validation (prénom et bio vides ramenés à null). */
@@ -10,8 +15,19 @@ type ProfilValide = z.output<typeof schemaCreationProfil>;
 const sessionInvalide = () =>
   new ErreurApi(401, 'SESSION_INVALIDE', 'Session expirée, reconnecte-toi.');
 
+export interface OptionsProfil {
+  /**
+   * Appelé après la suppression du compte, avec les groupes quittés (y compris ceux supprimés) :
+   * retire l'utilisateur des salons temps réel et ferme ses connexions. Une erreur est ignorée.
+   */
+  surCompteSupprime?: (utilisateurId: string, groupeIds: string[]) => void;
+}
+
 export class ServiceProfil {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly options: OptionsProfil = {},
+  ) {}
 
   /** Profil de l'utilisateur connecté (compte non supprimé). */
   async lire(utilisateurId: string): Promise<Profil> {
@@ -43,6 +59,82 @@ export class ServiceProfil {
     if (count === 1) return profil;
     await this.lire(utilisateurId);
     throw new ErreurApi(409, 'PROFIL_NON_CREE', 'Crée d’abord ton profil.');
+  }
+
+  /**
+   * Supprime le compte de l'utilisateur connecté (T01.2), en une transaction :
+   * - dans chaque groupe actif, un administrateur cède son rôle au membre actif le plus ancien
+   *   (T02.7) ; un groupe sans autre membre actif est supprimé avec ses données ;
+   * - l'utilisateur quitte tous ses groupes par retrait logique (`partiLe`, comme T02.3) :
+   *   ses dépenses et ses messages restent, sous le pseudo « Ancien membre » ;
+   * - e-mail, mot de passe, prénom, bio, photo et comptes Google ou Apple sont effacés ;
+   *   les sessions sont fermées (jetons révoqués, jetons d'accès refusés par `supprimeLe`).
+   * La ligne de l'utilisateur est gardée : dépenses, parts et messages la référencent.
+   */
+  async supprimer(utilisateurId: string): Promise<void> {
+    const maintenant = new Date();
+    const groupeIds = await this.prisma.$transaction(async (tx) => {
+      // Écrit en premier : verrouille la ligne, une suppression simultanée attend puis échoue.
+      const { count } = await tx.utilisateur.updateMany({
+        where: { id: utilisateurId, supprimeLe: null },
+        data: {
+          email: null,
+          emailVerifieLe: null,
+          motDePasseHash: null,
+          pseudo: PSEUDO_ANCIEN_MEMBRE,
+          // Clé unique propre au compte, hors des pseudos permis (« ~ » y est interdit).
+          pseudoCle: `~${utilisateurId.replaceAll('-', '')}`,
+          prenom: null,
+          bio: null,
+          photoCle: null,
+          supprimeLe: maintenant,
+          sessionsDepuis: maintenant,
+        },
+      });
+      if (count === 0) throw sessionInvalide();
+
+      const adhesions = await tx.membre.findMany({
+        where: { utilisateurId, partiLe: null },
+        select: { groupeId: true, role: true },
+      });
+      // Successeurs choisis avant le départ ; promus après, car un groupe n'a qu'un
+      // administrateur actif (index « Membre_un_admin_actif »).
+      const promotions: string[] = [];
+      for (const { groupeId, role } of adhesions) {
+        const successeur = await tx.membre.findFirst({
+          where: {
+            groupeId,
+            utilisateurId: { not: utilisateurId },
+            partiLe: null,
+            utilisateur: { supprimeLe: null },
+          },
+          orderBy: [{ rejointLe: 'asc' }, { id: 'asc' }],
+          select: { id: true },
+        });
+        if (!successeur) await tx.groupe.delete({ where: { id: groupeId } });
+        else if (role === RoleMembre.ADMIN) promotions.push(successeur.id);
+      }
+      await tx.membre.updateMany({
+        where: { utilisateurId, partiLe: null },
+        data: { partiLe: maintenant, role: RoleMembre.MEMBRE },
+      });
+      await tx.membre.updateMany({
+        where: { id: { in: promotions } },
+        data: { role: RoleMembre.ADMIN },
+      });
+      await tx.identiteExterne.deleteMany({ where: { utilisateurId } });
+      await tx.jetonEmail.deleteMany({ where: { utilisateurId } });
+      await tx.jetonRafraichissement.updateMany({
+        where: { utilisateurId, revoqueLe: null },
+        data: { revoqueLe: maintenant },
+      });
+      return adhesions.map((a) => a.groupeId);
+    });
+    try {
+      this.options.surCompteSupprime?.(utilisateurId, groupeIds);
+    } catch {
+      // Le compte est supprimé : l'accès est déjà coupé par le contrôle de chaque requête.
+    }
   }
 
   /** Écrit le profil si `profilCreeLe` correspond au filtre ; rend le nombre de lignes modifiées. */
