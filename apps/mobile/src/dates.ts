@@ -14,6 +14,45 @@ export function jourAffiche(jour: string): string {
   return `${j}/${mois}/${annee}`;
 }
 
+const MOIS = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+] as const;
+
+/**
+ * Période d'un voyage, sans répéter le mois ni l'année communs : « 12 – 19 avr. 2027 »,
+ * « 28 mars – 2 avr. 2027 », « 30 déc. 2026 – 2 janv. 2027 ».
+ */
+export function periodeAffichee(debut: string, fin: string): string {
+  const morceaux = (jour: string) => {
+    const [annee = '', mois = '', j = ''] = jour.split('-');
+    return { annee, mois: MOIS[Number(mois) - 1] ?? mois, jour: String(Number(j)) };
+  };
+  const d = morceaux(debut);
+  const f = morceaux(fin);
+  const finTexte = `${f.jour} ${f.mois} ${f.annee}`;
+  if (debut === fin) return finTexte;
+  if (d.annee !== f.annee) return `${d.jour} ${d.mois} ${d.annee} – ${finTexte}`;
+  if (d.mois !== f.mois) return `${d.jour} ${d.mois} – ${finTexte}`;
+  return `${d.jour} – ${finTexte}`;
+}
+
+/** Jour local de l'appareil (pas le jour UTC) au format AAAA-MM-JJ, comme l'API. */
+export function aujourdhui(maintenant = new Date()): string {
+  const deux = (n: number) => String(n).padStart(2, '0');
+  return `${String(maintenant.getFullYear())}-${deux(maintenant.getMonth() + 1)}-${deux(maintenant.getDate())}`;
+}
+
 /** Jour local de l'appareil (pas le jour UTC) au format JJ/MM/AAAA. */
 export function aujourdhuiAffiche(maintenant = new Date()): string {
   const deux = (n: number) => String(n).padStart(2, '0');

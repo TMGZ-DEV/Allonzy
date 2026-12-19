@@ -38,7 +38,10 @@ export interface ApiSimulee {
   pseudosPris: Set<string>;
   /** Codes d'invitation : groupe rejoint, ou erreur renvoyée (statut, code, message). */
   invitations: Map<string, { groupeId: string } | [number, string, string]>;
-  /** Groupes créés par POST /groupes (le corps reçu, tel quel, avec l'id attribué). */
+  /**
+   * Groupes créés par POST /groupes (le corps reçu, tel quel, avec l'id attribué), renvoyés par
+   * GET /groupes ; un test peut en ajouter directement (avec un rôle).
+   */
   groupes: Record<string, unknown>[];
   /** Pseudos (minuscules) des comptes qu'un administrateur peut ajouter à un groupe. */
   pseudosExistants: Set<string>;
@@ -187,6 +190,15 @@ export function simulerApi(): ApiSimulee {
       case '/groupes': {
         if (!accesValides.has(auth.replace('Bearer ', ''))) {
           return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+        }
+        // GET : les groupes créés pendant le test, comme si l'utilisateur en était l'admin.
+        if ((init?.method ?? 'GET') === 'GET') {
+          return Promise.resolve(
+            reponse(
+              200,
+              groupes.map((g) => ({ role: 'ADMIN', ...g })),
+            ),
+          );
         }
         const recu = JSON.parse(init?.body as string) as Omit<Groupe, 'id' | 'role'>;
         const groupe = { ...recu, id: `groupe-${String(groupes.length + 1)}` };

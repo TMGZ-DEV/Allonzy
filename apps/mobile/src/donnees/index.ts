@@ -14,6 +14,7 @@ export {
   useDepenses,
   useGenererInvitation,
   useMembres,
+  useMesGroupes,
   useMoi,
   useSoldes,
   useTirerPourRafraichir,

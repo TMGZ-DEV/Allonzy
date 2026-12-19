@@ -150,6 +150,11 @@ export class ClientApi {
     return this.requete<Profil>('/profil', { methode: 'PUT', corps: profil, authentifie: true });
   }
 
+  /** Groupes dont l'utilisateur connecté est membre actif, par date de début. */
+  mesGroupes(): Promise<Groupe[]> {
+    return this.requete<Groupe[]>('/groupes', { authentifie: true });
+  }
+
   /** Crée un groupe dont l'utilisateur connecté devient l'administrateur. */
   creerGroupe(groupe: CreationGroupe): Promise<Groupe> {
     return this.requete<Groupe>('/groupes', { methode: 'POST', corps: groupe, authentifie: true });
