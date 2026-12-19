@@ -1,7 +1,12 @@
-import type { Groupe, schemaCreationGroupe } from '@allonzy/shared';
+import {
+  clePseudo,
+  type Groupe,
+  type MembreAjoute,
+  type schemaCreationGroupe,
+} from '@allonzy/shared';
 import type { z } from 'zod';
 
-import { type PrismaClient, RoleMembre } from '../base';
+import { Prisma, type PrismaClient, RoleMembre } from '../base';
 import { ErreurApi } from '../erreurs';
 
 /** Corps de POST /groupes après validation (ville vide ramenée à null, devise par défaut posée). */
@@ -12,8 +17,23 @@ function jour(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+const estConflitUnicite = (err: unknown) =>
+  err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+
+function dejaMembre(): ErreurApi {
+  return new ErreurApi(409, 'DEJA_MEMBRE', 'Cette personne fait déjà partie du groupe.');
+}
+
+export interface OptionsGroupes {
+  /** Prévient l'utilisateur ajouté à un groupe (temps réel), pour qu'il le voie aussitôt. */
+  surMembreAjoute?: (groupeId: string, utilisateurId: string) => void;
+}
+
 export class ServiceGroupes {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly options: OptionsGroupes = {},
+  ) {}
 
   /** Crée le groupe et en fait de son créateur l'administrateur, dans une seule écriture. */
   async creer(utilisateurId: string, groupe: GroupeValide): Promise<Groupe> {
@@ -53,5 +73,47 @@ export class ServiceGroupes {
       dateFin: jour(cree.dateFin),
       role: RoleMembre.ADMIN,
     };
+  }
+
+  /**
+   * Ajoute au groupe le compte de ce pseudo (profil créé, compte non supprimé). L'appelant a
+   * vérifié le rôle d'administrateur. Un ancien membre (parti ou retiré) revient comme simple
+   * membre ; un membre actif est refusé.
+   */
+  async ajouterMembre(groupeId: string, pseudo: string): Promise<MembreAjoute> {
+    const compte = await this.prisma.utilisateur.findFirst({
+      where: { pseudoCle: clePseudo(pseudo), supprimeLe: null, profilCreeLe: { not: null } },
+      select: { id: true, pseudo: true },
+    });
+    if (!compte) {
+      throw new ErreurApi(404, 'UTILISATEUR_INCONNU', 'Aucun compte ne porte ce pseudo.');
+    }
+    const utilisateurId = compte.id;
+    const existant = await this.prisma.membre.findUnique({
+      where: { groupeId_utilisateurId: { groupeId, utilisateurId } },
+      select: { partiLe: true },
+    });
+    if (existant && !existant.partiLe) throw dejaMembre();
+    if (existant) {
+      // Filtre sur `partiLe` : un retour simultané par lien ou par un autre ajout ne compte qu'une fois.
+      const { count } = await this.prisma.membre.updateMany({
+        where: { groupeId, utilisateurId, partiLe: { not: null } },
+        data: { partiLe: null, role: RoleMembre.MEMBRE, rejointLe: new Date() },
+      });
+      if (count === 0) throw dejaMembre();
+    } else {
+      try {
+        await this.prisma.membre.create({ data: { groupeId, utilisateurId } });
+      } catch (err) {
+        if (estConflitUnicite(err)) throw dejaMembre();
+        throw err;
+      }
+    }
+    try {
+      this.options.surMembreAjoute?.(groupeId, utilisateurId);
+    } catch {
+      // Le signal ne sert qu'à rafraîchir l'affichage : l'ajout, déjà fait, reste un succès.
+    }
+    return { utilisateurId, pseudo: compte.pseudo };
   }
 }

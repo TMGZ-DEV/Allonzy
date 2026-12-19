@@ -40,4 +40,6 @@ export interface EvenementsClient {
 export interface EvenementsServeur {
   /** Le serveur a retiré le client du salon (membre exclu ou parti). */
   'groupe:retire': (corps: SalonGroupe) => void;
+  /** Un administrateur a ajouté l'utilisateur à un groupe : sa liste de groupes est à relire. */
+  'groupe:ajoute': (corps: SalonGroupe) => void;
 }

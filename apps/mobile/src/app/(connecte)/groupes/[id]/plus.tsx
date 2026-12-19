@@ -1,8 +1,24 @@
-import { OngletVide } from '../../../../ecrans/OngletVide';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
-/** Onglet Plus du groupe, vide jusqu'à T02.4. */
+import { Bouton, Ecran, EtatVide, Texte } from '../../../../composants';
+
+/** Onglet Plus du groupe : inviter des membres ; la liste des membres viendra avec T02.4. */
 export default function OngletPlus() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   return (
-    <OngletVide titre="Plus" message="Membres, listes, photos et réglages apparaîtront ici." />
+    <Ecran>
+      <Texte variante="titreEcran">Plus</Texte>
+      <Bouton
+        libelle="Inviter des membres"
+        onPress={() => {
+          router.push(`/inviter/${id}`);
+        }}
+      />
+      <EtatVide
+        titre="Bientôt disponible"
+        message="Membres, listes, photos et réglages apparaîtront ici."
+      />
+    </Ecran>
   );
 }

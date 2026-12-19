@@ -1,5 +1,6 @@
 import type {
   AdhesionInvitation,
+  AjoutMembre,
   Connexion,
   ConnexionApple,
   ConnexionGoogle,
@@ -7,7 +8,9 @@ import type {
   CreationProfil,
   Groupe,
   Inscription,
+  Invitation,
   JetonsSession,
+  MembreAjoute,
   MotDePasseOublie,
   Profil,
   UtilisateurConnecte,
@@ -139,6 +142,23 @@ export class ClientApi {
   /** Crée un groupe dont l'utilisateur connecté devient l'administrateur. */
   creerGroupe(groupe: CreationGroupe): Promise<Groupe> {
     return this.requete<Groupe>('/groupes', { methode: 'POST', corps: groupe, authentifie: true });
+  }
+
+  /** Crée un nouveau lien d'invitation (7 jours) ; l'ancien ne vaut plus. Réservé à l'admin. */
+  genererInvitation(groupeId: string): Promise<Invitation> {
+    return this.requete<Invitation>(`/groupes/${encodeURIComponent(groupeId)}/invitation`, {
+      methode: 'POST',
+      authentifie: true,
+    });
+  }
+
+  /** Ajoute au groupe le compte de ce pseudo. Réservé à l'admin. */
+  ajouterMembre(groupeId: string, ajout: AjoutMembre): Promise<MembreAjoute> {
+    return this.requete<MembreAjoute>(`/groupes/${encodeURIComponent(groupeId)}/membres`, {
+      methode: 'POST',
+      corps: ajout,
+      authentifie: true,
+    });
   }
 
   /** Rejoint le groupe d'un lien d'invitation (le code est validé par l'API). */

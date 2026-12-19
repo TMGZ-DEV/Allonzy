@@ -1,27 +1,62 @@
-import { schemaCreationGroupe } from '@allonzy/shared';
+import { schemaAjoutMembre, schemaCreationGroupe, schemaIdentifiant } from '@allonzy/shared';
 import { Router } from 'express';
+import { z } from 'zod';
 
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
 import type { JetonsAcces } from '../auth/jetons';
+import type { PrismaClient } from '../base';
+import { exigerAdmin, membreCourant } from './acces';
 import { entrees } from '../validation';
 import type { ServiceGroupes } from './service';
 
-/** Groupes créés par IP et par quart d'heure : freine la création en masse. */
-export const CREATIONS_GROUPE_PAR_IP = 20;
+export interface LimitesGroupes {
+  /** Groupes créés par IP et par quart d'heure : freine la création en masse. */
+  creationParIp: number;
+  /** Ajouts de membres par IP et par quart d'heure : freine la recherche de pseudos au hasard. */
+  ajoutMembreParIp: number;
+  /** Ajouts de membres par compte et par jour : une rotation d'IP ne lève pas cette limite. */
+  ajoutMembreParCompte: number;
+}
+
+export const LIMITES_GROUPES: LimitesGroupes = {
+  creationParIp: 20,
+  ajoutMembreParIp: 30,
+  ajoutMembreParCompte: 100,
+};
+
+const UN_JOUR = 24 * 60 * 60 * 1000;
 
 /** Routes des groupes de l'utilisateur connecté (montées sous /groupes). */
 export function routesGroupes(
   service: ServiceGroupes,
+  prisma: PrismaClient,
   jetonsAcces: JetonsAcces,
-  creationsParIp = CREATIONS_GROUPE_PAR_IP,
+  limites: LimitesGroupes = LIMITES_GROUPES,
 ): Router {
   const routes = Router();
   routes.use(exigerAuthentification(jetonsAcces));
 
-  routes.post('/', limiteur(QUINZE_MINUTES, creationsParIp), async (req, res) => {
+  routes.post('/', limiteur(QUINZE_MINUTES, limites.creationParIp), async (req, res) => {
     const { corps } = entrees(req, { corps: schemaCreationGroupe });
     res.status(201).json(await service.creer(utilisateurId(res), corps));
   });
+
+  // Ajout d'un compte existant par son pseudo, réservé à l'administrateur.
+  routes.post(
+    '/:groupeId/membres',
+    limiteur(QUINZE_MINUTES, limites.ajoutMembreParIp),
+    limiteur(UN_JOUR, limites.ajoutMembreParCompte, {
+      keyGenerator: (_req, res) => `compte:${utilisateurId(res)}`,
+    }),
+    exigerAdmin(prisma),
+    async (req, res) => {
+      const { corps } = entrees(req, {
+        params: z.strictObject({ groupeId: schemaIdentifiant }),
+        corps: schemaAjoutMembre,
+      });
+      res.status(201).json(await service.ajouterMembre(membreCourant(res).groupeId, corps.pseudo));
+    },
+  );
 
   return routes;
 }

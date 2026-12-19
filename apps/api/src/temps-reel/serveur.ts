@@ -187,6 +187,11 @@ export function retirerDuGroupe(io: ServeurTempsReel, groupeId: string, utilisat
   connexions.emit('groupe:retire', { groupeId });
 }
 
+/** Avertit toutes les connexions d'un utilisateur qu'il a été ajouté à un groupe (T02.2). */
+export function signalerAjout(io: ServeurTempsReel, groupeId: string, utilisateurId: string) {
+  io.in(salonUtilisateur(utilisateurId)).emit('groupe:ajoute', { groupeId });
+}
+
 /** Coupe toutes les connexions d'un utilisateur (sessions fermées par un nouveau mot de passe). */
 export function fermerConnexions(io: ServeurTempsReel, utilisateurId: string) {
   io.in(salonUtilisateur(utilisateurId)).disconnectSockets(true);

@@ -20,6 +20,8 @@ export interface RappelsTempsReel {
   resynchroniser: () => void;
   /** Le serveur a retiré l'utilisateur d'un groupe, ou refuse de l'y remettre. */
   groupeRetire: (groupeId: string) => void;
+  /** Un administrateur a ajouté l'utilisateur à un groupe. */
+  groupeAjoute: (groupeId: string) => void;
 }
 
 /** Délai avant un nouvel essai quand le serveur refuse même un jeton tout juste renouvelé. */
@@ -170,6 +172,10 @@ export class ConnexionTempsReel {
       if (!lu.success) return;
       this.groupes.delete(lu.data.groupeId);
       this.rappels.groupeRetire(lu.data.groupeId);
+    });
+    this.socket.on('groupe:ajoute', (corps) => {
+      const lu = schemaSalonGroupe.safeParse(corps);
+      if (lu.success) this.rappels.groupeAjoute(lu.data.groupeId);
     });
   }
 
