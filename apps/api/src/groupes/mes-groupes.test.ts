@@ -131,6 +131,14 @@ describe.skipIf(!url)('mes groupes (allonzy_test)', () => {
     expect(res.body).toEqual([]);
   });
 
+  it('ne liste rien pour un compte supprimé, même avec un jeton encore valide', async () => {
+    const parti = await utilisateur();
+    await groupe('Avant suppression', '2027-06-01', '2027-06-05', [[parti.id, RoleMembre.ADMIN]]);
+    await prisma.utilisateur.update({ where: { id: parti.id }, data: { supprimeLe: new Date() } });
+    const res = await lister(parti.jeton);
+    expect(res.body).toEqual([]);
+  });
+
   it('exige d’être connecté', async () => {
     const sansJeton = await lister();
     expect(sansJeton.status).toBe(401);

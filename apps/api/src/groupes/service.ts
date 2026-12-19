@@ -86,7 +86,8 @@ export class ServiceGroupes {
    */
   async listerMesGroupes(utilisateurId: string): Promise<Groupe[]> {
     const adhesions = await this.prisma.membre.findMany({
-      where: { utilisateurId, partiLe: null },
+      // Même définition du membre actif que `acces.ts` : un compte supprimé ne voit plus rien.
+      where: { utilisateurId, partiLe: null, utilisateur: { supprimeLe: null } },
       orderBy: [
         { groupe: { dateDebut: 'asc' } },
         { groupe: { dateFin: 'asc' } },
