@@ -1,0 +1,194 @@
+// Tests de l'ajout d'un membre par pseudo (T02.2) sur la base de test (voir test/base-de-test.ts).
+import { randomUUID } from 'node:crypto';
+
+import type { MembreAjoute } from '@allonzy/shared';
+import type { Express } from 'express';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { creerApplication } from '../application';
+import { JetonsAcces } from '../auth/jetons';
+import { type PrismaClient, RoleMembre } from '../base';
+import type { CorpsErreur } from '../erreurs';
+import { creerJournal } from '../journal';
+import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
+import { routesGroupes } from './routes';
+import { ServiceGroupes } from './service';
+
+const url = urlDeTest();
+const SECRET = 'secret-de-test-'.padEnd(48, 'x');
+/** Adhésion passée : arrivée et départ dans le passé (le départ suit l'arrivée). */
+const PASSE = { rejointLe: new Date('2026-01-01'), partiLe: new Date('2026-02-01') };
+const code = (res: { body: unknown }) => (res.body as CorpsErreur).erreur.code;
+
+describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
+  let prisma: PrismaClient;
+  let app: Express;
+  const jetonsAcces = new JetonsAcces(SECRET);
+  const prefixe = `mbr-${randomUUID().slice(0, 8)}`;
+  const groupeIds: string[] = [];
+  /** Signaux temps réel émis par le service : [groupeId, utilisateurId]. */
+  const signaux: [string, string][] = [];
+  let compteur = 0;
+
+  beforeAll(() => {
+    prisma = preparerBaseDeTest(url);
+    const service = new ServiceGroupes(prisma, {
+      surMembreAjoute: (groupeId, utilisateurId) => signaux.push([groupeId, utilisateurId]),
+    });
+    app = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(
+        '/groupes',
+        routesGroupes(service, prisma, jetonsAcces, { creationParIp: 1000, ajoutMembreParIp: 1000 }),
+      );
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await prisma.groupe.deleteMany({ where: { id: { in: groupeIds } } });
+    await prisma.utilisateur.deleteMany({ where: { pseudoCle: { startsWith: prefixe } } });
+    await prisma.$disconnect();
+  });
+
+  interface Compte {
+    id: string;
+    pseudo: string;
+    jeton: string;
+  }
+
+  async function utilisateur({ profil = true, supprime = false } = {}): Promise<Compte> {
+    compteur += 1;
+    const pseudo = `${prefixe}-U${String(compteur)}`;
+    const u = await prisma.utilisateur.create({
+      data: {
+        pseudo,
+        pseudoCle: pseudo.toLowerCase(),
+        profilCreeLe: profil ? new Date() : null,
+        supprimeLe: supprime ? new Date() : null,
+      },
+      select: { id: true },
+    });
+    return { id: u.id, pseudo, jeton: await jetonsAcces.signer(u.id) };
+  }
+
+  async function groupe(admin: Compte): Promise<string> {
+    const g = await prisma.groupe.create({
+      data: {
+        nom: 'Voyage test',
+        paysCode: 'JP',
+        devise: 'EUR',
+        dateDebut: new Date('2027-04-01'),
+        dateFin: new Date('2027-04-10'),
+        membres: { create: { utilisateurId: admin.id, role: RoleMembre.ADMIN } },
+      },
+      select: { id: true },
+    });
+    groupeIds.push(g.id);
+    return g.id;
+  }
+
+  const ajouter = (jeton: string, groupeId: string, corps: object) =>
+    request(app)
+      .post(`/api/v1/groupes/${groupeId}/membres`)
+      .set('Authorization', `Bearer ${jeton}`)
+      .send(corps);
+
+  const adhesion = (groupeId: string, utilisateurId: string) =>
+    prisma.membre.findUnique({
+      where: { groupeId_utilisateurId: { groupeId, utilisateurId } },
+      select: { role: true, partiLe: true },
+    });
+
+  it('l’administrateur ajoute un compte par son pseudo, sans tenir compte des majuscules', async () => {
+    const admin = await utilisateur();
+    const invite = await utilisateur();
+    const g = await groupe(admin);
+
+    const res = await ajouter(admin.jeton, g, { pseudo: `  ${invite.pseudo.toUpperCase()} ` });
+
+    expect(res.status).toBe(201);
+    expect(res.body as MembreAjoute).toEqual({ utilisateurId: invite.id, pseudo: invite.pseudo });
+    expect(await adhesion(g, invite.id)).toEqual({ role: RoleMembre.MEMBRE, partiLe: null });
+    // Le membre ajouté est prévenu en direct, pour voir le groupe dans sa liste.
+    expect(signaux).toContainEqual([g, invite.id]);
+  });
+
+  it('refuse d’ajouter deux fois le même membre', async () => {
+    const admin = await utilisateur();
+    const invite = await utilisateur();
+    const g = await groupe(admin);
+    expect((await ajouter(admin.jeton, g, { pseudo: invite.pseudo })).status).toBe(201);
+
+    const res = await ajouter(admin.jeton, g, { pseudo: invite.pseudo });
+    expect(res.status).toBe(409);
+    expect(code(res)).toBe('DEJA_MEMBRE');
+    // L'administrateur lui-même est déjà membre.
+    expect(code(await ajouter(admin.jeton, g, { pseudo: admin.pseudo }))).toBe('DEJA_MEMBRE');
+  });
+
+  it('fait revenir un ancien membre comme simple membre', async () => {
+    const admin = await utilisateur();
+    const ancien = await utilisateur();
+    const g = await groupe(admin);
+    await prisma.membre.create({
+      data: { groupeId: g, utilisateurId: ancien.id, role: RoleMembre.ADMIN, ...PASSE },
+    });
+
+    const res = await ajouter(admin.jeton, g, { pseudo: ancien.pseudo });
+    expect(res.status).toBe(201);
+    expect(await adhesion(g, ancien.id)).toEqual({ role: RoleMembre.MEMBRE, partiLe: null });
+  });
+
+  it('refuse un pseudo inconnu, un compte sans profil ou supprimé', async () => {
+    const admin = await utilisateur();
+    const sansProfil = await utilisateur({ profil: false });
+    const supprime = await utilisateur({ supprime: true });
+    const g = await groupe(admin);
+
+    for (const pseudo of [`${prefixe}-inconnu`, sansProfil.pseudo, supprime.pseudo]) {
+      const res = await ajouter(admin.jeton, g, { pseudo });
+      expect(res.status).toBe(404);
+      expect(code(res)).toBe('UTILISATEUR_INCONNU');
+    }
+  });
+
+  it('seul l’administrateur ajoute ; un non-membre ou un ancien admin est refusé', async () => {
+    const admin = await utilisateur();
+    const membre = await utilisateur();
+    const etranger = await utilisateur();
+    const parti = await utilisateur();
+    const invite = await utilisateur();
+    const g = await groupe(admin);
+    await prisma.membre.createMany({
+      data: [
+        { groupeId: g, utilisateurId: membre.id },
+        { groupeId: g, utilisateurId: parti.id, role: RoleMembre.ADMIN, ...PASSE },
+      ],
+    });
+
+    expect(code(await ajouter(membre.jeton, g, { pseudo: invite.pseudo }))).toBe('ADMIN_REQUIS');
+    expect(code(await ajouter(etranger.jeton, g, { pseudo: invite.pseudo }))).toBe('ACCES_REFUSE');
+    expect(code(await ajouter(parti.jeton, g, { pseudo: invite.pseudo }))).toBe('ACCES_REFUSE');
+    expect(await adhesion(g, invite.id)).toBeNull();
+  });
+
+  it('refuse une requête sans jeton ou une entrée invalide', async () => {
+    const admin = await utilisateur();
+    const invite = await utilisateur();
+    const g = await groupe(admin);
+
+    const sansJeton = await request(app)
+      .post(`/api/v1/groupes/${g}/membres`)
+      .send({ pseudo: invite.pseudo });
+    expect(sansJeton.status).toBe(401);
+
+    for (const corps of [{}, { pseudo: 'a' }, { pseudo: invite.pseudo, role: 'ADMIN' }]) {
+      const res = await ajouter(admin.jeton, g, corps);
+      expect(res.status).toBe(400);
+    }
+    expect(code(await ajouter(admin.jeton, 'pas-un-uuid', { pseudo: invite.pseudo }))).toBe(
+      'ENTREE_INVALIDE',
+    );
+    expect(await adhesion(g, invite.id)).toBeNull();
+  });
+});

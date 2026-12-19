@@ -24,6 +24,7 @@ import {
   retirerDuGroupe,
   salonGroupe,
   type ServeurTempsReel,
+  signalerAjout,
 } from './serveur';
 
 type Client = Socket<EvenementsServeur, EvenementsClient>;
@@ -325,5 +326,23 @@ describe.skipIf(!urlBase)('temps réel : salons de groupe (allonzy_test)', () =>
       false,
       true,
     ]);
+  });
+
+  it('signalerAjout avertit toutes les connexions du membre ajouté, et elles seules', async () => {
+    const g = await groupe();
+    const ajoute = await membreConnecte(g);
+    const autre = await membreConnecte(g);
+    const secondeConnexion = garder(client(url, { jeton: ajoute.jeton }));
+    await issue(secondeConnexion);
+    let autreAverti = false;
+    autre.socket.on('groupe:ajoute', () => {
+      autreAverti = true;
+    });
+    const avertis = [ajoute.socket, secondeConnexion].map(
+      (s) => new Promise((ok) => s.once('groupe:ajoute', ok)),
+    );
+    signalerAjout(io, g, ajoute.id);
+    expect(await Promise.all(avertis)).toEqual([{ groupeId: g }, { groupeId: g }]);
+    expect(autreAverti).toBe(false);
   });
 });

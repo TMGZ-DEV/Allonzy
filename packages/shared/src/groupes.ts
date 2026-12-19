@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { schemaJour } from './formats';
 import { PAYS } from './pays';
+import { schemaPseudo } from './profil';
 
 export const NOM_GROUPE_MIN = 3;
 export const NOM_GROUPE_MAX = 50;
@@ -81,4 +82,14 @@ export interface Groupe {
   devise: string;
   /** Rôle de l'utilisateur connecté dans ce groupe. */
   role: 'ADMIN' | 'MEMBRE';
+}
+
+/** Corps de POST /groupes/:groupeId/membres : l'administrateur ajoute un compte par son pseudo. */
+export const schemaAjoutMembre = z.strictObject({ pseudo: schemaPseudo });
+export type AjoutMembre = z.input<typeof schemaAjoutMembre>;
+
+/** Réponse de POST /groupes/:groupeId/membres : le membre ajouté. */
+export interface MembreAjoute {
+  utilisateurId: string;
+  pseudo: string;
 }

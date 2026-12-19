@@ -22,7 +22,12 @@ import { chargerConfig, ErreurConfiguration } from './config';
 import { creerExpediteur } from './emails/expediteur';
 import { creerJournal } from './journal';
 import { creerSuiviPlantages, surveillerProcessus } from './plantages';
-import { creerTempsReel, fermerConnexions, type ServeurTempsReel } from './temps-reel/serveur';
+import {
+  creerTempsReel,
+  fermerConnexions,
+  type ServeurTempsReel,
+  signalerAjout,
+} from './temps-reel/serveur';
 
 function refuser(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -77,7 +82,12 @@ try {
         routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google, apple, liensEmail),
       );
       api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
-      api.use('/groupes', routesGroupes(new ServiceGroupes(prisma), jetonsAcces));
+      const groupes = new ServiceGroupes(prisma, {
+        surMembreAjoute: (groupeId, id) => {
+          if (tempsReel.io) signalerAjout(tempsReel.io, groupeId, id);
+        },
+      });
+      api.use('/groupes', routesGroupes(groupes, prisma, jetonsAcces));
       api.use(
         routesInvitations(
           new ServiceInvitations(prisma, { urlLiens: config.URL_LIENS }),

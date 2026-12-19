@@ -40,7 +40,10 @@ describe.skipIf(!url)('création d’un groupe (allonzy_test)', () => {
 
   const monter = (creationsParIp = 1000) =>
     creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
-      api.use('/groupes', routesGroupes(new ServiceGroupes(prisma), jetonsAcces, creationsParIp));
+      api.use('/groupes', routesGroupes(new ServiceGroupes(prisma), prisma, jetonsAcces, {
+        creationParIp: creationsParIp,
+        ajoutMembreParIp: 1000,
+      }));
     });
 
   beforeAll(() => {
