@@ -12,12 +12,14 @@ import {
   useQuitterGroupe,
   useRetirerMembre,
   useTirerPourRafraichir,
+  useTransfererAdmin,
 } from '../../../../donnees';
 
 /**
  * Onglet Plus du groupe : inviter des membres et voir les membres actifs. L'administrateur
  * peut retirer un autre membre, après confirmation (T02.3). Chacun peut quitter le groupe, après
- * confirmation (T02.6) ; l'administrateur seulement s'il est le dernier membre.
+ * confirmation (T02.6) ; l'administrateur seulement s'il est le dernier membre. Sinon, il choisit
+ * d'abord dans la liste le membre à qui donner son rôle, avec confirmation (T02.7).
  */
 export default function OngletPlus() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -27,8 +29,12 @@ export default function OngletPlus() {
   const rafraichir = useTirerPourRafraichir(membres.refetch);
   const { mutateAsync: retirerMembre, isPending: retrait } = useRetirerMembre(id);
   const { mutateAsync: quitterGroupe, isPending: depart } = useQuitterGroupe(id);
+  const { mutateAsync: transfererAdmin, isPending: transfert } = useTransfererAdmin(id);
   const [aRetirer, setARetirer] = useState<MembreGroupe | null>(null);
   const [aQuitter, setAQuitter] = useState(false);
+  /** Choix du nouvel administrateur en cours : la liste propose « Choisir » sur chaque membre. */
+  const [choixAdmin, setChoixAdmin] = useState(false);
+  const [aNommer, setANommer] = useState<MembreGroupe | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   async function retirer(membre: MembreGroupe) {
@@ -40,6 +46,25 @@ export default function OngletPlus() {
       // Déjà retiré (par un autre appareil) : la liste relue suffit, plus rien à confirmer.
       if (err instanceof ErreurClientApi && err.code === 'MEMBRE_INCONNU') {
         setARetirer(null);
+        void membres.refetch();
+      }
+      setErreur(
+        err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
+      );
+    }
+  }
+
+  async function transferer(membre: MembreGroupe) {
+    setErreur(null);
+    try {
+      await transfererAdmin(membre.utilisateurId);
+      setANommer(null);
+      setChoixAdmin(false);
+    } catch (err) {
+      // Membre parti ou rôle déjà perdu (autre appareil) : la liste relue montre l'état réel.
+      if (err instanceof ErreurClientApi && (err.statut === 403 || err.statut === 404)) {
+        setANommer(null);
+        setChoixAdmin(false);
         void membres.refetch();
       }
       setErreur(
@@ -79,7 +104,9 @@ export default function OngletPlus() {
             <View>
               {/* shortcut: avatar à initiales, en attendant les photos de profil. */}
               {liste.map((membre) => {
-                const retirable = suisAdmin && membre.utilisateurId !== moiId;
+                const autre = suisAdmin && membre.utilisateurId !== moiId;
+                const retirable = autre && !choixAdmin;
+                const nommable = autre && choixAdmin;
                 return (
                   <ElementListe
                     key={membre.utilisateurId}
@@ -91,6 +118,10 @@ export default function OngletPlus() {
                         <Texte variante="corpsFort" couleur="erreur">
                           Retirer
                         </Texte>
+                      ) : nommable ? (
+                        <Texte variante="corpsFort" couleur="primaire">
+                          Choisir
+                        </Texte>
                       ) : undefined
                     }
                     onPress={
@@ -100,7 +131,12 @@ export default function OngletPlus() {
                             setAQuitter(false);
                             setARetirer(membre);
                           }
-                        : undefined
+                        : nommable
+                          ? () => {
+                              setErreur(null);
+                              setANommer(membre);
+                            }
+                          : undefined
                     }
                   />
                 );
@@ -128,11 +164,62 @@ export default function OngletPlus() {
                   />
                 </Carte>
               ) : null}
+              {aNommer ? (
+                <Carte>
+                  <Texte variante="corpsFort">{`Nommer ${aNommer.pseudo} administrateur ?`}</Texte>
+                  <Texte couleur="texteSecondaire">
+                    Tu deviendras simple membre : seule cette personne pourra ensuite ajouter ou
+                    retirer des membres.
+                  </Texte>
+                  <Bouton
+                    libelle="Oui, transférer"
+                    chargement={transfert}
+                    onPress={() => {
+                      void transferer(aNommer);
+                    }}
+                  />
+                  <Bouton
+                    libelle="Annuler"
+                    variante="contour"
+                    onPress={() => {
+                      setANommer(null);
+                    }}
+                  />
+                </Carte>
+              ) : null}
               {suisAdmin && !dernier ? (
-                <Texte couleur="texteSecondaire">
-                  Pour quitter le groupe, transfère d’abord ton rôle d’administrateur à un autre
-                  membre.
-                </Texte>
+                choixAdmin ? (
+                  <View>
+                    <Texte couleur="texteSecondaire">
+                      Choisis dans la liste le membre qui deviendra administrateur.
+                    </Texte>
+                    <Bouton
+                      libelle="Annuler le transfert"
+                      variante="contour"
+                      onPress={() => {
+                        setErreur(null);
+                        setANommer(null);
+                        setChoixAdmin(false);
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <View>
+                    <Texte couleur="texteSecondaire">
+                      Pour quitter le groupe, transfère d’abord ton rôle d’administrateur à un autre
+                      membre.
+                    </Texte>
+                    <Bouton
+                      libelle="Transférer mon rôle"
+                      variante="contour"
+                      onPress={() => {
+                        setErreur(null);
+                        setARetirer(null);
+                        setChoixAdmin(true);
+                      }}
+                    />
+                  </View>
+                )
               ) : aQuitter ? (
                 <Carte>
                   <Texte variante="corpsFort">Quitter le groupe ?</Texte>

@@ -176,6 +176,46 @@ export class ServiceGroupes {
   }
 
   /**
+   * L'administrateur (`adminId`, vérifié par l'appelant) donne son rôle à un autre membre actif
+   * (T02.7) et redevient simple membre. Les deux écritures sont dans une transaction et filtrées
+   * sur le rôle : deux transferts simultanés ne font jamais deux administrateurs, le second est
+   * refusé car l'appelant n'est plus administrateur.
+   */
+  async transfererAdmin(groupeId: string, adminId: string, utilisateurId: string): Promise<void> {
+    if (utilisateurId === adminId) {
+      throw new ErreurApi(409, 'DEJA_ADMIN', 'Tu es déjà l’administrateur du groupe.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      // La ligne de l'administrateur est verrouillée : un transfert concurrent attend puis échoue.
+      const cede = await tx.membre.updateMany({
+        where: { groupeId, utilisateurId: adminId, role: RoleMembre.ADMIN, partiLe: null },
+        data: { role: RoleMembre.MEMBRE },
+      });
+      if (cede.count === 0) {
+        throw new ErreurApi(
+          403,
+          'ADMIN_REQUIS',
+          'Seul l’administrateur du groupe peut faire cette action.',
+        );
+      }
+      const recu = await tx.membre.updateMany({
+        where: {
+          groupeId,
+          utilisateurId,
+          role: RoleMembre.MEMBRE,
+          partiLe: null,
+          utilisateur: { supprimeLe: null },
+        },
+        data: { role: RoleMembre.ADMIN },
+      });
+      // Sans destinataire valable, l'exception annule aussi la première écriture.
+      if (recu.count === 0) {
+        throw new ErreurApi(404, 'MEMBRE_INCONNU', 'Cette personne ne fait pas partie du groupe.');
+      }
+    });
+  }
+
+  /**
    * L'utilisateur (membre actif, vérifié par l'appelant) quitte le groupe (T02.6). Un simple
    * membre part comme dans un retrait : `partiLe` est posé, ses dépenses restent. L'administrateur
    * doit d'abord transférer son rôle (T02.7), sauf s'il est le dernier membre actif : le groupe

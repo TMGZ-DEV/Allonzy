@@ -68,6 +68,8 @@ export {
   nomPays,
   schemaAjoutMembre,
   schemaCreationGroupe,
+  schemaTransfertAdmin,
+  type TransfertAdmin,
   VILLE_MAX,
 } from './groupes';
 export {

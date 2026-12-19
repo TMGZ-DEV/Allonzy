@@ -25,4 +25,5 @@ export {
   useSoldes,
   useSupprimerDepense,
   useTirerPourRafraichir,
+  useTransfererAdmin,
 } from './requetes';

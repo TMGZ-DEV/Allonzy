@@ -63,6 +63,8 @@ export interface ApiSimulee {
   soldes: Map<string, ListeSoldes>;
   /** Retraits reçus par DELETE /groupes/:id/membres/:utilisateurId : [groupeId, utilisateurId]. */
   membresRetires: [string, string][];
+  /** Transferts reçus par POST /groupes/:id/admin : [groupeId, nouvel administrateur]. */
+  transfertsAdmin: [string, string][];
   /** Départs reçus par POST /groupes/:id/quitter (id du groupe). */
   departs: string[];
   /** Liens créés par POST /groupes/:id/invitation (id du groupe, dans l'ordre). */
@@ -111,6 +113,7 @@ export function simulerApi(): ApiSimulee {
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
   const membres: ApiSimulee['membres'] = new Map();
   const membresRetires: ApiSimulee['membresRetires'] = [];
+  const transfertsAdmin: ApiSimulee['transfertsAdmin'] = [];
   const departs: string[] = [];
   const liensCrees: string[] = [];
   const depenses: ApiSimulee['depenses'] = new Map();
@@ -433,6 +436,40 @@ export function simulerApi(): ApiSimulee {
           );
           return Promise.resolve(reponse(204));
         }
+        const transfert = /^\/groupes\/([^/]+)\/admin$/.exec(chemin);
+        if (transfert && init?.method === 'POST') {
+          if (!accesValides.has(auth.replace('Bearer ', ''))) {
+            return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+          }
+          const groupeId = transfert[1] ?? '';
+          const { utilisateurId: cible } = JSON.parse(init.body as string) as {
+            utilisateurId: string;
+          };
+          const liste = membres.get(groupeId);
+          if (!liste) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          if (etat.pasAdmin) {
+            return Promise.resolve(
+              erreur(
+                403,
+                'ADMIN_REQUIS',
+                'Seul l’administrateur du groupe peut faire cette action.',
+              ),
+            );
+          }
+          if (!liste.some((m) => m.utilisateurId === cible)) {
+            return Promise.resolve(
+              erreur(404, 'MEMBRE_INCONNU', 'Cette personne ne fait pas partie du groupe.'),
+            );
+          }
+          transfertsAdmin.push([groupeId, cible]);
+          membres.set(
+            groupeId,
+            liste.map((m) => ({ ...m, role: m.utilisateurId === cible ? 'ADMIN' : 'MEMBRE' })),
+          );
+          return Promise.resolve(reponse(204));
+        }
         const action = /^\/groupes\/([^/]+)\/(invitation|membres)$/.exec(chemin);
         if (action) {
           if (!accesValides.has(auth.replace('Bearer ', ''))) {
@@ -518,6 +555,7 @@ export function simulerApi(): ApiSimulee {
     pseudosExistants,
     membresAjoutes,
     membresRetires,
+    transfertsAdmin,
     departs,
     membres,
     liensCrees,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { schemaJour } from './formats';
+import { schemaIdentifiant, schemaJour } from './formats';
 import { PAYS } from './pays';
 import { schemaPseudo } from './profil';
 
@@ -87,6 +87,10 @@ export interface Groupe {
 /** Corps de POST /groupes/:groupeId/membres : l'administrateur ajoute un compte par son pseudo. */
 export const schemaAjoutMembre = z.strictObject({ pseudo: schemaPseudo });
 export type AjoutMembre = z.input<typeof schemaAjoutMembre>;
+
+/** Corps de POST /groupes/:groupeId/admin : l'administrateur donne son rôle à un membre actif (T02.7). */
+export const schemaTransfertAdmin = z.strictObject({ utilisateurId: schemaIdentifiant });
+export type TransfertAdmin = z.input<typeof schemaTransfertAdmin>;
 
 /** Réponse de POST /groupes/:groupeId/membres : le membre ajouté. */
 export interface MembreAjoute {
