@@ -1,4 +1,4 @@
-// Création, liste (T04.1), détail (T04.2), modification et suppression (T04.5) des dépenses du groupe : vraies routes, API simulée.
+// Création, liste (T04.1), détail (T04.2), modification et suppression (T04.5) et coût total (T04.3) des dépenses du groupe : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -80,7 +80,8 @@ describe('Dépenses du groupe', () => {
     await fireEvent.press(screen.getByText('Enregistrer la dépense'));
 
     expect(await screen.findByText('Restaurant')).toBeTruthy();
-    expect(screen.getByText(/45,90/)).toBeTruthy();
+    expect(screen.getAllByText(/45,90/)).toHaveLength(2);
+    expect(screen.getByLabelText(/^Coût total du voyage : 45,90/)).toBeTruthy();
     expect(screen.getByText(`Payé par lea · ${aujourdhuiAffiche()}`)).toBeTruthy();
     expect(api.depensesRecues).toEqual([
       [
@@ -94,6 +95,23 @@ describe('Dépenses du groupe', () => {
         },
       ],
     ]);
+  });
+
+  it('met à jour le coût total du voyage, dans la devise du groupe, après chaque ajout', async () => {
+    await ouvrirFormulaire();
+    const ajouterDepense = async (titre: string, montant: string) => {
+      await fireEvent.changeText(screen.getByLabelText('Titre'), titre);
+      await fireEvent.changeText(screen.getByLabelText('Montant'), montant);
+      await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+      expect(await screen.findByText(titre)).toBeTruthy();
+    };
+    await ajouterDepense('Train', '12,50');
+    expect(screen.getByLabelText(/^Coût total du voyage : 12,50\s€$/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Ajouter une dépense'));
+    expect(await screen.findByText('Pour qui ? (parts égales)')).toBeTruthy();
+    await ajouterDepense('Hôtel', '80');
+    expect(screen.getByLabelText(/^Coût total du voyage : 92,50\s€$/)).toBeTruthy();
   });
 
   it('change le payeur, décoche un participant et prend la date saisie', async () => {

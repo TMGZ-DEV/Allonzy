@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import {
   Avatar,
   Bouton,
+  Carte,
   ElementListe,
   Ecran,
   EtatVide,
@@ -29,8 +30,8 @@ const VUES = [
 ] as const;
 
 /**
- * Onglet Dépenses du groupe, en deux vues : les dépenses (la plus récente d'abord, avec l'ajout)
- * et le solde de chaque membre.
+ * Onglet Dépenses du groupe, en deux vues : les dépenses (coût total du voyage, puis la plus
+ * récente d'abord, avec l'ajout) et le solde de chaque membre.
  */
 export default function OngletDepenses() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,7 +52,7 @@ export default function OngletDepenses() {
         <EtatRequete requete={soldes}>{(liste) => <Soldes liste={liste} />}</EtatRequete>
       ) : (
         <EtatRequete requete={depenses}>
-          {({ depenses: liste }) =>
+          {({ depenses: liste, devise, totalCentimes }) =>
             liste.length === 0 ? (
               <EtatVide
                 titre="Aucune dépense"
@@ -60,6 +61,15 @@ export default function OngletDepenses() {
               />
             ) : (
               <View>
+                <Carte
+                  accessible
+                  accessibilityLabel={`Coût total du voyage : ${formaterMontant(totalCentimes, devise)}`}
+                >
+                  <Texte variante="legende" couleur="texteSecondaire">
+                    Coût total du voyage
+                  </Texte>
+                  <Texte variante="montant">{formaterMontant(totalCentimes, devise)}</Texte>
+                </Carte>
                 <Bouton libelle="Ajouter une dépense" onPress={ajouter} />
                 {liste.map((depense) => (
                   <ElementListe

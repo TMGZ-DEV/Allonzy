@@ -370,8 +370,13 @@ export function simulerApi(): ApiSimulee {
             return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
           if ((init?.method ?? 'GET') === 'GET') {
+            const liste = [...(depenses.get(groupeId) ?? [])];
             return Promise.resolve(
-              reponse(200, { devise: 'EUR', depenses: [...(depenses.get(groupeId) ?? [])] }),
+              reponse(200, {
+                devise: 'EUR',
+                totalCentimes: liste.reduce((total, d) => total + d.montantCentimes, 0),
+                depenses: liste,
+              }),
             );
           }
           const recu = JSON.parse(init?.body as string) as CreationDepense;
