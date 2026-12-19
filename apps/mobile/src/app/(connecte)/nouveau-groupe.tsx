@@ -78,7 +78,8 @@ export default function NouveauGroupe() {
       for (const probleme of resultat.error.issues) {
         const champ = probleme.path[0] as Champ;
         // Le message des dates mal formées vient de Zod (en anglais) : on le remplace.
-        const date = (champ === 'dateDebut' || champ === 'dateFin') && probleme.code !== 'custom';
+        const date =
+          (champ === 'dateDebut' || champ === 'dateFin') && probleme.code === 'invalid_format';
         parChamp[champ] ??= date ? MESSAGE_DATE : probleme.message;
       }
       setErreurs(parChamp);

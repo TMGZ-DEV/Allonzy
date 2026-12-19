@@ -1,6 +1,6 @@
 import type { UtilisateurConnecte } from '@allonzy/shared';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
@@ -16,6 +16,7 @@ import {
   EtatRequete,
   FournisseurDonnees,
   messageErreur,
+  useCreerGroupe,
   useCreerProfil,
   useMoi,
   useTirerPourRafraichir,
@@ -161,14 +162,14 @@ describe('EtatRequete', () => {
 
 describe('invalidation après une modification', () => {
   it('créer un groupe rafraîchit « mes groupes », pas le reste', async () => {
-    const groupes = ['Lisbonne'];
+    api.groupes.push({ id: 'g-lisbonne', nom: 'Lisbonne' });
     const lectures = { groupes: 0, detail: 0 };
     function MesGroupes() {
       const liste = useQuery({
         queryKey: cles.groupes.liste(),
         queryFn: () => {
           lectures.groupes += 1;
-          return [...groupes];
+          return api.groupes.map((g) => g.nom as string);
         },
       });
       useQuery({
@@ -178,33 +179,31 @@ describe('invalidation après une modification', () => {
           return null;
         },
       });
-      const cache = useQueryClient();
-      const creer = useMutation({
-        mutationFn: (nom: string) => {
-          groupes.push(nom);
-          return Promise.resolve();
-        },
-        onSuccess: () => cache.invalidateQueries({ queryKey: cles.groupes.tous }),
-      });
+      const creer = useCreerGroupe();
       return (
         <>
           <Texte testID="ecran">-</Texte>
           <Texte
             onPress={() => {
-              creer.mutate('Porto');
+              creer.mutate({
+                nom: 'Porto',
+                paysCode: 'PT',
+                dateDebut: '2027-05-01',
+                dateFin: '2027-05-03',
+              });
             }}
           >
             Créer
           </Texte>
-          <EtatRequete requete={liste}>{(g) => <Texte>{g.join(', ')}</Texte>}</EtatRequete>
+          <EtatRequete requete={liste}>{(g) => <Texte>{`[${g.join(', ')}]`}</Texte>}</EtatRequete>
         </>
       );
     }
     await monter(<MesGroupes />);
-    expect(await screen.findByText('Lisbonne')).toBeTruthy();
+    expect(await screen.findByText('[Lisbonne]')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Créer'));
-    expect(await screen.findByText('Lisbonne, Porto')).toBeTruthy();
+    expect(await screen.findByText('[Lisbonne, Porto]')).toBeTruthy();
     expect(lectures).toEqual({ groupes: 2, detail: 1 });
   });
 });
