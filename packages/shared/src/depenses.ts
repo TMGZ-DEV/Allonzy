@@ -26,6 +26,15 @@ export function formaterMontant(centimes: number, devise: string): string {
   );
 }
 
+/** Solde signé à la française, le signe toujours écrit : 4250 → « +42,50 € », 0 → « 0,00 € ». */
+export function formaterSolde(centimes: number, devise: string): string {
+  return new Intl.NumberFormat('fr-FR', {
+    style: 'currency',
+    currency: devise,
+    signDisplay: 'exceptZero',
+  }).format(centimes / 100);
+}
+
 /**
  * Parts égales d'un montant entre participants, en centimes. Les centimes en trop vont un par
  * un aux premiers participants dans l'ordre donné : la somme des parts vaut toujours le montant.
@@ -87,4 +96,48 @@ export interface ListeDepenses {
   /** Devise du groupe, celle de toutes ses dépenses. */
   devise: string;
   depenses: Depense[];
+}
+
+/** Ce qu'une dépense apporte aux soldes : le payeur avance le montant, chacun doit sa part. */
+export interface MouvementDepense {
+  payeurId: string;
+  montantCentimes: number;
+  parts: { utilisateurId: string; partCentimes: number }[];
+}
+
+/**
+ * Solde de chaque personne en centimes : ce qu'elle a payé moins ce qu'elle doit. Positif, elle
+ * doit recevoir ; négatif, elle doit rembourser. Les parts somment au montant de chaque dépense
+ * (voir `partsEgales`), donc la somme des soldes vaut exactement zéro. Chaque personne de
+ * `personnes` a un solde, même nul.
+ */
+export function calculerSoldes(
+  personnes: readonly string[],
+  depenses: readonly MouvementDepense[],
+): Map<string, number> {
+  const soldes = new Map<string, number>(personnes.map((id) => [id, 0]));
+  const ajouter = (id: string, centimes: number) => {
+    soldes.set(id, (soldes.get(id) ?? 0) + centimes);
+  };
+  for (const depense of depenses) {
+    ajouter(depense.payeurId, depense.montantCentimes);
+    for (const part of depense.parts) ajouter(part.utilisateurId, -part.partCentimes);
+  }
+  return soldes;
+}
+
+/** Solde d'un membre du groupe, actuel ou parti. */
+export interface SoldeMembre {
+  utilisateurId: string;
+  pseudo: string;
+  /** Positif : doit recevoir ; négatif : doit rembourser. */
+  soldeCentimes: number;
+  /** Le membre a quitté le groupe (ou en a été retiré) : il garde son solde. */
+  parti: boolean;
+}
+
+/** Réponse de GET /groupes/:groupeId/soldes : membres dans l'ordre d'arrivée dans le groupe. */
+export interface ListeSoldes {
+  devise: string;
+  soldes: SoldeMembre[];
 }

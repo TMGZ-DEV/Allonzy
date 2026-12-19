@@ -1,12 +1,14 @@
 import {
+  calculerSoldes,
   type Depense,
   type ListeDepenses,
+  type ListeSoldes,
   partsEgales,
   type schemaCreationDepense,
 } from '@allonzy/shared';
 import type { z } from 'zod';
 
-import type { PrismaClient } from '../base';
+import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
 
 /** Corps de POST /groupes/:groupeId/depenses après validation. */
@@ -53,6 +55,12 @@ function versDepense(d: DepenseLue): Depense {
   };
 }
 
+/** Ordre d'arrivée dans le groupe ; l'identifiant départage deux arrivées simultanées. */
+const ORDRE_ARRIVEE: Prisma.MembreOrderByWithRelationInput[] = [
+  { rejointLe: 'asc' },
+  { utilisateurId: 'asc' },
+];
+
 export class ServiceDepenses {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -63,15 +71,18 @@ export class ServiceDepenses {
    */
   async creer(groupeId: string, auteurId: string, depense: DepenseValide): Promise<Depense> {
     const personnes = [...new Set([depense.payeurId, ...depense.participantIds])];
-    const membres = await this.prisma.membre.count({
+    // Ordre d'arrivée dans le groupe : celui qui reçoit les centimes en trop (T04.4).
+    const membres = await this.prisma.membre.findMany({
       where: {
         groupeId,
         utilisateurId: { in: personnes },
         partiLe: null,
         utilisateur: { supprimeLe: null },
       },
+      orderBy: ORDRE_ARRIVEE,
+      select: { utilisateurId: true },
     });
-    if (membres !== personnes.length) {
+    if (membres.length !== personnes.length) {
       throw new ErreurApi(
         422,
         'HORS_GROUPE',
@@ -82,8 +93,8 @@ export class ServiceDepenses {
       where: { id: groupeId },
       select: { devise: true },
     });
-    // Ordre fixe (identifiants triés) : les centimes en trop ne dépendent pas de l'ordre envoyé.
-    const participants = [...depense.participantIds].sort();
+    const choisis = new Set(depense.participantIds);
+    const participants = membres.map((m) => m.utilisateurId).filter((id) => choisis.has(id));
     const parts = partsEgales(depense.montantCentimes, participants.length);
     const creee = await this.prisma.depense.create({
       data: {
@@ -131,5 +142,49 @@ export class ServiceDepenses {
     });
     if (!depense) throw new ErreurApi(404, 'DEPENSE_INTROUVABLE', 'Cette dépense n’existe pas.');
     return versDepense(depense);
+  }
+
+  /**
+   * Solde de chaque membre, actuel ou parti, calculé sur toutes les dépenses du groupe à partir
+   * des parts enregistrées. Membres dans l'ordre d'arrivée. Lectures sur un même instantané
+   * (REPEATABLE READ) : une dépense créée entre elles ne fausse pas la somme. L'appelant a vérifié l'appartenance.
+   */
+  async soldes(groupeId: string): Promise<ListeSoldes> {
+    const [groupe, membres, depenses] = await this.prisma.$transaction(
+      [
+        this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
+        this.prisma.membre.findMany({
+          where: { groupeId },
+          orderBy: ORDRE_ARRIVEE,
+          select: { partiLe: true, utilisateur: { select: { id: true, pseudo: true } } },
+        }),
+        this.prisma.depense.findMany({
+          where: { groupeId },
+          select: {
+            payeurId: true,
+            montantCentimes: true,
+            participations: { select: { utilisateurId: true, partCentimes: true } },
+          },
+        }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    const soldes = calculerSoldes(
+      membres.map((m) => m.utilisateur.id),
+      depenses.map((d) => ({
+        payeurId: d.payeurId,
+        montantCentimes: d.montantCentimes,
+        parts: d.participations,
+      })),
+    );
+    return {
+      devise: groupe.devise,
+      soldes: membres.map((m) => ({
+        utilisateurId: m.utilisateur.id,
+        pseudo: m.utilisateur.pseudo,
+        soldeCentimes: soldes.get(m.utilisateur.id) ?? 0,
+        parti: m.partiLe !== null,
+      })),
+    };
   }
 }

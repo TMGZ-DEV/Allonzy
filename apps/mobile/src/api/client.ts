@@ -2,6 +2,7 @@ import type {
   CreationDepense,
   Depense,
   ListeDepenses,
+  ListeSoldes,
   AdhesionInvitation,
   AjoutMembre,
   Connexion,
@@ -176,6 +177,13 @@ export class ClientApi {
       `/groupes/${encodeURIComponent(groupeId)}/depenses/${encodeURIComponent(depenseId)}`,
       { authentifie: true },
     );
+  }
+
+  /** Solde de chaque membre, actuel ou parti, dans l'ordre d'arrivée. Réservé aux membres. */
+  soldes(groupeId: string): Promise<ListeSoldes> {
+    return this.requete<ListeSoldes>(`/groupes/${encodeURIComponent(groupeId)}/soldes`, {
+      authentifie: true,
+    });
   }
 
   /** Enregistre une dépense du groupe, répartie à parts égales. Réservé aux membres. */

@@ -25,16 +25,21 @@ export {
   type UtilisateurConnecte,
 } from './auth';
 export {
+  calculerSoldes,
   centimesDepuisSaisie,
   type CreationDepense,
   type Depense,
   formaterMontant,
+  formaterSolde,
   type ListeDepenses,
+  type ListeSoldes,
   MONTANT_MAX_CENTIMES,
+  type MouvementDepense,
   PARTICIPANTS_MAX,
   type PartDepense,
   partsEgales,
   schemaCreationDepense,
+  type SoldeMembre,
   TITRE_DEPENSE_MAX,
 } from './depenses';
 export {

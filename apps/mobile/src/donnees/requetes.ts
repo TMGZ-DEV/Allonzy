@@ -87,6 +87,15 @@ export function useDepenses(groupeId: string) {
   });
 }
 
+/** Solde de chaque membre du groupe, relu après chaque nouvelle dépense (clé sous les dépenses). */
+export function useSoldes(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.soldes(groupeId),
+    queryFn: () => api.soldes(groupeId),
+  });
+}
+
 /** Une dépense du groupe, avec la part de chaque participant. */
 export function useDepense(groupeId: string, depenseId: string) {
   const { client: api } = useSession();

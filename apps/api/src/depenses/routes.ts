@@ -58,5 +58,15 @@ export function routesDepenses(
     },
   );
 
+  routes.get(
+    '/groupes/:groupeId/soldes',
+    exigerAuthentification(jetonsAcces),
+    exigerMembre(prisma),
+    async (req, res) => {
+      entrees(req, { params });
+      res.json(await service.soldes(membreCourant(res).groupeId));
+    },
+  );
+
   return routes;
 }
