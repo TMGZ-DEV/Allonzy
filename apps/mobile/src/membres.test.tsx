@@ -1,4 +1,4 @@
-// Onglet Plus du groupe : liste des membres (T02.4) et retrait d'un membre (T02.3). : vraies routes, API simulée.
+// Onglet Plus du groupe : liste des membres (T02.4) et retrait d'un membre (T02.3), départ du groupe (T02.6). : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -121,6 +121,73 @@ describe('Membres du groupe', () => {
         await screen.findByText('Seul l’administrateur du groupe peut faire cette action.'),
       ).toBeTruthy();
       expect(screen.getByText('sam')).toBeTruthy();
+    });
+  });
+
+  describe('quitter le groupe (T02.6)', () => {
+    it('un membre quitte après confirmation et revient à « Mes groupes »', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: 'u-lea', pseudo: 'lea', role: 'ADMIN' },
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'MEMBRE' },
+      ]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+
+      await fireEvent.press(await screen.findByText('Quitter le groupe'));
+      expect(screen.getByText('Quitter le groupe ?')).toBeTruthy();
+      expect(
+        screen.getByText('Tu perdras l’accès au groupe ; tes dépenses restent dans les soldes.'),
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByText('Annuler'));
+      expect(screen.queryByText('Quitter le groupe ?')).toBeNull();
+      expect(api.departs).toEqual([]);
+
+      await fireEvent.press(screen.getByText('Quitter le groupe'));
+      await fireEvent.press(screen.getByText('Oui, quitter'));
+
+      expect(await screen.findByText('Mes groupes')).toBeTruthy();
+      expect(api.departs).toEqual(['groupe-1']);
+    });
+
+    it('l’administrateur doit d’abord transférer son rôle s’il reste des membres', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'ADMIN' },
+        { utilisateurId: 'u-sam', pseudo: 'sam', role: 'MEMBRE' },
+      ]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+
+      expect(await screen.findByText(/transfère d’abord ton rôle/)).toBeTruthy();
+      expect(screen.queryByText('Quitter le groupe')).toBeNull();
+    });
+
+    it('le dernier membre est prévenu que le groupe sera supprimé', async () => {
+      api.membres.set('groupe-1', [{ utilisateurId: ID_MOI, pseudo: 'moi', role: 'ADMIN' }]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+
+      await fireEvent.press(await screen.findByText('Quitter le groupe'));
+      expect(
+        screen.getByText(
+          'Tu es le dernier membre : le groupe et toutes ses données seront supprimés.',
+        ),
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByText('Oui, quitter'));
+
+      expect(await screen.findByText('Mes groupes')).toBeTruthy();
+      expect(api.departs).toEqual(['groupe-1']);
+    });
+
+    it('affiche le refus de l’API et reste sur l’écran', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: 'u-lea', pseudo: 'lea', role: 'ADMIN' },
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'MEMBRE' },
+      ]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+      await fireEvent.press(await screen.findByText('Quitter le groupe'));
+      // Retiré entre l'affichage et le départ : le serveur refuse.
+      api.membres.delete('groupe-1');
+      await fireEvent.press(screen.getByText('Oui, quitter'));
+
+      expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
+      expect(api.departs).toEqual([]);
     });
   });
 });

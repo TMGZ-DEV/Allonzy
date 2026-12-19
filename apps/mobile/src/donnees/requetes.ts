@@ -129,6 +129,22 @@ export function useRetirerMembre(groupeId: string) {
   });
 }
 
+/**
+ * Départ du groupe : il sort de « Mes groupes ». Les données du groupe encore affichées ne sont
+ * pas relues (l'API les refuserait) ; l'écran ramène aussitôt à la liste.
+ */
+export function useQuitterGroupe(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.quitterGroupe(groupeId),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: cles.groupes.detail(groupeId), type: 'inactive' });
+      void client.invalidateQueries({ queryKey: cles.groupes.liste() });
+    },
+  });
+}
+
 /** Dépenses du groupe, la plus récente d'abord, avec la devise du groupe. */
 export function useDepenses(groupeId: string) {
   const { client: api } = useSession();

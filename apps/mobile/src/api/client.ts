@@ -268,6 +268,14 @@ export class ClientApi {
     );
   }
 
+  /** Quitte le groupe ; s'il ne restait que l'utilisateur connecté (admin), le groupe est supprimé. */
+  quitterGroupe(groupeId: string): Promise<void> {
+    return this.requete<undefined>(`/groupes/${encodeURIComponent(groupeId)}/quitter`, {
+      methode: 'POST',
+      authentifie: true,
+    });
+  }
+
   /** Rejoint le groupe d'un lien d'invitation (le code est validé par l'API). */
   accepterInvitation(code: string): Promise<AdhesionInvitation> {
     return this.requete<AdhesionInvitation>(`/invitations/${encodeURIComponent(code)}/accepter`, {

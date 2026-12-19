@@ -7,6 +7,7 @@ export {
   ajouterMessageAuCache,
   useAccepterInvitation,
   useAjouterMembre,
+  useQuitterGroupe,
   useRetirerMembre,
   useCreerDepense,
   useCreerGroupe,

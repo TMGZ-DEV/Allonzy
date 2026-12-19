@@ -9,13 +9,15 @@ import {
   EtatRequete,
   useMembres,
   useMoi,
+  useQuitterGroupe,
   useRetirerMembre,
   useTirerPourRafraichir,
 } from '../../../../donnees';
 
 /**
  * Onglet Plus du groupe : inviter des membres et voir les membres actifs. L'administrateur
- * peut retirer un autre membre, après confirmation (T02.3).
+ * peut retirer un autre membre, après confirmation (T02.3). Chacun peut quitter le groupe, après
+ * confirmation (T02.6) ; l'administrateur seulement s'il est le dernier membre.
  */
 export default function OngletPlus() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -24,7 +26,9 @@ export default function OngletPlus() {
   const moiId = useMoi().data?.id;
   const rafraichir = useTirerPourRafraichir(membres.refetch);
   const { mutateAsync: retirerMembre, isPending: retrait } = useRetirerMembre(id);
+  const { mutateAsync: quitterGroupe, isPending: depart } = useQuitterGroupe(id);
   const [aRetirer, setARetirer] = useState<MembreGroupe | null>(null);
+  const [aQuitter, setAQuitter] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
   async function retirer(membre: MembreGroupe) {
@@ -38,6 +42,18 @@ export default function OngletPlus() {
         setARetirer(null);
         void membres.refetch();
       }
+      setErreur(
+        err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
+      );
+    }
+  }
+
+  async function quitter() {
+    setErreur(null);
+    try {
+      await quitterGroupe();
+      router.dismissTo('/');
+    } catch (err) {
       setErreur(
         err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
       );
@@ -58,6 +74,7 @@ export default function OngletPlus() {
         {(liste) => {
           // L'interface suit le rôle renvoyé par l'API ; le serveur revérifie à chaque retrait.
           const suisAdmin = liste.some((m) => m.utilisateurId === moiId && m.role === 'ADMIN');
+          const dernier = liste.length === 1;
           return (
             <View>
               {/* shortcut: avatar à initiales, en attendant les photos de profil. */}
@@ -80,6 +97,7 @@ export default function OngletPlus() {
                       retirable
                         ? () => {
                             setErreur(null);
+                            setAQuitter(false);
                             setARetirer(membre);
                           }
                         : undefined
@@ -110,6 +128,45 @@ export default function OngletPlus() {
                   />
                 </Carte>
               ) : null}
+              {suisAdmin && !dernier ? (
+                <Texte couleur="texteSecondaire">
+                  Pour quitter le groupe, transfère d’abord ton rôle d’administrateur à un autre
+                  membre.
+                </Texte>
+              ) : aQuitter ? (
+                <Carte>
+                  <Texte variante="corpsFort">Quitter le groupe ?</Texte>
+                  <Texte couleur="texteSecondaire">
+                    {dernier
+                      ? 'Tu es le dernier membre : le groupe et toutes ses données seront supprimés.'
+                      : 'Tu perdras l’accès au groupe ; tes dépenses restent dans les soldes.'}
+                  </Texte>
+                  <Bouton
+                    libelle="Oui, quitter"
+                    chargement={depart}
+                    onPress={() => {
+                      void quitter();
+                    }}
+                  />
+                  <Bouton
+                    libelle="Annuler"
+                    variante="contour"
+                    onPress={() => {
+                      setAQuitter(false);
+                    }}
+                  />
+                </Carte>
+              ) : (
+                <Bouton
+                  libelle="Quitter le groupe"
+                  variante="contour"
+                  onPress={() => {
+                    setErreur(null);
+                    setARetirer(null);
+                    setAQuitter(true);
+                  }}
+                />
+              )}
               {erreur ? (
                 <Texte couleur="erreur" accessibilityRole="alert">
                   {erreur}
