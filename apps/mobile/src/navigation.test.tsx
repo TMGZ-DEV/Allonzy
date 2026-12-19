@@ -206,6 +206,46 @@ describe('Navigation', () => {
     });
   });
 
+  it('demande un lien de mot de passe oublié depuis la connexion, et y revient', async () => {
+    await renderRouter(routes, { initialUrl: '/connexion' });
+    await fireEvent.press(await screen.findByText('Mot de passe oublié ?'));
+    expect(screen).toHavePathname('/mot-de-passe-oublie');
+    await fireEvent.press(screen.getByText('Recevoir un lien'));
+    expect(await screen.findByText('Adresse e-mail invalide')).toBeTruthy();
+    expect(api.fetch).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText('E-mail'), 'inconnu@exemple.fr');
+    await fireEvent.press(screen.getByText('Recevoir un lien'));
+    expect(await screen.findByText(/Si un compte existe avec cet e-mail/)).toBeTruthy();
+    expect(api.appels()).toContain('/auth/mot-de-passe-oublie');
+    await fireEvent.press(screen.getByText('Retour à la connexion'));
+    expect(screen).toHavePathname('/connexion');
+  });
+
+  it('affiche l’erreur de l’API quand trop de liens sont demandés', async () => {
+    const normal = api.fetch.getMockImplementation();
+    api.fetch.mockImplementation((entree, init) =>
+      (entree as string).endsWith('/auth/mot-de-passe-oublie')
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify({
+                erreur: {
+                  code: 'TROP_DE_TENTATIVES',
+                  message: 'Trop de tentatives, réessaie dans quelques minutes.',
+                },
+              }),
+              { status: 429, headers: { 'Content-Type': 'application/json' } },
+            ),
+          )
+        : (normal?.(entree, init) ?? Promise.reject(new Error('sans simulation'))),
+    );
+    await renderRouter(routes, { initialUrl: '/mot-de-passe-oublie' });
+    await fireEvent.changeText(await screen.findByLabelText('E-mail'), 'lea@exemple.fr');
+    await fireEvent.press(screen.getByText('Recevoir un lien'));
+    expect(
+      await screen.findByText('Trop de tentatives, réessaie dans quelques minutes.'),
+    ).toBeTruthy();
+  });
+
   it('refuse un formulaire invalide sans appeler l’API', async () => {
     await renderRouter(routes, { initialUrl: '/inscription' });
 

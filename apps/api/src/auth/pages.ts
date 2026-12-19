@@ -18,11 +18,7 @@ function echapper(texte: string): string {
 }
 
 function page(res: Response, statut: number, titre: string, corps: string): void {
-  res
-    .status(statut)
-    .type('html')
-    .set('Cache-Control', 'no-store')
-    .send(`<!doctype html>
+  res.status(statut).type('html').set('Cache-Control', 'no-store').send(`<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">

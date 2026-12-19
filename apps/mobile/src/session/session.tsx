@@ -1,4 +1,10 @@
-import type { Connexion, CreationProfil, Inscription, UtilisateurConnecte } from '@allonzy/shared';
+import type {
+  Connexion,
+  CreationProfil,
+  Inscription,
+  MotDePasseOublie,
+  UtilisateurConnecte,
+} from '@allonzy/shared';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -25,6 +31,8 @@ export interface Session {
   /** Connexion avec le jeton d'identité Apple (prénom seulement à la première autorisation). */
   connecterApple: (jetonIdentite: string, prenom: string | null) => Promise<void>;
   inscrire: (identifiants: Inscription) => Promise<void>;
+  /** Mot de passe oublié : un lien est envoyé si un compte porte cet e-mail. */
+  demanderReinitialisation: (demande: MotDePasseOublie) => Promise<void>;
   deconnecter: () => Promise<void>;
 }
 
@@ -99,6 +107,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
         setUtilisateur(await lireUtilisateur(client));
         setConnecte(true);
       },
+      demanderReinitialisation: (demande) => client.demanderReinitialisation(demande),
       relireUtilisateur: async () => {
         const lu = await lireUtilisateur(client);
         setUtilisateur(lu);

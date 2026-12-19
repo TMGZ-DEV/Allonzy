@@ -173,8 +173,8 @@ export class ServiceLiensEmail {
         utilisateur: { select: { id: true, email: true, supprimeLe: true, emailVerifieLe: true } },
       },
     });
+    if (!ligne) return null;
     if (
-      !ligne ||
       ligne.objet !== objet ||
       ligne.utiliseLe ||
       ligne.expireLe <= maintenant ||
@@ -194,7 +194,10 @@ export class ServiceLiensEmail {
       where: { utilisateurId: ligne.utilisateur.id, objet, utiliseLe: null },
       data: { utiliseLe: maintenant },
     });
-    return { utilisateurId: ligne.utilisateur.id, emailVerifieLe: ligne.utilisateur.emailVerifieLe };
+    return {
+      utilisateurId: ligne.utilisateur.id,
+      emailVerifieLe: ligne.utilisateur.emailVerifieLe,
+    };
   }
 
   /**

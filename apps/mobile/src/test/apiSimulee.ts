@@ -75,6 +75,12 @@ export function simulerApi(): ApiSimulee {
           etat.profil = null;
         }
         return Promise.resolve(reponse(202, { message: 'ok' }));
+      case '/auth/mot-de-passe-oublie':
+        return Promise.resolve(
+          reponse(202, {
+            message: 'Si un compte existe avec cet e-mail, un lien vient de lui être envoyé.',
+          }),
+        );
       case '/auth/connexion':
         if (corps.email && comptes.get(corps.email) === corps.motDePasse) {
           return Promise.resolve(reponse(200, emettre()));

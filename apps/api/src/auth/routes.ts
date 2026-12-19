@@ -194,16 +194,12 @@ export function routesAuth(
     },
   );
 
-  routes.post(
-    '/reinitialiser',
-    limiteur(QUINZE_MINUTES, limites.liensParIp),
-    async (req, res) => {
-      const { jeton, motDePasse } = entrees(req, { corps: schemaReinitialisation }).corps;
-      if (!liensEmail) throw liensIndisponibles();
-      await liensEmail.reinitialiser(jeton, motDePasse);
-      res.status(204).end();
-    },
-  );
+  routes.post('/reinitialiser', limiteur(QUINZE_MINUTES, limites.liensParIp), async (req, res) => {
+    const { jeton, motDePasse } = entrees(req, { corps: schemaReinitialisation }).corps;
+    if (!liensEmail) throw liensIndisponibles();
+    await liensEmail.reinitialiser(jeton, motDePasse);
+    res.status(204).end();
+  });
 
   routes.post('/verifier-email', limiteur(QUINZE_MINUTES, limites.liensParIp), async (req, res) => {
     const { jeton } = entrees(req, { corps: schemaVerificationEmail }).corps;

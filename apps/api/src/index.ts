@@ -43,7 +43,8 @@ try {
         logger,
       })
     : undefined;
-  if (!liensEmail) logger.warn('URL_LIENS absente : ni vérification d’adresse ni mot de passe oublié');
+  if (!liensEmail)
+    logger.warn('URL_LIENS absente : ni vérification d’adresse ni mot de passe oublié');
   const serviceAuth = new ServiceAuth({ prisma, jetonsAcces, liensEmail });
   const pages = Router();
   pages.use(
