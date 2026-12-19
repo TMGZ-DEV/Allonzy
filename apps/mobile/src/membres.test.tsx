@@ -1,4 +1,5 @@
-// Onglet Plus du groupe : liste des membres (T02.4) et retrait d'un membre (T02.3), départ du groupe (T02.6). : vraies routes, API simulée.
+// Onglet Plus du groupe : liste des membres (T02.4) et retrait d'un membre (T02.3), départ du groupe (T02.6) et transfert du rôle
+// d'administrateur (T02.7) : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -121,6 +122,58 @@ describe('Membres du groupe', () => {
         await screen.findByText('Seul l’administrateur du groupe peut faire cette action.'),
       ).toBeTruthy();
       expect(screen.getByText('sam')).toBeTruthy();
+    });
+  });
+
+  describe('transfert du rôle d’administrateur (T02.7)', () => {
+    it('l’administrateur choisit un membre, confirme, puis peut quitter le groupe', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'ADMIN' },
+        { utilisateurId: 'u-sam', pseudo: 'sam', role: 'MEMBRE' },
+      ]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+      await fireEvent.press(await screen.findByText('Transférer mon rôle'));
+      // En mode choix, la liste propose « Choisir » à la place de « Retirer ».
+      expect(screen.queryByText('Retirer')).toBeNull();
+      await fireEvent.press(screen.getByText('Choisir'));
+      expect(screen.getByText('Nommer sam administrateur ?')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Annuler'));
+      expect(api.transfertsAdmin).toEqual([]);
+
+      await fireEvent.press(screen.getByText('Choisir'));
+      await fireEvent.press(screen.getByText('Oui, transférer'));
+
+      expect(await screen.findByText('Quitter le groupe')).toBeTruthy();
+      expect(api.transfertsAdmin).toEqual([['groupe-1', 'u-sam']]);
+      expect(screen.queryByText('Nommer sam administrateur ?')).toBeNull();
+      expect(screen.queryByText('Transférer mon rôle')).toBeNull();
+      expect(screen.queryByText('Retirer')).toBeNull();
+    });
+
+    it('n’est proposé ni à un simple membre ni au dernier membre', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: 'u-lea', pseudo: 'lea', role: 'ADMIN' },
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'MEMBRE' },
+      ]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+      expect(await screen.findByText('lea')).toBeTruthy();
+      expect(screen.queryByText('Transférer mon rôle')).toBeNull();
+    });
+
+    it('affiche le refus de l’API et garde l’administrateur', async () => {
+      api.membres.set('groupe-1', [
+        { utilisateurId: ID_MOI, pseudo: 'moi', role: 'ADMIN' },
+        { utilisateurId: 'u-sam', pseudo: 'sam', role: 'MEMBRE' },
+      ]);
+      api.pasAdmin = true;
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+      await fireEvent.press(await screen.findByText('Transférer mon rôle'));
+      await fireEvent.press(screen.getByText('Choisir'));
+      await fireEvent.press(screen.getByText('Oui, transférer'));
+      expect(
+        await screen.findByText('Seul l’administrateur du groupe peut faire cette action.'),
+      ).toBeTruthy();
+      expect(api.transfertsAdmin).toEqual([]);
     });
   });
 

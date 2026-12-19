@@ -130,6 +130,23 @@ export function useRetirerMembre(groupeId: string) {
 }
 
 /**
+ * Transfert du rôle d'administrateur (T02.7) : les rôles changent dans la liste des membres
+ * (sous le détail) et dans « Mes groupes ».
+ */
+export function useTransfererAdmin(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (utilisateurId: string) => api.transfererAdmin(groupeId, { utilisateurId }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: cles.groupes.detail(groupeId) }),
+        client.invalidateQueries({ queryKey: cles.groupes.liste() }),
+      ]),
+  });
+}
+
+/**
  * Départ du groupe : il sort de « Mes groupes ». Les données du groupe encore affichées ne sont
  * pas relues (l'API les refuserait) ; l'écran ramène aussitôt à la liste.
  */

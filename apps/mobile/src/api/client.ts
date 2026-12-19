@@ -23,6 +23,7 @@ import type {
   ModificationProfil,
   MotDePasseOublie,
   Profil,
+  TransfertAdmin,
   UtilisateurConnecte,
 } from '@allonzy/shared';
 
@@ -266,6 +267,15 @@ export class ClientApi {
       `/groupes/${encodeURIComponent(groupeId)}/membres/${encodeURIComponent(utilisateurId)}`,
       { methode: 'DELETE', authentifie: true },
     );
+  }
+
+  /** Donne le rôle d'administrateur à un autre membre actif. Réservé à l'admin (T02.7). */
+  transfererAdmin(groupeId: string, transfert: TransfertAdmin): Promise<void> {
+    return this.requete<undefined>(`/groupes/${encodeURIComponent(groupeId)}/admin`, {
+      methode: 'POST',
+      corps: transfert,
+      authentifie: true,
+    });
   }
 
   /** Quitte le groupe ; s'il ne restait que l'utilisateur connecté (admin), le groupe est supprimé. */
