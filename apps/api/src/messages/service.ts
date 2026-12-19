@@ -79,16 +79,34 @@ export class ServiceMessages {
   }
 
   /**
-   * Derniers messages du groupe, du plus ancien au plus récent.
-   * shortcut: pas de pagination vers l'historique ancien, prévue par T03.2 (#14).
+   * Une page de messages du groupe, du plus ancien au plus récent : les derniers, ou ceux qui
+   * précèdent le message `avant`. Pagination par curseur (instant puis identifiant) : un message
+   * arrivé entre deux pages ne décale ni ne double rien. `avant` inconnu dans ce groupe : 404.
    */
-  async lister(groupeId: string): Promise<ListeMessages> {
-    const derniers = await this.prisma.message.findMany({
-      where: { groupeId },
+  async lister(groupeId: string, avant?: string): Promise<ListeMessages> {
+    let curseur: Prisma.MessageWhereInput = {};
+    if (avant) {
+      // Cherché dans le groupe vérifié : l'identifiant d'un message d'un autre groupe ne révèle rien.
+      const repere = await this.prisma.message.findFirst({
+        where: { id: avant, groupeId },
+        select: { id: true, creeLe: true },
+      });
+      if (!repere) throw new ErreurApi(404, 'MESSAGE_INTROUVABLE', 'Message introuvable.');
+      curseur = {
+        OR: [
+          { creeLe: { lt: repere.creeLe } },
+          { creeLe: repere.creeLe, id: { lt: repere.id } },
+        ],
+      };
+    }
+    // Un message de plus que la page : s'il existe, d'autres messages précèdent la page.
+    const lus = await this.prisma.message.findMany({
+      where: { groupeId, ...curseur },
       select: SELECTION,
       orderBy: [{ creeLe: 'desc' }, { id: 'desc' }],
-      take: MESSAGES_PAR_PAGE,
+      take: MESSAGES_PAR_PAGE + 1,
     });
-    return { messages: derniers.reverse().map(versMessage) };
+    const page = lus.slice(0, MESSAGES_PAR_PAGE);
+    return { messages: page.reverse().map(versMessage), plusAnciens: lus.length > page.length };
   }
 }

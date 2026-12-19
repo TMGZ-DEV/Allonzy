@@ -127,9 +127,10 @@ describe.skipIf(!url)('messagerie d’un groupe (allonzy_test)', () => {
       .set('Authorization', `Bearer ${jeton}`)
       .send(corps as object);
 
-  const lister = (jeton: string, groupeId: string) =>
+  const lister = (jeton: string, groupeId: string, requete: Record<string, string> = {}) =>
     request(app)
       .get(`/api/v1/groupes/${groupeId}/messages`)
+      .query(requete)
       .set('Authorization', `Bearer ${jeton}`);
 
   /** Connexion Socket.IO ouverte, puis salon du groupe demandé ; rend le socket et l'accusé. */
@@ -299,12 +300,73 @@ describe.skipIf(!url)('messagerie d’un groupe (allonzy_test)', () => {
     const res = await lister(b.jeton, g);
 
     expect(res.status).toBe(200);
-    const { messages } = res.body as ListeMessages;
+    const { messages, plusAnciens } = res.body as ListeMessages;
+    expect(plusAnciens).toBe(true);
     expect(messages).toHaveLength(MESSAGES_PAR_PAGE);
     expect(messages[0]?.contenu).toBe('Message 2');
     expect(messages.at(-1)).toMatchObject({
       contenu: `Message ${String(MESSAGES_PAR_PAGE + 1)}`,
       auteur: { utilisateurId: b.id, pseudo: b.pseudo },
     });
+  });
+
+  it('pagine l’historique vers les anciens messages, sans trou ni doublon (T03.2)', async () => {
+    const [a, b] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([a, b]);
+    const total = MESSAGES_PAR_PAGE * 2 + 5;
+    const debut = Date.parse('2027-04-01T08:00:00Z');
+    await prisma.message.createMany({
+      data: Array.from({ length: total }, (_, i) => ({
+        groupeId: g,
+        auteurId: i % 2 === 0 ? a.id : b.id,
+        contenu: `Message ${String(i)}`,
+        // Par trois messages au même instant : le curseur départage par identifiant.
+        creeLe: new Date(debut + Math.floor(i / 3) * 60_000),
+      })),
+    });
+
+    const lus: Message[] = [];
+    let avant: string | undefined;
+    let pages = 0;
+    for (;;) {
+      const res = await lister(b.jeton, g, avant ? { avant } : {});
+      expect(res.status).toBe(200);
+      const page = res.body as ListeMessages;
+      pages += 1;
+      lus.unshift(...page.messages);
+      if (!page.plusAnciens) break;
+      avant = page.messages[0]?.id;
+    }
+
+    expect(pages).toBe(3);
+    expect(lus).toHaveLength(total);
+    expect(new Set(lus.map((m) => m.id)).size).toBe(total);
+    // Ordre chronologique d'un bout à l'autre de l'historique.
+    const instants = lus.map((m) => Date.parse(m.creeLe));
+    expect(instants).toEqual([...instants].sort((x, y) => x - y));
+  });
+
+  it('refuse un curseur invalide ou pris dans un autre groupe', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const autre = await groupe([a]);
+    const ailleurs = (await envoyer(a.jeton, autre, { contenu: 'Ailleurs' })).body as Message;
+
+    const pasUnId = await lister(a.jeton, g, { avant: 'abc' });
+    expect(pasUnId.status).toBe(400);
+    expect(code(pasUnId)).toBe('ENTREE_INVALIDE');
+    expect((await lister(a.jeton, g, { inconnu: 'x' })).status).toBe(400);
+
+    const horsGroupe = await lister(a.jeton, g, { avant: ailleurs.id });
+    expect(horsGroupe.status).toBe(404);
+    expect(code(horsGroupe)).toBe('MESSAGE_INTROUVABLE');
+    expect((await lister(a.jeton, g, { avant: randomUUID() })).status).toBe(404);
+  });
+
+  it('répond 403 à un non-membre même avec un curseur valide', async () => {
+    const [a, etranger] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([a]);
+    const m = (await envoyer(a.jeton, g, { contenu: 'Secret' })).body as Message;
+    expect((await lister(etranger.jeton, g, { avant: m.id })).status).toBe(403);
   });
 });

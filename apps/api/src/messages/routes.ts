@@ -1,4 +1,4 @@
-import { schemaEnvoiMessage, schemaIdentifiant } from '@allonzy/shared';
+import { schemaEnvoiMessage, schemaIdentifiant, schemaLectureMessages } from '@allonzy/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -42,8 +42,8 @@ export function routesMessages(
     exigerAuthentification(jetonsAcces),
     exigerMembre(prisma),
     async (req, res) => {
-      entrees(req, { params });
-      res.json(await service.lister(membreCourant(res).groupeId));
+      const { requete } = entrees(req, { params, requete: schemaLectureMessages });
+      res.json(await service.lister(membreCourant(res).groupeId, requete.avant));
     },
   );
 
