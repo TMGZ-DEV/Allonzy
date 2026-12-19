@@ -12,6 +12,8 @@ import { LIMITES_PAR_DEFAUT, routesAuth } from './auth/routes';
 import { ServiceAuth } from './auth/service';
 import { creerClientPrisma } from './base';
 import { pagesInvitation } from './invitations/pages';
+import { routesGroupes } from './groupes/routes';
+import { ServiceGroupes } from './groupes/service';
 import { routesInvitations } from './invitations/routes';
 import { ServiceInvitations } from './invitations/service';
 import { ServiceProfil } from './profil/service';
@@ -75,6 +77,7 @@ try {
         routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google, apple, liensEmail),
       );
       api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces));
+      api.use('/groupes', routesGroupes(new ServiceGroupes(prisma), jetonsAcces));
       api.use(
         routesInvitations(
           new ServiceInvitations(prisma, { urlLiens: config.URL_LIENS }),

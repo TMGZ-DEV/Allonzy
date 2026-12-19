@@ -33,6 +33,19 @@ export {
   schemaMontantCentimes,
 } from './formats';
 export {
+  type CreationGroupe,
+  DEVISE_PAR_DEFAUT,
+  type Devise,
+  DEVISES,
+  type Groupe,
+  NOM_GROUPE_MAX,
+  NOM_GROUPE_MIN,
+  nomPays,
+  schemaCreationGroupe,
+  VILLE_MAX,
+} from './groupes';
+export { PAYS } from './pays';
+export {
   type AdhesionInvitation,
   CHEMIN_INVITATION,
   DUREE_INVITATION_MS,

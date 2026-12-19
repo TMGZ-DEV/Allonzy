@@ -317,4 +317,80 @@ describe('Navigation', () => {
     expect(api.appels()).toContain('/auth/deconnexion');
     expect(await SecureStore.getItemAsync(CLE)).toBeNull();
   });
+
+  describe('création d’un groupe', () => {
+    async function surNouveauGroupe() {
+      await seConnecter();
+      await fireEvent.press(screen.getByText('Créer un groupe'));
+      expect(await screen.findByText('Nouveau groupe')).toBeTruthy();
+      expect(screen).toHavePathname('/nouveau-groupe');
+    }
+
+    async function choisirPays(recherche: string, nom: string) {
+      await fireEvent.changeText(screen.getByLabelText('Pays'), recherche);
+      await fireEvent.press(await screen.findByText(nom));
+    }
+
+    it('crée le groupe puis l’ouvre', async () => {
+      await surNouveauGroupe();
+      await fireEvent.changeText(screen.getByLabelText('Nom du groupe'), ' Tokyo entre amis ');
+      await choisirPays('jap', 'Japon');
+      await fireEvent.changeText(screen.getByLabelText('Ville (facultatif)'), 'Tokyo');
+      await fireEvent.changeText(screen.getByLabelText('Date de début'), '1/4/2027');
+      await fireEvent.changeText(screen.getByLabelText('Date de fin'), '10/04/2027');
+      await fireEvent.press(screen.getByText('Créer le groupe'));
+
+      expect(await screen.findByText('Le résumé du voyage apparaîtra ici.')).toBeTruthy();
+      expect(screen).toHavePathname('/groupes/groupe-1');
+      expect(api.groupes).toEqual([
+        {
+          id: 'groupe-1',
+          nom: 'Tokyo entre amis',
+          paysCode: 'JP',
+          ville: 'Tokyo',
+          dateDebut: '2027-04-01',
+          dateFin: '2027-04-10',
+          devise: 'EUR',
+        },
+      ]);
+    });
+
+    it('cherche le pays sans accents et permet de changer de devise', async () => {
+      await surNouveauGroupe();
+      await fireEvent.changeText(screen.getByLabelText('Nom du groupe'), 'Galápagos');
+      await choisirPays('equat', 'Équateur');
+      await fireEvent.changeText(screen.getByLabelText('Date de début'), '02/01/2028');
+      await fireEvent.changeText(screen.getByLabelText('Date de fin'), '02/01/2028');
+      await fireEvent.press(screen.getByText('Devise : EUR'));
+      await fireEvent.press(await screen.findByText('USD'));
+      expect(screen.getByText('Devise : USD')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Créer le groupe'));
+
+      expect(await screen.findByText('Le résumé du voyage apparaîtra ici.')).toBeTruthy();
+      expect(api.groupes[0]).toMatchObject({ paysCode: 'EC', ville: null, devise: 'USD' });
+    });
+
+    it('valide les champs avant l’envoi', async () => {
+      await surNouveauGroupe();
+      const appelsAvant = api.appels().length;
+      await fireEvent.changeText(screen.getByLabelText('Nom du groupe'), 'ab');
+      // Pays tapé mais pas choisi dans la liste.
+      await fireEvent.changeText(screen.getByLabelText('Pays'), 'Japon');
+      await fireEvent.changeText(screen.getByLabelText('Date de début'), '2027-04-01');
+      await fireEvent.changeText(screen.getByLabelText('Date de fin'), '31/02/2027');
+      await fireEvent.press(screen.getByText('Créer le groupe'));
+      expect(await screen.findByText('Au moins 3 caractères')).toBeTruthy();
+      expect(screen.getByText('Choisis un pays dans la liste')).toBeTruthy();
+      expect(screen.getAllByText('Date au format JJ/MM/AAAA')).toHaveLength(2);
+
+      await fireEvent.changeText(screen.getByLabelText('Date de début'), '10/04/2027');
+      await fireEvent.changeText(screen.getByLabelText('Date de fin'), '09/04/2027');
+      await fireEvent.press(screen.getByText('Créer le groupe'));
+      expect(
+        await screen.findByText('La fin doit être le même jour que le début ou après'),
+      ).toBeTruthy();
+      expect(api.appels().length).toBe(appelsAvant);
+      expect(screen).toHavePathname('/nouveau-groupe');
+    });
+  });
 });

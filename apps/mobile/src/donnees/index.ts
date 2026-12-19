@@ -3,4 +3,10 @@ export { cles } from './cles';
 export { creerClientRequetes, doitReessayer, messageErreur } from './clientRequetes';
 export { EtatRequete } from './EtatRequete';
 export { FournisseurDonnees, suivrePremierPlan } from './FournisseurDonnees';
-export { useAccepterInvitation, useCreerProfil, useMoi, useTirerPourRafraichir } from './requetes';
+export {
+  useAccepterInvitation,
+  useCreerGroupe,
+  useCreerProfil,
+  useMoi,
+  useTirerPourRafraichir,
+} from './requetes';

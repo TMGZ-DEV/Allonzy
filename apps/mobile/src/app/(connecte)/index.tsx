@@ -17,6 +17,12 @@ export default function MesGroupes() {
         }}
       />
       <EtatVide titre="Aucun groupe" message="Tes groupes de voyage apparaîtront ici." />
+      <Bouton
+        libelle="Créer un groupe"
+        onPress={() => {
+          router.push('/nouveau-groupe');
+        }}
+      />
       {/* shortcut: groupe d'exemple pour atteindre les onglets tant que la liste n'existe pas. */}
       <Bouton
         libelle="Ouvrir un groupe d'exemple"
