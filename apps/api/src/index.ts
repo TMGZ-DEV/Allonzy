@@ -20,7 +20,7 @@ import { chargerConfig, ErreurConfiguration } from './config';
 import { creerExpediteur } from './emails/expediteur';
 import { creerJournal } from './journal';
 import { creerSuiviPlantages, surveillerProcessus } from './plantages';
-import { creerTempsReel } from './temps-reel/serveur';
+import { creerTempsReel, fermerConnexions, type ServeurTempsReel } from './temps-reel/serveur';
 
 function refuser(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -34,6 +34,8 @@ try {
   if (suiviPlantages) surveillerProcessus(suiviPlantages, logger);
   const prisma = creerClientPrisma(config.DATABASE_URL);
   const jetonsAcces = new JetonsAcces(config.JWT_SECRET, controleSession(prisma));
+  // Créé plus bas, avec le serveur HTTP ; lu seulement après une réinitialisation.
+  const tempsReel: { io?: ServeurTempsReel } = {};
   // Les liens des e-mails mènent aux pages /compte/… de cette API : sans URL_LIENS, pas de lien.
   const liensEmail = config.URL_LIENS
     ? new ServiceLiensEmail({
@@ -41,6 +43,9 @@ try {
         expediteur: creerExpediteur(config, logger),
         urlLiens: config.URL_LIENS,
         logger,
+        surSessionsFermees: (id) => {
+          if (tempsReel.io) fermerConnexions(tempsReel.io, id);
+        },
       })
     : undefined;
   if (!liensEmail)
@@ -87,7 +92,7 @@ try {
   app.set('trust proxy', config.TRUST_PROXY);
   const serveur = createServer(app);
   // Socket.IO partage le port et le serveur HTTP de l'API.
-  creerTempsReel(serveur, {
+  tempsReel.io = creerTempsReel(serveur, {
     prisma,
     jetonsAcces,
     logger,

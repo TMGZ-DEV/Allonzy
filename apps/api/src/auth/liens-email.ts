@@ -32,6 +32,8 @@ export interface OptionsLiensEmail {
   logger: Logger;
   /** Abaissé seulement dans les tests. */
   coutBcrypt?: number;
+  /** Appelé après une réinitialisation : coupe les connexions temps réel encore ouvertes. */
+  surSessionsFermees?: (utilisateurId: string) => void;
 }
 
 /**
@@ -153,16 +155,16 @@ export class ServiceLiensEmail {
   }
 
   /**
-   * Consomme le jeton (une seule fois, avant expiration, pour l'adresse actuelle du compte) dans
-   * la transaction donnée. Renvoie le compte visé, ou null si le lien ne vaut rien.
+   * Lit le jeton sans le consommer : valable s'il a le bon objet, n'a pas servi, n'a pas expiré et
+   * vise l'adresse actuelle d'un compte actif. Renvoie le compte visé, ou null.
    */
-  private async consommer(
-    tx: Prisma.TransactionClient,
+  private async lire(
+    client: Prisma.TransactionClient | PrismaClient,
     jeton: string,
     objet: ObjetJetonEmail,
     maintenant: Date,
-  ): Promise<{ utilisateurId: string; emailVerifieLe: Date | null } | null> {
-    const ligne = await tx.jetonEmail.findUnique({
+  ) {
+    const ligne = await client.jetonEmail.findUnique({
       where: { empreinte: empreinte(jeton) },
       select: {
         id: true,
@@ -170,7 +172,15 @@ export class ServiceLiensEmail {
         email: true,
         expireLe: true,
         utiliseLe: true,
-        utilisateur: { select: { id: true, email: true, supprimeLe: true, emailVerifieLe: true } },
+        utilisateur: {
+          select: {
+            id: true,
+            email: true,
+            supprimeLe: true,
+            emailVerifieLe: true,
+            motDePasseHash: true,
+          },
+        },
       },
     });
     if (!ligne) return null;
@@ -183,21 +193,37 @@ export class ServiceLiensEmail {
     ) {
       return null;
     }
+    return { jetonId: ligne.id, ...ligne.utilisateur };
+  }
+
+  /** Lien encore utilisable (page ouverte depuis l'e-mail), sans le consommer. */
+  async estValable(jeton: string, objet: ObjetJetonEmail): Promise<boolean> {
+    return (await this.lire(this.prisma, jeton, objet, new Date())) !== null;
+  }
+
+  /**
+   * Consomme le jeton (une seule fois) dans la transaction donnée, ainsi que les autres liens du
+   * même objet. Renvoie le compte visé, ou null si le lien ne vaut rien.
+   */
+  private async consommer(
+    tx: Prisma.TransactionClient,
+    jeton: string,
+    objet: ObjetJetonEmail,
+    maintenant: Date,
+  ) {
+    const compte = await this.lire(tx, jeton, objet, maintenant);
+    if (!compte) return null;
     // Réclamation atomique : de deux usages simultanés du même lien, un seul passe.
     const { count } = await tx.jetonEmail.updateMany({
-      where: { id: ligne.id, utiliseLe: null },
+      where: { id: compte.jetonId, utiliseLe: null },
       data: { utiliseLe: maintenant },
     });
     if (count === 0) return null;
-    // Les autres liens du même objet ne servent plus.
     await tx.jetonEmail.updateMany({
-      where: { utilisateurId: ligne.utilisateur.id, objet, utiliseLe: null },
+      where: { utilisateurId: compte.id, objet, utiliseLe: null },
       data: { utiliseLe: maintenant },
     });
-    return {
-      utilisateurId: ligne.utilisateur.id,
-      emailVerifieLe: ligne.utilisateur.emailVerifieLe,
-    };
+    return compte;
   }
 
   /**
@@ -205,13 +231,17 @@ export class ServiceLiensEmail {
    * révoqués, jetons d'accès émis avant refusés). Le lien reçu prouve aussi l'adresse e-mail.
    */
   async reinitialiser(jeton: string, motDePasse: string): Promise<void> {
+    // Lien contrôlé avant le hachage bcrypt : un lien faux ne coûte pas un calcul de 12 tours.
+    if (!(await this.lire(this.prisma, jeton, 'REINITIALISATION_MOT_DE_PASSE', new Date()))) {
+      throw lienInvalide();
+    }
     const motDePasseHash = await bcrypt.hash(motDePasse, this.cout);
     const maintenant = new Date();
     const ok = await this.prisma.$transaction(async (tx) => {
       const compte = await this.consommer(tx, jeton, 'REINITIALISATION_MOT_DE_PASSE', maintenant);
-      if (!compte) return false;
+      if (!compte) return null;
       await tx.utilisateur.update({
-        where: { id: compte.utilisateurId },
+        where: { id: compte.id },
         data: {
           motDePasseHash,
           sessionsDepuis: maintenant,
@@ -220,23 +250,37 @@ export class ServiceLiensEmail {
         select: { id: true },
       });
       await tx.jetonRafraichissement.updateMany({
-        where: { utilisateurId: compte.utilisateurId, revoqueLe: null },
+        where: { utilisateurId: compte.id, revoqueLe: null },
         data: { revoqueLe: maintenant },
       });
-      return true;
+      return compte.id;
     });
     if (!ok) throw lienInvalide();
+    this.options.surSessionsFermees?.(ok);
   }
 
-  /** Vérification de l'adresse depuis le lien reçu à l'inscription. */
-  async verifierEmail(jeton: string): Promise<void> {
+  /**
+   * Vérification de l'adresse depuis le lien reçu à l'inscription. Le mot de passe du compte est
+   * exigé : la boîte mail seule ne suffit pas. Sinon, quelqu'un qui s'inscrit avec l'adresse d'un
+   * autre (mot de passe connu de lui seul) ferait vérifier son compte par la victime, puis
+   * profiterait de la fusion quand elle se connecte avec Google ou Apple (T15.3). La victime, elle,
+   * reprend le compte par « mot de passe oublié », qui ferme les sessions de l'intrus.
+   */
+  async verifierEmail(jeton: string, motDePasse: string): Promise<void> {
+    const lu = await this.lire(this.prisma, jeton, 'VERIFICATION_EMAIL', new Date());
+    if (!lu) throw lienInvalide();
+    if (!lu.motDePasseHash || !(await bcrypt.compare(motDePasse, lu.motDePasseHash))) {
+      throw new ErreurApi(400, 'MOT_DE_PASSE_INCORRECT', 'Mot de passe incorrect.');
+    }
+    const hashLu = lu.motDePasseHash;
     const maintenant = new Date();
     const ok = await this.prisma.$transaction(async (tx) => {
       const compte = await this.consommer(tx, jeton, 'VERIFICATION_EMAIL', maintenant);
-      if (!compte) return false;
+      // Mot de passe changé entre-temps : la preuve ne vaut plus.
+      if (compte?.motDePasseHash !== hashLu) return false;
       if (!compte.emailVerifieLe) {
         await tx.utilisateur.update({
-          where: { id: compte.utilisateurId },
+          where: { id: compte.id },
           data: { emailVerifieLe: maintenant },
           select: { id: true },
         });

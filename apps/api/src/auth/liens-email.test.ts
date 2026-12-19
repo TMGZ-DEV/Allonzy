@@ -46,6 +46,7 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
   function monter(limites: Partial<LimitesAuth> = {}, avecLiens = true) {
     const jetonsAcces = new JetonsAcces(SECRET, controleSession(prisma));
     const capture = new ExpediteurCapture();
+    const sessionsFermees: string[] = [];
     const journal = creerJournal({ LOG_LEVEL: 'silent' });
     const liens = avecLiens
       ? new ServiceLiensEmail({
@@ -54,6 +55,7 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
           urlLiens: URL_LIENS,
           logger: journal,
           coutBcrypt: 4,
+          surSessionsFermees: (id) => sessionsFermees.push(id),
         })
       : undefined;
     const service = new ServiceAuth({ prisma, jetonsAcces, coutBcrypt: 4, liensEmail: liens });
@@ -65,7 +67,7 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
       },
       liens ? { pages: pagesCompte(liens, toutes.liensParIp) } : {},
     );
-    return { app, capture, liens };
+    return { app, capture, liens, sessionsFermees };
   }
 
   function nouvelEmail(): string {
@@ -187,6 +189,8 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
         .get('/api/v1/auth/moi')
         .set('Authorization', `Bearer ${jetons.jetonAcces}`)
         .expect(401);
+      const id = (await prisma.utilisateur.findUniqueOrThrow({ where: { email } })).id;
+      expect(m.sessionsFermees).toEqual([id]);
       await request(m.app)
         .post('/api/v1/auth/rafraichir')
         .send({ jetonRafraichissement: jetons.jetonRafraichissement })
@@ -295,11 +299,38 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
       expect(
         (await prisma.utilisateur.findUniqueOrThrow({ where: { email } })).emailVerifieLe,
       ).toBeNull();
-      await request(m.app).post('/api/v1/auth/verifier-email').send({ jeton }).expect(204);
+      const faux = await request(m.app)
+        .post('/api/v1/auth/verifier-email')
+        .send({ jeton, motDePasse: 'pas-le-bon-mot' })
+        .expect(400);
+      expect(erreur(faux).code).toBe('MOT_DE_PASSE_INCORRECT');
+      await request(m.app)
+        .post('/api/v1/auth/verifier-email')
+        .send({ jeton, motDePasse: ANCIEN })
+        .expect(204);
       expect(
         (await prisma.utilisateur.findUniqueOrThrow({ where: { email } })).emailVerifieLe,
       ).not.toBeNull();
-      await request(m.app).post('/api/v1/auth/verifier-email').send({ jeton }).expect(400);
+      await request(m.app)
+        .post('/api/v1/auth/verifier-email')
+        .send({ jeton, motDePasse: ANCIEN })
+        .expect(400);
+    });
+
+    it('ne laisse pas la victime vérifier le compte qu’un autre a créé à son adresse', async () => {
+      // L'intrus s'inscrit avec l'adresse de la victime ; la victime reçoit le lien mais ignore
+      // le mot de passe : l'adresse reste non vérifiée, donc pas de fusion Google ou Apple.
+      const m = monter();
+      const { email } = await compte(m);
+      const jeton = jetonRecu(m.capture, email);
+      await request(m.app)
+        .post('/compte/verifier-email')
+        .type('form')
+        .send({ jeton, motDePasse: 'mot-de-passe-de-la-victime' })
+        .expect(400);
+      expect(
+        (await prisma.utilisateur.findUniqueOrThrow({ where: { email } })).emailVerifieLe,
+      ).toBeNull();
     });
 
     it('n’envoie rien quand l’e-mail est déjà pris', async () => {
@@ -321,7 +352,7 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
       const reinitialisation = await demander(m, email);
       await request(m.app)
         .post('/api/v1/auth/verifier-email')
-        .send({ jeton: reinitialisation })
+        .send({ jeton: reinitialisation, motDePasse: ANCIEN })
         .expect(400);
       await request(m.app)
         .post('/api/v1/auth/reinitialiser')
@@ -363,6 +394,8 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
         .send({ jeton, motDePasse: NOUVEAU, confirmation: NOUVEAU })
         .expect(400);
       expect(encore.text).toContain('Lien invalide');
+      // Lien déjà servi : la page le dit dès l'ouverture, sans demander de mot de passe.
+      await request(m.app).get(`/compte/mot-de-passe?jeton=${jeton}`).expect(404);
     });
 
     it('refuse un lien mal formé et confirme l’adresse par un bouton', async () => {
@@ -371,11 +404,11 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
       await request(m.app).get('/compte/mot-de-passe?jeton=%3Cscript%3E').expect(404);
       const jeton = jetonRecu(m.capture, email);
       const page = await request(m.app).get(`/compte/verifier-email?jeton=${jeton}`).expect(200);
-      expect(page.text).toContain('<button');
+      expect(page.text).toContain('name="motDePasse"');
       const ok = await request(m.app)
         .post('/compte/verifier-email')
         .type('form')
-        .send({ jeton })
+        .send({ jeton, motDePasse: ANCIEN })
         .expect(200);
       expect(ok.text).toContain('Adresse confirmée');
     });

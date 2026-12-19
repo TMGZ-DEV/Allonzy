@@ -19,6 +19,7 @@ import { creerJournal } from '../journal';
 import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
 import {
   creerTempsReel,
+  fermerConnexions,
   LIMITE_EVENEMENTS,
   retirerDuGroupe,
   salonGroupe,
@@ -289,6 +290,20 @@ describe.skipIf(!urlBase)('temps réel : salons de groupe (allonzy_test)', () =>
     await envoyer(m.socket, 'groupe:rejoindre', { groupeId: g });
     expect(await envoyer(m.socket, 'groupe:quitter', { groupeId: g })).toEqual({ ok: true });
     expect(await recus(g, [m.socket])).toEqual([false]);
+  });
+
+  it('fermerConnexions coupe toutes les connexions de l’utilisateur, et elles seules', async () => {
+    const g = await groupe();
+    const vise = await membreConnecte(g);
+    const autre = await membreConnecte(g);
+    const secondeConnexion = garder(client(url, { jeton: vise.jeton }));
+    await issue(secondeConnexion);
+    const coupees = [vise.socket, secondeConnexion].map(
+      (s) => new Promise((ok) => s.once('disconnect', ok)),
+    );
+    fermerConnexions(io, vise.id);
+    expect(await Promise.all(coupees)).toEqual(['io server disconnect', 'io server disconnect']);
+    expect(autre.socket.connected).toBe(true);
   });
 
   it('retirerDuGroupe sort toutes les connexions du membre et l’en avertit', async () => {

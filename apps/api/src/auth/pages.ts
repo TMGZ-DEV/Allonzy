@@ -48,6 +48,20 @@ function formulaireMotDePasse(jeton: string, erreur?: string): string {
 <p>Tes appareils connectés seront déconnectés.</p>`;
 }
 
+const TITRE_VERIFICATION = 'Confirme ton adresse e-mail';
+
+/** Confirmation de l'adresse : le mot de passe du compte prouve que c'est bien son titulaire. */
+function formulaireVerification(jeton: string, erreur?: string): string {
+  return `${erreur ? `<p role="alert"><strong>${echapper(erreur)}</strong></p>` : ''}
+<p>Pour confirmer que ce compte est bien le tien, saisis son mot de passe.</p>
+<form method="post" action="${CHEMIN_VERIFICATION}">
+<input type="hidden" name="jeton" value="${echapper(jeton)}">
+<p><label>Mot de passe<br><input type="password" name="motDePasse" autocomplete="current-password" required></label></p>
+<p><button type="submit">Confirmer mon adresse</button></p>
+</form>
+<p>Tu n’as pas créé ce compte ? Ne confirme rien : utilise « Mot de passe oublié » dans l’application pour le reprendre.</p>`;
+}
+
 function champ(corps: unknown, nom: string): unknown {
   return typeof corps === 'object' && corps !== null
     ? (corps as Record<string, unknown>)[nom]
@@ -59,10 +73,10 @@ export function pagesCompte(liens: ServiceLiensEmail, liensParIp: number): Route
   const formulaire = express.urlencoded({ extended: false, limit: '2kb', parameterLimit: 5 });
   const limite = limiteur(QUINZE_MINUTES, liensParIp);
 
-  pages.get(CHEMIN_MOT_DE_PASSE, (req, res) => {
+  pages.get(CHEMIN_MOT_DE_PASSE, limite, async (req, res) => {
     // eslint-disable-next-line no-restricted-syntax -- validé aussitôt, jamais renvoyé brut
     const jeton = schemaJetonEmail.safeParse(req.query.jeton);
-    if (!jeton.success) {
+    if (!jeton.success || !(await liens.estValable(jeton.data, 'REINITIALISATION_MOT_DE_PASSE'))) {
       page(res, 404, 'Lien invalide', MESSAGE_LIEN_INVALIDE);
       return;
     }
@@ -106,31 +120,37 @@ export function pagesCompte(liens: ServiceLiensEmail, liensParIp: number): Route
     );
   });
 
-  pages.get(CHEMIN_VERIFICATION, (req, res) => {
+  pages.get(CHEMIN_VERIFICATION, limite, async (req, res) => {
     // eslint-disable-next-line no-restricted-syntax -- validé aussitôt, jamais renvoyé brut
     const jeton = schemaJetonEmail.safeParse(req.query.jeton);
-    if (!jeton.success) {
+    if (!jeton.success || !(await liens.estValable(jeton.data, 'VERIFICATION_EMAIL'))) {
       page(res, 404, 'Lien invalide', MESSAGE_LIEN_INVALIDE);
       return;
     }
-    page(
-      res,
-      200,
-      'Confirme ton adresse e-mail',
-      `<form method="post" action="${CHEMIN_VERIFICATION}">
-<input type="hidden" name="jeton" value="${echapper(jeton.data)}">
-<p><button type="submit">Confirmer mon adresse</button></p>
-</form>`,
-    );
+    page(res, 200, TITRE_VERIFICATION, formulaireVerification(jeton.data));
   });
 
   pages.post(CHEMIN_VERIFICATION, limite, formulaire, async (req, res) => {
-    // eslint-disable-next-line no-restricted-syntax -- validé aussitôt
-    const jeton = schemaJetonEmail.safeParse(champ(req.body, 'jeton'));
+    // eslint-disable-next-line no-restricted-syntax -- champs validés un à un ci-dessous
+    const corps: unknown = req.body;
+    const jeton = schemaJetonEmail.safeParse(champ(corps, 'jeton'));
+    const motDePasse = champ(corps, 'motDePasse');
+    if (!jeton.success) {
+      page(res, 400, 'Lien invalide', MESSAGE_LIEN_INVALIDE);
+      return;
+    }
+    if (typeof motDePasse !== 'string' || !motDePasse || motDePasse.length > 200) {
+      const message = 'Mot de passe requis.';
+      page(res, 400, TITRE_VERIFICATION, formulaireVerification(jeton.data, message));
+      return;
+    }
     try {
-      if (!jeton.success) throw new ErreurApi(400, 'LIEN_INVALIDE', '');
-      await liens.verifierEmail(jeton.data);
+      await liens.verifierEmail(jeton.data, motDePasse);
     } catch (err) {
+      if (err instanceof ErreurApi && err.code === 'MOT_DE_PASSE_INCORRECT') {
+        page(res, 400, TITRE_VERIFICATION, formulaireVerification(jeton.data, err.message));
+        return;
+      }
       if (err instanceof ErreurApi && err.code === 'LIEN_INVALIDE') {
         page(res, 400, 'Lien invalide', MESSAGE_LIEN_INVALIDE);
         return;

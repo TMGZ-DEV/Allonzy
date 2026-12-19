@@ -63,8 +63,11 @@ export const schemaConnexionApple = z.strictObject({
 /** Jeton d'un lien envoyé par e-mail (T15.6) : 32 octets aléatoires en base64url. */
 export const schemaJetonEmail = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Lien invalide');
 
-/** Corps de POST /auth/verifier-email. */
-export const schemaVerificationEmail = z.strictObject({ jeton: schemaJetonEmail });
+/** Corps de POST /auth/verifier-email : le mot de passe du compte prouve qui confirme l'adresse. */
+export const schemaVerificationEmail = z.strictObject({
+  jeton: schemaJetonEmail,
+  motDePasse: z.string().min(1, 'Mot de passe requis').max(200),
+});
 
 /** Corps de POST /auth/mot-de-passe-oublie. */
 export const schemaMotDePasseOublie = z.strictObject({ email: schemaEmail });

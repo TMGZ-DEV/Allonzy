@@ -202,9 +202,9 @@ export function routesAuth(
   });
 
   routes.post('/verifier-email', limiteur(QUINZE_MINUTES, limites.liensParIp), async (req, res) => {
-    const { jeton } = entrees(req, { corps: schemaVerificationEmail }).corps;
+    const { jeton, motDePasse } = entrees(req, { corps: schemaVerificationEmail }).corps;
     if (!liensEmail) throw liensIndisponibles();
-    await liensEmail.verifierEmail(jeton);
+    await liensEmail.verifierEmail(jeton, motDePasse);
     res.status(204).end();
   });
 
