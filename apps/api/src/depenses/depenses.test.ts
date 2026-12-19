@@ -243,6 +243,12 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
     // Les dépenses d'un autre groupe ne comptent pas.
     await creer(a.jeton, autre, { ...corps, montantCentimes: 5000, participantIds: [a.id] });
     expect(await total(g)).toBe(1333);
+
+    // Le total est donné dans la devise du groupe.
+    const enDollars = await groupe([a], [], 'USD');
+    await creer(a.jeton, enDollars, { ...corps, montantCentimes: 250, participantIds: [a.id] });
+    const liste = (await lister(a.jeton, enDollars)).body as ListeDepenses;
+    expect([liste.devise, liste.totalCentimes]).toEqual(['USD', 250]);
   });
 
   it('refuse un payeur ou un participant hors du groupe, parti ou supprimé', async () => {

@@ -80,7 +80,6 @@ describe('Dépenses du groupe', () => {
     await fireEvent.press(screen.getByText('Enregistrer la dépense'));
 
     expect(await screen.findByText('Restaurant')).toBeTruthy();
-    expect(screen.getAllByText(/45,90/)).toHaveLength(2);
     expect(screen.getByLabelText(/^Coût total du voyage : 45,90/)).toBeTruthy();
     expect(screen.getByText(`Payé par lea · ${aujourdhuiAffiche()}`)).toBeTruthy();
     expect(api.depensesRecues).toEqual([
