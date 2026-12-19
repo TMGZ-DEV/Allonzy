@@ -284,4 +284,17 @@ describe('Modifier ou supprimer une dépense', () => {
     ]);
     expect(screen.getAllByText(/6,00/)).toHaveLength(2);
   });
+
+  it('prévient qu’un participant parti du groupe sera retiré de la dépense', async () => {
+    api.membres.set('groupe-1', [
+      { utilisateurId: ID_MOI, pseudo: 'lea', role: 'ADMIN' },
+      { utilisateurId: SAM, pseudo: 'sam', role: 'MEMBRE' },
+    ]);
+    await renderRouter(routes, { initialUrl: '/modifier-depense/groupe-1/depense-taxi' });
+    expect(
+      await screen.findByText(
+        'tom : parti du groupe, sa part sera répartie entre les participants cochés.',
+      ),
+    ).toBeTruthy();
+  });
 });

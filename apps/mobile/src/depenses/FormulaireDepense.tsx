@@ -68,6 +68,11 @@ export function FormulaireDepense({
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [envoi, setEnvoi] = useState(false);
   const estCoche = (utilisateurId: string) => choisis?.has(utilisateurId) ?? true;
+  /** Participants de la dépense modifiée qui ont quitté le groupe : ils n'y resteront pas. */
+  const partis = (liste: MembreGroupe[]) =>
+    (initiale?.participants ?? [])
+      .filter((p) => !liste.some((m) => m.utilisateurId === p.utilisateurId))
+      .map((p) => p.pseudo);
 
   async function valider(liste: MembreGroupe[], payeurId: string | undefined) {
     const montantCentimes = centimesDepuisSaisie(montant);
@@ -176,6 +181,11 @@ export function FormulaireDepense({
                 : null}
               {erreurs.payeurId ? <Texte couleur="erreur">{erreurs.payeurId}</Texte> : null}
               <Texte variante="titreSection">Pour qui ? (parts égales)</Texte>
+              {partis(liste).length > 0 ? (
+                <Texte couleur="texteSecondaire">
+                  {`${partis(liste).join(', ')} : parti du groupe, sa part sera répartie entre les participants cochés.`}
+                </Texte>
+              ) : null}
               {liste.map((membre) => {
                 const coche = estCoche(membre.utilisateurId);
                 return (

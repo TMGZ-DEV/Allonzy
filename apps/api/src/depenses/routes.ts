@@ -13,8 +13,8 @@ import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
 import type { Lecteur, ServiceDepenses } from './service';
 
-/** Dépenses créées, modifiées ou supprimées par IP et par quart d'heure : large pour un usage normal, freine un script. */
-export const CREATION_DEPENSE_PAR_IP = 120;
+/** Écritures par IP et par quart d'heure, compteur propre à chaque route (création, modification, suppression) : large pour un usage normal, freine un script. */
+export const ECRITURES_DEPENSE_PAR_IP = 120;
 
 /** Utilisateur connecté et son rôle dans le groupe de la route (posé par `exigerMembre`). */
 function lecteur(res: Response): Lecteur {
@@ -29,7 +29,7 @@ export function routesDepenses(
   service: ServiceDepenses,
   prisma: PrismaClient,
   jetonsAcces: JetonsAcces,
-  creationParIp = CREATION_DEPENSE_PAR_IP,
+  ecrituresParIp = ECRITURES_DEPENSE_PAR_IP,
 ): Router {
   const routes = Router();
   const chemin = '/groupes/:groupeId/depenses';
@@ -37,7 +37,7 @@ export function routesDepenses(
   routes.post(
     chemin,
     exigerAuthentification(jetonsAcces),
-    limiteur(QUINZE_MINUTES, creationParIp),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
     exigerMembre(prisma),
     async (req, res) => {
       const { corps } = entrees(req, { params, corps: schemaCreationDepense });
@@ -69,7 +69,7 @@ export function routesDepenses(
   routes.put(
     `${chemin}/:depenseId`,
     exigerAuthentification(jetonsAcces),
-    limiteur(QUINZE_MINUTES, creationParIp),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
     exigerMembre(prisma),
     async (req, res) => {
       const { params: p, corps } = entrees(req, {
@@ -85,7 +85,7 @@ export function routesDepenses(
   routes.delete(
     `${chemin}/:depenseId`,
     exigerAuthentification(jetonsAcces),
-    limiteur(QUINZE_MINUTES, creationParIp),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
     exigerMembre(prisma),
     async (req, res) => {
       const { params: p } = entrees(req, { params: paramsDetail });

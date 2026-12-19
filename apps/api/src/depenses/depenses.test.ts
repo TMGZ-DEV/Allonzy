@@ -516,7 +516,28 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
       expect(
         (await request(app).delete(`/api/v1/groupes/${g}/depenses/${depense.id}`)).status,
       ).toBe(401);
+      const putSansJeton = await request(app)
+        .put(`/api/v1/groupes/${g}/depenses/${depense.id}`)
+        .send(corps);
+      expect(putSansJeton.status).toBe(401);
       expect(await prisma.depense.count({ where: { id: depense.id } })).toBe(1);
+    });
+
+    it('refuse de garder un participant parti du groupe', async () => {
+      const { b, c, g, depense } = await scene();
+      await prisma.membre.update({
+        where: { groupeId_utilisateurId: { groupeId: g, utilisateurId: c.id } },
+        data: { partiLe: new Date() },
+      });
+      const corps = {
+        titre: 'Taxi',
+        montantCentimes: 3000,
+        payeurId: b.id,
+        participantIds: [b.id, c.id],
+      };
+      expect(code(await modifier(b.jeton, g, depense.id, corps))).toBe('HORS_GROUPE');
+      const sansC = await modifier(b.jeton, g, depense.id, { ...corps, participantIds: [b.id] });
+      expect(sansC.status).toBe(200);
     });
   });
 });

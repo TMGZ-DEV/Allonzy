@@ -169,6 +169,7 @@ export function useSupprimerDepense(groupeId: string, depenseId: string) {
       client.removeQueries({ queryKey: detail, exact: true });
       return client.invalidateQueries({
         queryKey: cles.groupes.depenses(groupeId),
+        // Toutes les clés sous la liste (liste, soldes, autres détails) sauf ce détail supprimé.
         predicate: (requete) => requete.queryKey[detail.length - 1] !== depenseId,
       });
     },
