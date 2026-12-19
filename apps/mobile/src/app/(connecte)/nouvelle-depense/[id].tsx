@@ -55,8 +55,10 @@ export default function NouvelleDepense() {
     for (const probleme of resultat.error?.issues ?? []) {
       const champ = probleme.path[0] as Champ;
       // Messages de format de Zod (en anglais) remplacés par les nôtres.
-      if (champ === 'date') parChamp.date ??= 'Date au format JJ/MM/AAAA';
-      else if (champ === 'montantCentimes') parChamp.montantCentimes ??= MESSAGE_MONTANT;
+      if (champ === 'date') {
+        parChamp.date ??=
+          probleme.code === 'custom' ? probleme.message : 'Date au format JJ/MM/AAAA';
+      } else if (champ === 'montantCentimes') parChamp.montantCentimes ??= MESSAGE_MONTANT;
       else if (champ === 'payeurId') parChamp.payeurId ??= 'Choisis qui a payé';
       else parChamp[champ] ??= probleme.message;
     }

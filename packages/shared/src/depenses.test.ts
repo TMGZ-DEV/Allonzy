@@ -73,6 +73,8 @@ describe('schemaCreationDepense', () => {
       { ...VALIDE, participantIds: [] },
       { ...VALIDE, participantIds: [A, A] },
       { ...VALIDE, date: '01/05/2027' },
+      { ...VALIDE, date: '0000-01-01' },
+      { ...VALIDE, date: '2101-01-01' },
       { ...VALIDE, devise: 'USD' },
     ];
     for (const corps of invalides) {

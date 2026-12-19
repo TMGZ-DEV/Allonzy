@@ -57,7 +57,10 @@ export const schemaCreationDepense = z.strictObject({
     .min(1, 'Coche au moins un participant')
     .max(PARTICIPANTS_MAX)
     .refine((ids) => new Set(ids).size === ids.length, 'Participant en double'),
-  date: schemaJour.optional(),
+  // Années bornées : une année 0000 serait refusée par PostgreSQL (erreur 500 au lieu de 400).
+  date: schemaJour
+    .refine((jour) => jour >= '2000-01-01' && jour <= '2100-12-31', 'Date entre 2000 et 2100')
+    .optional(),
 });
 export type CreationDepense = z.input<typeof schemaCreationDepense>;
 
