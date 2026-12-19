@@ -25,6 +25,19 @@ export {
   type UtilisateurConnecte,
 } from './auth';
 export {
+  centimesDepuisSaisie,
+  type CreationDepense,
+  type Depense,
+  formaterMontant,
+  type ListeDepenses,
+  MONTANT_MAX_CENTIMES,
+  PARTICIPANTS_MAX,
+  type PartDepense,
+  partsEgales,
+  schemaCreationDepense,
+  TITRE_DEPENSE_MAX,
+} from './depenses';
+export {
   schemaCodePays,
   schemaDevise,
   schemaIdentifiant,

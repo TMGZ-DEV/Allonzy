@@ -13,6 +13,7 @@ import { useState } from 'react';
 
 import { ErreurClientApi } from '../../api';
 import { Bouton, ChampSaisie, ElementListe, Ecran, Texte } from '../../composants';
+import { versJour } from '../../dates';
 import { useCreerGroupe } from '../../donnees';
 
 type Champ = keyof CreationGroupe;
@@ -21,14 +22,6 @@ type Erreurs = Partial<Record<Champ | 'general', string>>;
 /** Pays proposés au plus pendant la recherche. */
 const SUGGESTIONS_MAX = 6;
 const MESSAGE_DATE = 'Date au format JJ/MM/AAAA';
-
-/** « 1/4/2027 » ou « 01/04/2027 » → « 2027-04-01 » ; null si la forme n'est pas JJ/MM/AAAA. */
-function versJour(saisie: string): string | null {
-  const morceaux = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(saisie.trim());
-  if (!morceaux) return null;
-  const [, jour = '', mois = '', annee = ''] = morceaux;
-  return `${annee}-${mois.padStart(2, '0')}-${jour.padStart(2, '0')}`;
-}
 
 /** Comparaison sans accents ni majuscules, pour chercher « equateur » dans « Équateur ». */
 function simplifier(texte: string): string {

@@ -1,5 +1,12 @@
 // API d'authentification simulée en mémoire pour les tests (aucun appel réseau).
-import type { Groupe, MembreGroupe, Profil } from '@allonzy/shared';
+import {
+  type CreationDepense,
+  type Depense,
+  type Groupe,
+  type MembreGroupe,
+  partsEgales,
+  type Profil,
+} from '@allonzy/shared';
 import { jest } from '@jest/globals';
 
 interface Corps extends Partial<Profil> {
@@ -8,6 +15,9 @@ interface Corps extends Partial<Profil> {
   jetonRafraichissement?: string;
   jetonIdentite?: string;
 }
+
+/** Identifiant de l'utilisateur simulé (un UUID, comme ceux de l'API). */
+export const ID_MOI = '00000000-0000-4000-8000-000000000001';
 
 export interface ApiSimulee {
   fetch: jest.Mock<typeof fetch>;
@@ -34,6 +44,10 @@ export interface ApiSimulee {
   membresAjoutes: [string, string][];
   /** Membres renvoyés par GET /groupes/:id/membres ; groupe absent : accès refusé (403). */
   membres: Map<string, MembreGroupe[]>;
+  /** Dépenses des groupes (la plus récente d'abord), réservées aux groupes de `membres`. */
+  depenses: Map<string, Depense[]>;
+  /** Corps reçus par POST /groupes/:id/depenses : [groupeId, corps]. */
+  depensesRecues: [string, CreationDepense][];
   /** Liens créés par POST /groupes/:id/invitation (id du groupe, dans l'ordre). */
   liensCrees: string[];
   /** L'utilisateur simulé n'est pas administrateur : invitations et ajouts refusés (403). */
@@ -67,6 +81,8 @@ export function simulerApi(): ApiSimulee {
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
   const membres: ApiSimulee['membres'] = new Map();
   const liensCrees: string[] = [];
+  const depenses: ApiSimulee['depenses'] = new Map();
+  const depensesRecues: ApiSimulee['depensesRecues'] = [];
   const invitations: ApiSimulee['invitations'] = new Map();
   const groupes: ApiSimulee['groupes'] = [];
 
@@ -142,7 +158,7 @@ export function simulerApi(): ApiSimulee {
             bio: null,
           };
           return Promise.resolve(
-            reponse(200, { id: 'u1', email: 'a@b.fr', ...profil, profilCree: !!etat.profil }),
+            reponse(200, { id: ID_MOI, email: 'a@b.fr', ...profil, profilCree: !!etat.profil }),
           );
         }
         return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
@@ -172,6 +188,38 @@ export function simulerApi(): ApiSimulee {
         return Promise.resolve(reponse(201, { ...groupe, role: 'ADMIN' }));
       }
       default: {
+        const depense = /^\/groupes\/([^/]+)\/depenses$/.exec(chemin);
+        if (depense) {
+          const groupeId = depense[1] ?? '';
+          const liste = membres.get(groupeId);
+          if (!liste) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          if ((init?.method ?? 'GET') === 'GET') {
+            return Promise.resolve(
+              reponse(200, { devise: 'EUR', depenses: [...(depenses.get(groupeId) ?? [])] }),
+            );
+          }
+          const recu = JSON.parse(init?.body as string) as CreationDepense;
+          depensesRecues.push([groupeId, recu]);
+          const pseudo = (u: string) => liste.find((m) => m.utilisateurId === u)?.pseudo ?? u;
+          const parts = partsEgales(recu.montantCentimes, recu.participantIds.length);
+          const creee: Depense = {
+            id: `depense-${String(depensesRecues.length)}`,
+            titre: recu.titre.trim(),
+            montantCentimes: recu.montantCentimes,
+            devise: 'EUR',
+            date: recu.date ?? '2027-01-01',
+            payeur: { utilisateurId: recu.payeurId, pseudo: pseudo(recu.payeurId) },
+            participants: recu.participantIds.map((u, i) => ({
+              utilisateurId: u,
+              pseudo: pseudo(u),
+              partCentimes: parts[i] ?? 0,
+            })),
+          };
+          depenses.set(groupeId, [creee, ...(depenses.get(groupeId) ?? [])]);
+          return Promise.resolve(reponse(201, creee));
+        }
         const action = /^\/groupes\/([^/]+)\/(invitation|membres)$/.exec(chemin);
         if (action) {
           if (!accesValides.has(auth.replace('Bearer ', ''))) {
@@ -258,6 +306,8 @@ export function simulerApi(): ApiSimulee {
     membresAjoutes,
     membres,
     liensCrees,
+    depenses,
+    depensesRecues,
     get pasAdmin() {
       return etat.pasAdmin;
     },

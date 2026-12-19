@@ -55,11 +55,14 @@ model Utilisateur {
   /// Sessions fermées (T15.6) : les jetons d'accès émis avant cet instant sont refusés.
   sessionsDepuis DateTime? @db.Timestamptz(3)
 
-  jetons      JetonRafraichissement[] @relation("JetonsUtilisateur")
-  jetonsEmail JetonEmail[]
-  groupes     Membre[]
-  invitations Invitation[]
-  identites   IdentiteExterne[]
+  jetons         JetonRafraichissement[] @relation("JetonsUtilisateur")
+  jetonsEmail    JetonEmail[]
+  groupes        Membre[]
+  invitations    Invitation[]
+  identites      IdentiteExterne[]
+  depensesPayees Depense[]               @relation("DepensesPayees")
+  depensesCreees Depense[]               @relation("DepensesCreees")
+  participations Participation[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -93,6 +96,7 @@ model Groupe {
 
   membres     Membre[]
   invitations Invitation[]
+  depenses    Depense[]
 }
 
 model Membre {
@@ -167,4 +171,44 @@ model Invitation {
   creePar Utilisateur? @relation(fields: [creeParId], references: [id], onDelete: SetNull)
 
   @@index([groupeId])
+}
+
+/// Dépense d'un groupe (T04.1), répartie entre ses participants. En SQL seulement (migration
+/// 20261219120000_depenses) : contraintes de montant, de devise, de titre et de part positifs.
+model Depense {
+  id              String   @id @default(uuid()) @db.Uuid
+  groupeId        String   @db.Uuid
+  titre           String   @db.VarChar(60)
+  /// Montant total en centimes, strictement positif.
+  montantCentimes Int
+  /// Devise du groupe au moment de la création (ISO 4217), jamais choisie par le client.
+  devise          String   @db.Char(3)
+  /// Jour de la dépense, sans heure.
+  date            DateTime @db.Date
+  payeurId        String   @db.Uuid
+  /// Compte qui a saisi la dépense ; null s'il a été effacé depuis.
+  creeParId       String?  @db.Uuid
+  creeLe          DateTime @default(now()) @db.Timestamptz(3)
+  modifieLe       DateTime @updatedAt @db.Timestamptz(3)
+
+  groupe         Groupe          @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  payeur         Utilisateur     @relation("DepensesPayees", fields: [payeurId], references: [id], onDelete: Restrict)
+  creePar        Utilisateur?    @relation("DepensesCreees", fields: [creeParId], references: [id], onDelete: SetNull)
+  participations Participation[]
+
+  @@index([groupeId, date])
+}
+
+/// Part d'un participant dans une dépense, en centimes : la somme des parts vaut le montant.
+model Participation {
+  id            String @id @default(uuid()) @db.Uuid
+  depenseId     String @db.Uuid
+  utilisateurId String @db.Uuid
+  partCentimes  Int
+
+  depense     Depense     @relation(fields: [depenseId], references: [id], onDelete: Cascade)
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  @@unique([depenseId, utilisateurId])
+  @@index([utilisateurId])
 }
