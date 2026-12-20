@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { CENTRES_INTERET } from '@allonzy/shared';
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -178,6 +179,7 @@ describe('Navigation', () => {
         pseudo: 'Zoé-Martin',
         prenom: 'Zoé',
         bio: 'Toujours partante.',
+        centresInteret: [],
       });
 
       await act(() => {
@@ -191,7 +193,7 @@ describe('Navigation', () => {
       await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'zoe_42');
       await fireEvent.press(screen.getByText('Enregistrer mon profil'));
       expect(await screen.findByText('Mon profil')).toBeTruthy();
-      expect(api.profil).toEqual({ pseudo: 'zoe_42', prenom: null, bio: null });
+      expect(api.profil).toEqual({ pseudo: 'zoe_42', prenom: null, bio: null, centresInteret: [] });
     });
 
     it('permet de se déconnecter depuis la création', async () => {
@@ -458,7 +460,7 @@ describe('Navigation', () => {
 
   describe('modification du profil', () => {
     async function surEdition() {
-      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: 'En route !' };
+      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: 'En route !', centresInteret: [] };
       await seConnecter();
       await fireEvent.press(screen.getByText('Mon profil'));
       expect(await screen.findByText('En route !')).toBeTruthy();
@@ -481,7 +483,12 @@ describe('Navigation', () => {
       expect(screen.getByText('Toujours partante.')).toBeTruthy();
       expect(screen.queryByText('Léa')).toBeNull();
       expect(screen.queryByLabelText('Pseudo')).toBeNull();
-      expect(api.profil).toEqual({ pseudo: 'Zoé-Martin', prenom: null, bio: 'Toujours partante.' });
+      expect(api.profil).toEqual({
+        pseudo: 'Zoé-Martin',
+        prenom: null,
+        bio: 'Toujours partante.',
+        centresInteret: [],
+      });
     });
 
     it('valide les champs avec les règles de la création, sans appeler l’API', async () => {
@@ -514,6 +521,66 @@ describe('Navigation', () => {
       expect(await screen.findByText('lea')).toBeTruthy();
       expect(screen.queryByLabelText('Pseudo')).toBeNull();
       expect(api.appels().length).toBe(appelsAvant);
+    });
+  });
+
+  describe('centres d’intérêts', () => {
+    async function surProfil() {
+      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: ['nature'] };
+      await seConnecter();
+      await fireEvent.press(screen.getByText('Mon profil'));
+      expect(await screen.findByText('Nature')).toBeTruthy();
+    }
+
+    it('affiche mes centres, puis enregistre une nouvelle sélection', async () => {
+      await surProfil();
+      expect(screen.queryByText('Culture')).toBeNull();
+      await fireEvent.press(screen.getByText('Modifier mes centres d’intérêts'));
+      const nature = screen.getByRole('checkbox', { name: 'Nature' });
+      expect(nature.props.accessibilityState).toEqual({ checked: true });
+      await fireEvent.press(screen.getByRole('checkbox', { name: 'Culture' }));
+      await fireEvent.press(screen.getByRole('checkbox', { name: 'Sport' }));
+      await fireEvent.press(nature);
+      await fireEvent.press(screen.getByText('Enregistrer'));
+
+      expect(await screen.findByText('Modifier mes centres d’intérêts')).toBeTruthy();
+      expect(api.profil?.centresInteret).toEqual(['culture', 'sport']);
+      expect(await screen.findByText('Culture')).toBeTruthy();
+      expect(screen.getByText('Sport')).toBeTruthy();
+      expect(screen.queryByText('Nature')).toBeNull();
+      expect(screen.queryByRole('checkbox')).toBeNull();
+    });
+
+    it('propose de choisir quand aucun centre n’est choisi', async () => {
+      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: [] };
+      await seConnecter();
+      await fireEvent.press(screen.getByText('Mon profil'));
+      expect(await screen.findByText('Aucun centre d’intérêt choisi.')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Choisir mes centres d’intérêts'));
+      expect(screen.getAllByRole('checkbox')).toHaveLength(CENTRES_INTERET.length);
+    });
+
+    it('annule sans rien envoyer', async () => {
+      await surProfil();
+      const appelsAvant = api.appels().length;
+      await fireEvent.press(screen.getByText('Modifier mes centres d’intérêts'));
+      await fireEvent.press(screen.getByRole('checkbox', { name: 'Plage' }));
+      await fireEvent.press(screen.getByText('Annuler'));
+      expect(screen.queryByText('Plage')).toBeNull();
+      expect(api.appels().length).toBe(appelsAvant);
+    });
+
+    it('affiche l’erreur et garde la sélection si l’enregistrement échoue', async () => {
+      api.centresEnPanne = true;
+      await surProfil();
+      await fireEvent.press(screen.getByText('Modifier mes centres d’intérêts'));
+      await fireEvent.press(screen.getByRole('checkbox', { name: 'Plage' }));
+      await fireEvent.press(screen.getByText('Enregistrer'));
+      expect(await screen.findByText('Une erreur est survenue.')).toBeTruthy();
+      expect(screen.getByRole('checkbox', { name: 'Plage' }).props.accessibilityState).toEqual({
+        checked: true,
+      });
+      expect(api.profil?.centresInteret).toEqual(['nature']);
     });
   });
 

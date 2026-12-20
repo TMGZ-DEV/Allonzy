@@ -82,7 +82,12 @@ describe.skipIf(!url)('création du profil (allonzy_test)', () => {
     const res = await creer(jeton, { pseudo, prenom: ' Zoé ', bio: 'Toujours partante.' }).expect(
       201,
     );
-    expect(res.body as Profil).toEqual({ pseudo, prenom: 'Zoé', bio: 'Toujours partante.' });
+    expect(res.body as Profil).toEqual({
+      pseudo,
+      prenom: 'Zoé',
+      bio: 'Toujours partante.',
+      centresInteret: [],
+    });
     expect(await moi(jeton)).toMatchObject({
       pseudo,
       prenom: 'Zoé',
@@ -94,7 +99,12 @@ describe.skipIf(!url)('création du profil (allonzy_test)', () => {
   it('accepte un profil avec le seul pseudo', async () => {
     const jeton = await nouveauCompte();
     const res = await creer(jeton, { pseudo: `seul-${marque}` }).expect(201);
-    expect(res.body as Profil).toEqual({ pseudo: `seul-${marque}`, prenom: null, bio: null });
+    expect(res.body as Profil).toEqual({
+      pseudo: `seul-${marque}`,
+      prenom: null,
+      bio: null,
+      centresInteret: [],
+    });
   });
 
   it('refuse un pseudo déjà pris, sans tenir compte des majuscules', async () => {

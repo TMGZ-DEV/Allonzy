@@ -23,6 +23,7 @@ export {
   useRetirerDisponibilite,
   useCreerProposition,
   useModifierDepense,
+  useModifierCentresInteret,
   useModifierProfil,
   useSupprimerCompte,
   useDepense,

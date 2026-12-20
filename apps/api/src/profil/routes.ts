@@ -1,6 +1,7 @@
 import {
   NOM_FICHIER_EXPORT,
   schemaAcceptationConditions,
+  schemaCentresInteret,
   schemaCreationProfil,
   schemaModificationProfil,
   schemaSuppressionCompte,
@@ -41,6 +42,8 @@ export function routesProfil(
   const limiteExport = limiteur(UNE_HEURE_MS, exportsParIp);
   // Compteur à part : l'acceptation ne doit pas user les essais de pseudo, ni l'inverse.
   const limiteConditions = limiteur(QUINZE_MINUTES, creationsParIp);
+  // Compteur à part : choisir ses centres d'intérêts ne doit pas user les essais de pseudo.
+  const limiteCentres = limiteur(QUINZE_MINUTES, creationsParIp);
 
   routes.get('/', async (req, res) => {
     entrees(req);
@@ -55,6 +58,12 @@ export function routesProfil(
   routes.put('/', limite, async (req, res) => {
     const { corps } = entrees(req, { corps: schemaModificationProfil });
     res.json(await service.modifier(utilisateurId(res), corps));
+  });
+
+  // Centres d'intérêts (T01.3) : la sélection complète remplace la précédente.
+  routes.put('/centres-interet', limiteCentres, async (req, res) => {
+    const { corps } = entrees(req, { corps: schemaCentresInteret });
+    res.json(await service.modifierCentresInteret(utilisateurId(res), corps.centresInteret));
   });
 
   // Acceptation des conditions d'utilisation (T15.8), à la création du compte puis à chaque

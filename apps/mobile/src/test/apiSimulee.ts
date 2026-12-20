@@ -61,6 +61,8 @@ export interface ApiSimulee {
   comptesSupprimes: number;
   /** DELETE /profil répond par une erreur serveur. */
   suppressionEnPanne: boolean;
+  /** PUT /profil/centres-interet répond par une erreur serveur. */
+  centresEnPanne: boolean;
   /** Compte relié à Apple : DELETE /profil sans `apple` ni `sansRevocationApple` répond 409. */
   compteApple: boolean;
   /** Corps reçus par DELETE /profil (y compris refusés). */
@@ -176,13 +178,14 @@ export function simulerApi(): ApiSimulee {
   const accesValides = new Set<string>();
   let n = 0;
   const etat = {
-    profil: { pseudo: 'lea', prenom: 'Léa', bio: null } as Profil | null,
+    profil: { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: [] } as Profil | null,
     pseudosPris: new Set<string>(),
     /** Prénom donné par Apple au premier passage, tant que le profil n'est pas créé. */
     prenomApple: null as string | null,
     pasAdmin: false,
     remboursementRefuse: false,
     comptesSupprimes: 0,
+    centresEnPanne: false,
     conditionsVersion: CONDITIONS_UTILISATION.version as number | null,
     suppressionEnPanne: false,
     compteApple: false,
@@ -328,6 +331,7 @@ export function simulerApi(): ApiSimulee {
             pseudo: 'voyageur_0a1b2c',
             prenom: etat.prenomApple,
             bio: null,
+            centresInteret: [],
           };
           return Promise.resolve(
             reponse(200, {
@@ -340,6 +344,22 @@ export function simulerApi(): ApiSimulee {
           );
         }
         return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+      case '/profil/centres-interet': {
+        if (!accesValides.has(auth.replace('Bearer ', ''))) {
+          return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+        }
+        if (etat.centresEnPanne) {
+          return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Une erreur est survenue.'));
+        }
+        const profil = etat.profil ?? {
+          pseudo: 'lea',
+          prenom: null,
+          bio: null,
+          centresInteret: [],
+        };
+        etat.profil = { ...profil, centresInteret: corps.centresInteret ?? [] };
+        return Promise.resolve(reponse(200, etat.profil));
+      }
       case '/profil/export': {
         if (!accesValides.has(auth.replace('Bearer ', ''))) {
           return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
@@ -401,6 +421,7 @@ export function simulerApi(): ApiSimulee {
           pseudo: corps.pseudo ?? '',
           prenom: corps.prenom ?? null,
           bio: corps.bio ?? null,
+          centresInteret: etat.profil?.centresInteret ?? [],
         };
         return Promise.resolve(reponse(init?.method === 'PUT' ? 200 : 201, etat.profil));
       }
@@ -1170,6 +1191,12 @@ export function simulerApi(): ApiSimulee {
     },
     set comptesSupprimes(valeur) {
       etat.comptesSupprimes = valeur;
+    },
+    get centresEnPanne() {
+      return etat.centresEnPanne;
+    },
+    set centresEnPanne(valeur) {
+      etat.centresEnPanne = valeur;
     },
     get suppressionEnPanne() {
       return etat.suppressionEnPanne;

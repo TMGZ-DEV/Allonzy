@@ -12,6 +12,7 @@ import {
   useSupprimerCompte,
   useTirerPourRafraichir,
 } from '../../donnees';
+import { CentresInteret } from '../../profil/CentresInteret';
 import { partagerExport } from '../../profil/exportDonnees';
 import { FormulaireProfil } from '../../profil/FormulaireProfil';
 import { corpsSuppressionApple, estAnnulationApple } from '../../session/ConnexionApple';
@@ -19,8 +20,8 @@ import { useSession } from '../../session/session';
 import { useTheme } from '../../theme';
 
 /**
- * Écran « Mon profil » : avatar, pseudo, prénom et bio, leur modification (mode édition
- * sur le même écran), la déconnexion et la suppression du compte après confirmation (T01.2),
+ * Écran « Mon profil » : avatar, pseudo, prénom, bio et centres d'intérêts (T01.3), leur
+ * modification (mode édition sur le même écran), la déconnexion et la suppression du compte après confirmation (T01.2),
  * l'export de mes données et la politique de confidentialité (T15.7).
  */
 export default function Profil() {
@@ -109,6 +110,7 @@ export default function Profil() {
                   setEdition(true);
                 }}
               />
+              <CentresInteret centresInteret={utilisateur.centresInteret} />
             </>
           )
         }
@@ -148,9 +150,9 @@ export default function Profil() {
             <Carte>
               <Texte variante="corpsFort">Supprimer ton compte ?</Texte>
               <Texte couleur="texteSecondaire">
-                Ton e-mail, ton prénom, ta bio et ta photo seront effacés, tes connexions Google et
-                Apple supprimées, et tu quitteras tous tes groupes. Tes dépenses et tes messages
-                restent, sous le nom « Ancien membre ». C’est définitif.
+                Ton e-mail, ton prénom, ta bio, tes centres d’intérêts et ta photo seront effacés,
+                tes connexions Google et Apple supprimées, et tu quitteras tous tes groupes. Tes
+                dépenses et tes messages restent, sous le nom « Ancien membre ». C’est définitif.
               </Texte>
               <Bouton
                 libelle="Oui, supprimer mon compte"

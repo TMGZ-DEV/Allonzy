@@ -21,6 +21,7 @@ import {
   type VoteSondage,
   type ModificationActivite,
   type ModificationDepense,
+  type ModificationCentresInteret,
   type ModificationProfil,
   type NouveauRemboursement,
   type SuppressionCompte,
@@ -122,6 +123,16 @@ export function useModifierProfil() {
         client.invalidateQueries({ queryKey: cles.moi }),
         client.invalidateQueries({ queryKey: cles.groupes.tous }),
       ]),
+  });
+}
+
+/** Centres d'intérêts (T01.3) : la sélection complète remplace la précédente, puis « moi » est relu. */
+export function useModifierCentresInteret() {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (corps: ModificationCentresInteret) => api.modifierCentresInteret(corps),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.moi }),
   });
 }
 

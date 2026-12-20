@@ -65,6 +65,53 @@ export function clePseudo(pseudo: string): string {
 }
 
 /**
+ * Centres d'intérêts proposés (T01.3), dans l'ordre d'affichage : une liste fixe, sans saisie
+ * libre (docs/decisions/2026-12-20-centres-interet.md). La base garde la clé, jamais le libellé.
+ */
+export const CENTRES_INTERET = [
+  { cle: 'culture', libelle: 'Culture' },
+  { cle: 'histoire', libelle: 'Histoire' },
+  { cle: 'gastronomie', libelle: 'Gastronomie' },
+  { cle: 'nature', libelle: 'Nature' },
+  { cle: 'randonnee', libelle: 'Randonnée' },
+  { cle: 'plage', libelle: 'Plage' },
+  { cle: 'sport', libelle: 'Sport' },
+  { cle: 'fete', libelle: 'Fête' },
+  { cle: 'musique', libelle: 'Musique' },
+  { cle: 'shopping', libelle: 'Shopping' },
+  { cle: 'photographie', libelle: 'Photographie' },
+  { cle: 'detente', libelle: 'Détente' },
+] as const;
+
+export type CentreInteret = (typeof CENTRES_INTERET)[number]['cle'];
+
+const CLES_CENTRES_INTERET = CENTRES_INTERET.map(({ cle }) => cle) as [
+  CentreInteret,
+  ...CentreInteret[],
+];
+
+/**
+ * Clés connues, dans l'ordre de la liste : une clé retirée de `CENTRES_INTERET` par une version
+ * plus récente disparaît des lignes déjà enregistrées.
+ */
+export function centresConnus(valeurs: readonly string[]): CentreInteret[] {
+  return CLES_CENTRES_INTERET.filter((cle) => valeurs.includes(cle));
+}
+
+/**
+ * Corps de PUT /profil/centres-interet : la sélection complète, qui remplace la précédente.
+ * Liste vide permise ; doublons retirés et ordre de `CENTRES_INTERET` rétabli.
+ */
+export const schemaCentresInteret = z.strictObject({
+  centresInteret: z
+    .array(z.enum(CLES_CENTRES_INTERET, 'Centre d’intérêt inconnu'))
+    .max(CENTRES_INTERET.length * 2, 'Trop de centres d’intérêts')
+    .transform(centresConnus),
+});
+
+export type ModificationCentresInteret = z.input<typeof schemaCentresInteret>;
+
+/**
  * Profil de l'utilisateur connecté (réponse de GET, POST et PUT /profil). Pas de photo :
  * l'avatar affiche les initiales du pseudo (docs/decisions/2026-12-19-avatar-profil.md).
  */
@@ -72,4 +119,6 @@ export interface Profil {
   pseudo: string;
   prenom: string | null;
   bio: string | null;
+  /** Centres d'intérêts choisis (T01.3), dans l'ordre de `CENTRES_INTERET` ; vide par défaut. */
+  centresInteret: CentreInteret[];
 }

@@ -46,6 +46,7 @@ import type {
   JetonsSession,
   MembreAjoute,
   MembreGroupe,
+  ModificationCentresInteret,
   ModificationProfil,
   MotDePasseOublie,
   Profil,
@@ -213,6 +214,15 @@ export class ClientApi {
   /** Remplace le profil déjà créé (mêmes règles qu'à la création). */
   modifierProfil(profil: ModificationProfil): Promise<Profil> {
     return this.requete<Profil>('/profil', { methode: 'PUT', corps: profil, authentifie: true });
+  }
+
+  /** Remplace les centres d'intérêts (T01.3) ; rend le profil à jour. */
+  modifierCentresInteret(corps: ModificationCentresInteret): Promise<Profil> {
+    return this.requete<Profil>('/profil/centres-interet', {
+      methode: 'PUT',
+      corps,
+      authentifie: true,
+    });
   }
 
   /** Groupes dont l'utilisateur connecté est membre actif, par date de début. */

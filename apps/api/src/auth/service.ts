@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  centresConnus,
   CONDITIONS_UTILISATION,
   type Connexion,
   type Inscription,
@@ -329,6 +330,7 @@ export class ServiceAuth {
         pseudo: true,
         prenom: true,
         bio: true,
+        centresInteret: true,
         profilCreeLe: true,
         conditionsVersion: true,
       },
@@ -340,6 +342,7 @@ export class ServiceAuth {
       pseudo: utilisateur.pseudo,
       prenom: utilisateur.prenom,
       bio: utilisateur.bio,
+      centresInteret: centresConnus(utilisateur.centresInteret),
       profilCree: utilisateur.profilCreeLe !== null,
       conditionsAcceptees: utilisateur.conditionsVersion === CONDITIONS_UTILISATION.version,
     };
