@@ -239,7 +239,7 @@ export class ServiceProfil {
       },
     });
     if (!compte) throw sessionInvalide();
-    const [adhesions, depenses, messages, votes] = await Promise.all([
+    const [adhesions, depenses, messages, votes, propositions] = await Promise.all([
       this.prisma.membre.findMany({
         where: { utilisateurId },
         orderBy: { rejointLe: 'asc' },
@@ -298,6 +298,18 @@ export class ServiceProfil {
           option: { select: { libelle: true } },
         },
       }),
+      this.prisma.propositionActivite.findMany({
+        where: { auteurId: utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          groupeId: true,
+          titre: true,
+          description: true,
+          lieu: true,
+          creeLe: true,
+        },
+      }),
     ]);
     return {
       exporteLe: iso(new Date()),
@@ -349,6 +361,7 @@ export class ServiceProfil {
         option: v.option.libelle,
         modifieLe: iso(v.modifieLe),
       })),
+      propositions: propositions.map((p) => ({ ...p, creeLe: iso(p.creeLe) })),
     };
   }
 

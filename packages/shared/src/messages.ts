@@ -1,7 +1,7 @@
 // Messagerie de groupe (T03.1) : contrat entre l'API et l'application mobile.
 import { z } from 'zod';
 
-import { schemaIdentifiant, schemaInstantUtc } from './formats';
+import { sansCaractereNul, schemaIdentifiant, schemaInstantUtc } from './formats';
 
 /** Longueur maximale d'un message, après retrait des espaces de début et de fin. */
 export const MESSAGE_MAX = 2000;
@@ -12,9 +12,6 @@ export const SONDAGE_OPTIONS_MIN = 2;
 export const SONDAGE_OPTIONS_MAX = 6;
 /** Longueur maximale d'une option de sondage. */
 export const OPTION_SONDAGE_MAX = 100;
-
-/** Refuse le caractère nul, que PostgreSQL n'accepte pas dans un texte : 400 plutôt que 500. */
-const sansCaractereNul = (texte: string) => !texte.includes('\u0000');
 
 const schemaLibelleOption = z
   .string('Écris une option')

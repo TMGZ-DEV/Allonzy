@@ -116,6 +116,15 @@ export {
 } from './messages';
 export { PAYS } from './pays';
 export {
+  type CreationProposition,
+  DESCRIPTION_PROPOSITION_MAX,
+  LIEU_PROPOSITION_MAX,
+  type ListePropositions,
+  type Proposition,
+  schemaCreationProposition,
+  TITRE_PROPOSITION_MAX,
+} from './propositions';
+export {
   type AdhesionInvitation,
   CHEMIN_INVITATION,
   DUREE_INVITATION_MS,
