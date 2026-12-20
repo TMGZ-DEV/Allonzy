@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { clePseudo, PSEUDO_ANCIEN_MEMBRE, schemaCreationProfil, schemaPseudo } from './profil';
+import {
+  CENTRES_INTERET,
+  clePseudo,
+  libelleCentreInteret,
+  PSEUDO_ANCIEN_MEMBRE,
+  schemaCentresInteret,
+  schemaCreationProfil,
+  schemaPseudo,
+} from './profil';
 
 const valide = (pseudo: string) => schemaPseudo.safeParse(pseudo).success;
 
@@ -65,5 +73,28 @@ describe('schéma du profil', () => {
 
   it('refuse les champs inattendus (pas d’affectation de masse)', () => {
     expect(schemaCreationProfil.safeParse({ pseudo: 'ana', email: 'x@y.fr' }).success).toBe(false);
+  });
+});
+
+describe('centres d’intérêts', () => {
+  it('propose une liste fixe de clés uniques avec leur libellé', () => {
+    const cles = CENTRES_INTERET.map(({ cle }) => cle);
+    expect(new Set(cles).size).toBe(cles.length);
+    expect(libelleCentreInteret('randonnee')).toBe('Randonnée');
+  });
+
+  it('retire les doublons et rétablit l’ordre de la liste', () => {
+    expect(schemaCentresInteret.parse({ centresInteret: ['sport', 'culture', 'sport'] })).toEqual({
+      centresInteret: ['culture', 'sport'],
+    });
+    expect(schemaCentresInteret.parse({ centresInteret: [] })).toEqual({ centresInteret: [] });
+  });
+
+  it('refuse une clé inconnue, un champ en trop ou une liste démesurée', () => {
+    const valide = (corps: unknown) => schemaCentresInteret.safeParse(corps).success;
+    expect(valide({ centresInteret: ['inconnu'] })).toBe(false);
+    expect(valide({ centresInteret: ['culture'], bio: 'x' })).toBe(false);
+    expect(valide({ centresInteret: Array.from({ length: 25 }, () => 'culture') })).toBe(false);
+    expect(valide({})).toBe(false);
   });
 });

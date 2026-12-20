@@ -90,6 +90,7 @@ describe.skipIf(!url)('lecture et modification du profil (allonzy_test)', () => 
       pseudo: moi.pseudo,
       prenom: 'Léa',
       bio: 'Toujours partante.',
+      centresInteret: [],
     });
   });
 
@@ -98,7 +99,7 @@ describe.skipIf(!url)('lecture et modification du profil (allonzy_test)', () => 
     const pseudo = `${prefixe}-neuf`;
     const res = await modifier(moi.jeton, { pseudo: ` ${pseudo} `, prenom: ' Zoé ', bio: '  ' });
     expect(res.status).toBe(200);
-    const attendu = { pseudo, prenom: 'Zoé', bio: null };
+    const attendu = { pseudo, prenom: 'Zoé', bio: null, centresInteret: [] };
     expect(res.body as Profil).toEqual(attendu);
     expect((await lire(moi.jeton).expect(200)).body as Profil).toEqual(attendu);
   });
@@ -106,7 +107,12 @@ describe.skipIf(!url)('lecture et modification du profil (allonzy_test)', () => 
   it('efface le prénom et la bio absents (remplacement complet)', async () => {
     const moi = await compte();
     const res = await modifier(moi.jeton, { pseudo: moi.pseudo }).expect(200);
-    expect(res.body as Profil).toEqual({ pseudo: moi.pseudo, prenom: null, bio: null });
+    expect(res.body as Profil).toEqual({
+      pseudo: moi.pseudo,
+      prenom: null,
+      bio: null,
+      centresInteret: [],
+    });
   });
 
   it('accepte de changer seulement les majuscules de son propre pseudo', async () => {

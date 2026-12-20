@@ -44,6 +44,8 @@ model Utilisateur {
   pseudoCle             String    @unique @db.VarChar(40)
   prenom                String?   @db.VarChar(50)
   bio                   String?   @db.VarChar(160)
+  /// Centres d'intérêts (T01.3) : clés de `CENTRES_INTERET` (@allonzy/shared), validées par l'API.
+  centresInteret        String[]  @default([])
   /// Clé de l'objet dans le stockage S3 (Garage), jamais une URL.
   photoCle              String?
   /// Profil créé (T01.1) : null juste après l'inscription, tant que le pseudo est provisoire.

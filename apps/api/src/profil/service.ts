@@ -6,6 +6,7 @@ import {
   type ExportDonnees,
   PSEUDO_ANCIEN_MEMBRE,
   type Profil,
+  type CentreInteret,
   type schemaCreationProfil,
   type schemaSuppressionCompte,
 } from '@allonzy/shared';
@@ -22,6 +23,8 @@ type SuppressionValide = z.output<typeof schemaSuppressionCompte>;
 
 /** Preuve d'une connexion Apple fraîche, pour révoquer l'accès chez Apple. */
 export type PreuveApple = NonNullable<SuppressionValide['apple']>;
+
+const SELECTION_PROFIL = { pseudo: true, prenom: true, bio: true, centresInteret: true } as const;
 
 const iso = (date: Date) => date.toISOString();
 const jour = (date: Date) => date.toISOString().slice(0, 10);
@@ -57,10 +60,27 @@ export class ServiceProfil {
   async lire(utilisateurId: string): Promise<Profil> {
     const profil = await this.prisma.utilisateur.findFirst({
       where: { id: utilisateurId, supprimeLe: null },
-      select: { pseudo: true, prenom: true, bio: true },
+      select: SELECTION_PROFIL,
     });
     if (!profil) throw sessionInvalide();
-    return profil;
+    // La colonne ne reçoit que des clés validées par `schemaCentresInteret`.
+    return { ...profil, centresInteret: profil.centresInteret as CentreInteret[] };
+  }
+
+  /**
+   * Remplace les centres d'intérêts (T01.3), déjà validés et dans l'ordre de la liste, à tout
+   * moment, avant même la création du profil.
+   */
+  async modifierCentresInteret(
+    utilisateurId: string,
+    centresInteret: CentreInteret[],
+  ): Promise<Profil> {
+    const { count } = await this.prisma.utilisateur.updateMany({
+      where: { id: utilisateurId, supprimeLe: null },
+      data: { centresInteret },
+    });
+    if (count === 0) throw sessionInvalide();
+    return this.lire(utilisateurId);
   }
 
   /**
@@ -96,7 +116,7 @@ export class ServiceProfil {
    */
   async creer(utilisateurId: string, profil: ProfilValide): Promise<Profil> {
     const count = await this.ecrire(utilisateurId, profil, null);
-    if (count === 1) return profil;
+    if (count === 1) return this.lire(utilisateurId);
     await this.lire(utilisateurId);
     throw new ErreurApi(409, 'PROFIL_DEJA_CREE', 'Ton profil existe déjà.');
   }
@@ -107,7 +127,7 @@ export class ServiceProfil {
    */
   async modifier(utilisateurId: string, profil: ProfilValide): Promise<Profil> {
     const count = await this.ecrire(utilisateurId, profil, { not: null });
-    if (count === 1) return profil;
+    if (count === 1) return this.lire(utilisateurId);
     await this.lire(utilisateurId);
     throw new ErreurApi(409, 'PROFIL_NON_CREE', 'Crée d’abord ton profil.');
   }
@@ -144,6 +164,7 @@ export class ServiceProfil {
           pseudoCle: `~${utilisateurId.replaceAll('-', '')}`,
           prenom: null,
           bio: null,
+          centresInteret: [],
           photoCle: null,
           supprimeLe: maintenant,
           sessionsDepuis: maintenant,
@@ -263,6 +284,7 @@ export class ServiceProfil {
         pseudo: true,
         prenom: true,
         bio: true,
+        centresInteret: true,
         creeLe: true,
         conditionsVersion: true,
         conditionsAccepteesLe: true,
@@ -397,6 +419,7 @@ export class ServiceProfil {
         pseudo: compte.pseudo,
         prenom: compte.prenom,
         bio: compte.bio,
+        centresInteret: compte.centresInteret,
         creeLe: iso(compte.creeLe),
         conditions:
           compte.conditionsVersion !== null && compte.conditionsAccepteesLe

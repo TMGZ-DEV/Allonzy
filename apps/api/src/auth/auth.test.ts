@@ -145,6 +145,7 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
       expect(moiDe(moi).email).toBe(email);
       expect(Object.keys(moiDe(moi)).sort()).toEqual([
         'bio',
+        'centresInteret',
         'conditionsAcceptees',
         'email',
         'id',
@@ -338,6 +339,7 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
         .expect(200);
       expect(Object.keys(moi.body as object).sort()).toEqual([
         'bio',
+        'centresInteret',
         'conditionsAcceptees',
         'email',
         'id',
