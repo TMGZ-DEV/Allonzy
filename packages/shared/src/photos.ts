@@ -50,10 +50,15 @@ export const schemaAjoutPhotoGalerie = z.strictObject({
 });
 export type AjoutPhotoGalerie = z.infer<typeof schemaAjoutPhotoGalerie>;
 
-/** Photo de la galerie, avec son URL de lecture de courte durée. `creeLe` : instant UTC ISO 8601. */
+/**
+ * Photo de la galerie, avec son URL de lecture de courte durée. `creeLe` : date d'ajout, instant
+ * UTC ISO 8601. Auteur : seulement son identifiant et son pseudo (T07.2) ; compte supprimé, ses
+ * photos sont effacées avec lui.
+ */
 export interface PhotoGalerie extends UrlPhoto {
   id: string;
   creeLe: string;
+  auteur: { utilisateurId: string; pseudo: string };
 }
 
 /** Réponse de GET /groupes/:groupeId/photos : les photos du groupe, de la plus récente à la plus ancienne. */

@@ -195,6 +195,7 @@ describe('Galerie photo', () => {
       {
         id: 'photo-sam',
         creeLe: '2026-04-01T10:00:00.000Z',
+        auteur: { utilisateurId: SAM, pseudo: 'sam' },
         url: 'https://stockage.test/lecture-sam',
         expireLe: '2030-01-01T00:00:00.000Z',
       },
@@ -203,6 +204,44 @@ describe('Galerie photo', () => {
       mockServeur.socket.recevoir('galerie:modifiee', { groupeId: GROUPE });
     });
     expect(await screen.findByLabelText('Photo 1 sur 1')).toBeTruthy();
+  });
+});
+
+describe('détail d’une photo (T07.2)', () => {
+  it('affiche le pseudo de l’auteur et la date d’ajout, puis revient à la grille', async () => {
+    const creeLe = new Date(2025, 3, 1, 10, 30).toISOString();
+    api.photosGalerie.set(GROUPE, [
+      {
+        id: 'photo-moi',
+        creeLe: new Date().toISOString(),
+        auteur: { utilisateurId: ID_MOI, pseudo: 'lea' },
+        url: 'https://stockage.test/lecture-moi',
+        expireLe: '2030-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'photo-sam',
+        creeLe,
+        auteur: { utilisateurId: SAM, pseudo: 'sam' },
+        url: 'https://stockage.test/lecture-sam',
+        expireLe: '2030-01-01T00:00:00.000Z',
+      },
+    ]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent.press(await screen.findByLabelText('Photo 2 sur 2'));
+    expect(await screen.findByText('Ajoutée par sam')).toBeTruthy();
+    expect(screen.getByText(/^Ajoutée le 1 \S+ 2025 à 10:30$/)).toBeTruthy();
+    expect(screen.getByLabelText('Photo ajoutée par sam')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('‹ Galerie'));
+    await waitFor(() => {
+      expect(screen.queryByText('Ajoutée par sam')).toBeNull();
+    });
+
+    // Ma propre photo : « toi », et la date du jour.
+    await fireEvent.press(screen.getByLabelText('Photo 1 sur 2'));
+    expect(await screen.findByText('Ajoutée par toi')).toBeTruthy();
+    expect(screen.getByText(/^Ajoutée aujourd’hui à \d{2}:\d{2}$/)).toBeTruthy();
   });
 });
 

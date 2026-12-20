@@ -18,6 +18,21 @@ export type StockageGalerie = Pick<
   'preparerEnvoi' | 'validerEnvoi' | 'urlLecture' | 'supprimer'
 >;
 
+/** Champs lus pour renvoyer une photo : de l'auteur, seulement l'identifiant et le pseudo (T07.2). */
+const champsPhoto = {
+  id: true,
+  cle: true,
+  creeLe: true,
+  auteur: { select: { id: true, pseudo: true } },
+} as const;
+
+interface PhotoLue {
+  id: string;
+  cle: string;
+  creeLe: Date;
+  auteur: { id: string; pseudo: string };
+}
+
 const galeriePleine = () =>
   new ErreurApi(
     409,
@@ -82,7 +97,7 @@ export class ServiceGalerie {
         }
         return tx.photo.create({
           data: { groupeId, auteurId, cle: valide.cle, type: valide.type, taille: valide.taille },
-          select: { id: true, cle: true, creeLe: true },
+          select: champsPhoto,
         });
       });
     } catch (err) {
@@ -106,7 +121,7 @@ export class ServiceGalerie {
       where: { groupeId },
       orderBy: [{ creeLe: 'desc' }, { id: 'desc' }],
       take: PHOTOS_GALERIE_MAX,
-      select: { id: true, cle: true, creeLe: true },
+      select: champsPhoto,
     });
     return { photos: await Promise.all(photos.map((p) => this.versPhoto(stockage, groupeId, p))) };
   }
@@ -114,9 +129,15 @@ export class ServiceGalerie {
   private async versPhoto(
     stockage: StockageGalerie,
     groupeId: string,
-    photo: { id: string; cle: string; creeLe: Date },
+    photo: PhotoLue,
   ): Promise<PhotoGalerie> {
     const { url, expireLe } = await stockage.urlLecture(groupeId, photo.cle);
-    return { id: photo.id, creeLe: photo.creeLe.toISOString(), url, expireLe };
+    return {
+      id: photo.id,
+      creeLe: photo.creeLe.toISOString(),
+      auteur: { utilisateurId: photo.auteur.id, pseudo: photo.auteur.pseudo },
+      url,
+      expireLe,
+    };
   }
 }

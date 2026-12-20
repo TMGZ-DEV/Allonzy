@@ -72,3 +72,17 @@ export function horodatageAffiche(instant: string, maintenant = new Date()): str
   if (date.getFullYear() === maintenant.getFullYear()) return `${jour} ${heure}`;
   return `${jour} ${String(date.getFullYear())} ${heure}`;
 }
+
+/**
+ * Date d'ajout d'une photo (T07.2), toujours avec le jour : « Ajoutée aujourd'hui à 18:02 », sinon
+ * « Ajoutée le 13 avr. à 18:02 » (année ajoutée si ce n'est pas l'année en cours).
+ */
+export function dateAjoutAffichee(instant: string, maintenant = new Date()): string {
+  const date = new Date(instant);
+  const deux = (n: number) => String(n).padStart(2, '0');
+  const heure = `${deux(date.getHours())}:${deux(date.getMinutes())}`;
+  if (aujourdhui(date) === aujourdhui(maintenant)) return `Ajoutée aujourd’hui à ${heure}`;
+  const annee =
+    date.getFullYear() === maintenant.getFullYear() ? '' : ` ${String(date.getFullYear())}`;
+  return `Ajoutée le ${String(date.getDate())} ${MOIS[date.getMonth()] ?? ''}${annee} à ${heure}`;
+}

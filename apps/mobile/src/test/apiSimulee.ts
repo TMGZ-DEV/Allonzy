@@ -643,6 +643,7 @@ export function simulerApi(): ApiSimulee {
           const photo: PhotoGalerie = {
             id: `photo-${String(existantes.length + 1)}`,
             creeLe: '2026-04-01T09:00:00.000Z',
+            auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
             url: `https://stockage.test/lecture-${String(existantes.length + 1)}`,
             expireLe: '2030-01-01T00:00:00.000Z',
           };
