@@ -207,6 +207,11 @@ export function diffuserModification(io: ServeurTempsReel, message: Message) {
   io.to(salonGroupe(message.groupeId)).emit('message:modifie', message);
 }
 
+/** Diffuse au salon du groupe qu'un message a été retiré par son auteur (T03.3). */
+export function diffuserSuppression(io: ServeurTempsReel, groupeId: string, messageId: string) {
+  io.to(salonGroupe(groupeId)).emit('message:supprime', { groupeId, messageId });
+}
+
 /**
  * Avertit le salon du groupe que sa liste commune a changé (T06.1). Seul l'identifiant du groupe
  * part : chaque client relit la liste par l'API, qui contrôle son accès.

@@ -44,6 +44,7 @@ import {
   creerTempsReel,
   diffuserMessage,
   diffuserModification,
+  diffuserSuppression,
   fermerConnexions,
   retirerDuGroupe,
   type ServeurTempsReel,
@@ -167,6 +168,14 @@ try {
             if (tempsReel.io) diffuserModification(tempsReel.io, message);
           } catch (err) {
             logger.error({ err, messageId: message.id }, 'diffusion du sondage en échec');
+          }
+        },
+        surSuppression: (groupeId, messageId) => {
+          // Le message est déjà effacé : même règle que pour un nouveau message.
+          try {
+            if (tempsReel.io) diffuserSuppression(tempsReel.io, groupeId, messageId);
+          } catch (err) {
+            logger.error({ err, messageId }, 'diffusion de la suppression en échec');
           }
         },
       });
