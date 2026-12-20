@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { dateAjoutAffichee, horodatageAffiche } from './dates';
+import { dateAjoutAffichee, horodatageAffiche, jourCalendrier, versHeure } from './dates';
 
 describe('horodatageAffiche', () => {
   // Instants construits en heure locale : le test ne dépend pas du fuseau de la machine.
@@ -42,5 +42,27 @@ describe('dateAjoutAffichee', () => {
     expect(dateAjoutAffichee(new Date(2026, 11, 18, 23, 59).toISOString(), maintenant)).toMatch(
       /^Ajoutée le 18 \S+ à 23:59$/,
     );
+  });
+});
+
+describe('versHeure', () => {
+  it('normalise les saisies courantes en HH:MM', () => {
+    expect(versHeure('9:30')).toBe('09:30');
+    expect(versHeure(' 09:30 ')).toBe('09:30');
+    expect(versHeure('14h05')).toBe('14:05');
+    expect(versHeure('0:00')).toBe('00:00');
+  });
+
+  it('refuse ce qui n’est pas une heure de la journée', () => {
+    for (const saisie of ['', '24:00', '12:60', '9', '12:5', 'midi']) {
+      expect(versHeure(saisie)).toBeNull();
+    }
+  });
+});
+
+describe('jourCalendrier', () => {
+  it('affiche le jour de la semaine, le jour, le mois et l’année', () => {
+    expect(jourCalendrier('2027-04-03')).toBe('sam. 3 avr. 2027');
+    expect(jourCalendrier('2026-12-20')).toBe('dim. 20 déc. 2026');
   });
 });

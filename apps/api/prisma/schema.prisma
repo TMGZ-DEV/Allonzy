@@ -70,6 +70,7 @@ model Utilisateur {
   votesSondage   VoteSondage[]
   propositions   PropositionActivite[]
   photos         Photo[]
+  activites      ActiviteCalendrier[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -108,6 +109,7 @@ model Groupe {
   propositions PropositionActivite[]
   liste        ListeCommune?
   photos       Photo[]
+  activites    ActiviteCalendrier[]
 }
 
 model Membre {
@@ -333,5 +335,28 @@ model Photo {
   auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
 
   @@index([groupeId, creeLe])
+  @@index([auteurId])
+}
+
+/// Activité du calendrier commun d'un groupe (T08.1). En SQL seulement (migration
+/// 20261225090000_activites_calendrier) : titre non vide, heure au format HH:MM.
+model ActiviteCalendrier {
+  id          String   @id @default(uuid()) @db.Uuid
+  groupeId    String   @db.Uuid
+  /// Auteur ; compte supprimé (T01.2) : la ligne reste, son pseudo devient « Ancien membre ».
+  auteurId    String   @db.Uuid
+  titre       String   @db.VarChar(80)
+  /// Jour local du voyage, sans fuseau.
+  date        DateTime @db.Date
+  /// Heure locale du voyage « HH:MM », sans fuseau : l'ordre du texte est l'ordre chronologique.
+  heure       String   @db.Char(5)
+  lieu        String?  @db.VarChar(120)
+  description String?  @db.VarChar(1000)
+  creeLe      DateTime @default(now()) @db.Timestamptz(3)
+
+  groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+
+  @@index([groupeId, date, heure])
   @@index([auteurId])
 }

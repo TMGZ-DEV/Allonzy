@@ -1,5 +1,8 @@
 import { CODE_MISE_A_JOUR_REQUISE, ENTETE_VERSION_APP } from '@allonzy/shared';
 import type {
+  Activite,
+  CreationActivite,
+  ListeActivites,
   CreationDepense,
   CreationProposition,
   Depense,
@@ -373,6 +376,22 @@ export class ClientApi {
     return this.requete<ElementListe>(`/groupes/${encodeURIComponent(groupeId)}/liste/elements`, {
       methode: 'POST',
       corps: element,
+      authentifie: true,
+    });
+  }
+
+  /** Activités du calendrier commun, dans l'ordre chronologique. Réservé aux membres. */
+  activites(groupeId: string): Promise<ListeActivites> {
+    return this.requete<ListeActivites>(`/groupes/${encodeURIComponent(groupeId)}/activites`, {
+      authentifie: true,
+    });
+  }
+
+  /** Ajoute une activité au calendrier commun du groupe (T08.1). Réservé aux membres. */
+  creerActivite(groupeId: string, activite: CreationActivite): Promise<Activite> {
+    return this.requete<Activite>(`/groupes/${encodeURIComponent(groupeId)}/activites`, {
+      methode: 'POST',
+      corps: activite,
       authentifie: true,
     });
   }

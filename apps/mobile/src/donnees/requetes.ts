@@ -6,6 +6,7 @@ import {
   type CreationDepense,
   type CreationGroupe,
   type CreationProfil,
+  type CreationActivite,
   type CreationProposition,
   type EnvoiMessage,
   type EnvoiPhoto,
@@ -311,6 +312,25 @@ export function useRetirerElement(groupeId: string) {
       );
       void client.invalidateQueries({ queryKey: cle });
     },
+  });
+}
+
+/** Activités du calendrier commun du groupe, dans l'ordre chronologique (T08.1). */
+export function useActivites(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.activites(groupeId),
+    queryFn: () => api.activites(groupeId),
+  });
+}
+
+/** Nouvelle activité du calendrier : la liste du groupe est à relire. */
+export function useCreerActivite(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (activite: CreationActivite) => api.creerActivite(groupeId, activite),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.activites(groupeId) }),
   });
 }
 

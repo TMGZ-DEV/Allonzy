@@ -124,6 +124,16 @@ export {
 } from './listes';
 export { PAYS } from './pays';
 export {
+  type Activite,
+  type CreationActivite,
+  DESCRIPTION_ACTIVITE_MAX,
+  LIEU_ACTIVITE_MAX,
+  type ListeActivites,
+  schemaCreationActivite,
+  schemaHeure,
+  TITRE_ACTIVITE_MAX,
+} from './calendrier';
+export {
   type CreationProposition,
   DESCRIPTION_PROPOSITION_MAX,
   LIEU_PROPOSITION_MAX,

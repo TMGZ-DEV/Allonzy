@@ -13,6 +13,8 @@ export {
   useCreerDepense,
   useCreerGroupe,
   useCreerProfil,
+  useActivites,
+  useCreerActivite,
   useCreerProposition,
   useModifierDepense,
   useModifierProfil,

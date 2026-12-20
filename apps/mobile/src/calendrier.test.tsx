@@ -1,0 +1,159 @@
+// Calendrier commun (T08.1) dans l'onglet Agenda du groupe : vraies routes, API simulée.
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import * as SecureStore from 'expo-secure-store';
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import path from 'node:path';
+
+import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+
+const SAM = '00000000-0000-4000-8000-00000000000a';
+
+jest.mock('expo-secure-store', () => {
+  const valeurs = new Map<string, string>();
+  return {
+    getItemAsync: (cle: string) => Promise.resolve(valeurs.get(cle) ?? null),
+    setItemAsync: (cle: string, valeur: string) => {
+      valeurs.set(cle, valeur);
+      return Promise.resolve();
+    },
+    deleteItemAsync: (cle: string) => {
+      valeurs.delete(cle);
+      return Promise.resolve();
+    },
+  };
+});
+
+const routes = path.join(__dirname, 'app');
+let api: ApiSimulee;
+
+beforeEach(async () => {
+  api = simulerApi();
+  global.fetch = api.fetch;
+  await SecureStore.setItemAsync('allonzy.jetonRafraichissement', 'rafraichissement-0');
+  api.jetonsValides.add('rafraichissement-0');
+  api.membres.set('groupe-1', [
+    { utilisateurId: ID_MOI, pseudo: 'lea', role: 'ADMIN' },
+    { utilisateurId: SAM, pseudo: 'sam', role: 'MEMBRE' },
+  ]);
+});
+
+/** Ouvre l'onglet Agenda, vue Calendrier. */
+async function ouvrirCalendrier() {
+  await renderRouter(routes, { initialUrl: '/groupes/groupe-1/agenda' });
+  await fireEvent.press(await screen.findByText('Calendrier'));
+}
+
+describe('Calendrier commun', () => {
+  it('regroupe les activités des membres par jour, avec heure, lieu et auteur', async () => {
+    const activite = (id: string, date: string, heure: string, titre: string) => ({
+      id,
+      titre,
+      date,
+      heure,
+      lieu: id === 'a-1' ? 'Mitaka' : null,
+      description: null,
+      auteur: { utilisateurId: SAM, pseudo: 'sam' },
+      creeLe: '2026-12-01T10:00:00.000Z',
+    });
+    api.activites.set('groupe-1', [
+      activite('a-1', '2027-04-03', '10:00', 'Musée Ghibli'),
+      activite('a-2', '2027-04-03', '19:30', 'Izakaya'),
+      activite('a-3', '2027-04-04', '08:00', 'Train pour Kyoto'),
+    ]);
+    await ouvrirCalendrier();
+    expect(await screen.findByText('10:00 · Musée Ghibli')).toBeTruthy();
+    expect(screen.getByText('19:30 · Izakaya')).toBeTruthy();
+    expect(screen.getByText('08:00 · Train pour Kyoto')).toBeTruthy();
+    expect(screen.getByText('Mitaka')).toBeTruthy();
+    expect(screen.getAllByText('sam. 3 avr. 2027')).toHaveLength(1);
+    expect(screen.getByText('dim. 4 avr. 2027')).toBeTruthy();
+    expect(screen.getAllByText('Ajoutée par sam')).toHaveLength(3);
+  });
+
+  it('ajoute une activité, qui apparaît à sa date dans le calendrier', async () => {
+    await ouvrirCalendrier();
+    expect(await screen.findByText('Calendrier vide')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Ajouter une activité'));
+    await fireEvent.changeText(await screen.findByLabelText('Titre'), ' Onsen ');
+    await fireEvent.changeText(screen.getByLabelText('Date'), '5/4/2027');
+    await fireEvent.changeText(screen.getByLabelText('Heure'), '17h00');
+    await fireEvent.changeText(screen.getByLabelText('Lieu (facultatif)'), 'Hakone');
+    await fireEvent.press(screen.getByText('Ajouter au calendrier'));
+
+    expect(await screen.findByText('17:00 · Onsen')).toBeTruthy();
+    expect(screen.getByText('lun. 5 avr. 2027')).toBeTruthy();
+    expect(screen.getByText('Ajoutée par toi')).toBeTruthy();
+    expect(api.activitesRecues).toEqual([
+      [
+        'groupe-1',
+        { titre: 'Onsen', date: '2027-04-05', heure: '17:00', lieu: 'Hakone', description: null },
+      ],
+    ]);
+  });
+
+  it('exige le titre, la date et l’heure avant d’envoyer', async () => {
+    await renderRouter(routes, { initialUrl: '/nouvelle-activite/groupe-1' });
+    await fireEvent.changeText(await screen.findByLabelText('Date'), '31/02/2027');
+    await fireEvent.changeText(screen.getByLabelText('Heure'), '25:00');
+    await fireEvent.press(screen.getByText('Ajouter au calendrier'));
+    expect(await screen.findByText('Donne un titre à l’activité')).toBeTruthy();
+    expect(screen.getByText('Date au format JJ/MM/AAAA')).toBeTruthy();
+    expect(screen.getByText('Heure au format HH:MM')).toBeTruthy();
+    expect(api.activitesRecues).toEqual([]);
+  });
+
+  it('refuse une date hors des années 2000 à 2100', async () => {
+    await renderRouter(routes, { initialUrl: '/nouvelle-activite/groupe-1' });
+    await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Bar');
+    await fireEvent.changeText(screen.getByLabelText('Date'), '01/01/0000');
+    await fireEvent.changeText(screen.getByLabelText('Heure'), '21:00');
+    await fireEvent.press(screen.getByText('Ajouter au calendrier'));
+    expect(await screen.findByText('Date entre 2000 et 2100')).toBeTruthy();
+    expect(api.activitesRecues).toEqual([]);
+  });
+
+  it('crée une activité à partir d’une proposition, préremplie avec son titre, son lieu et sa description', async () => {
+    api.propositions.set('groupe-1', [
+      {
+        id: 'p-1',
+        titre: 'Randonnée',
+        description: 'Départ tôt',
+        lieu: 'Mont Takao',
+        auteur: { utilisateurId: SAM, pseudo: 'sam' },
+        creeLe: '2026-12-01T10:00:00.000Z',
+        peutSupprimer: false,
+      },
+    ]);
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/agenda' });
+    await fireEvent.press(await screen.findByText('Ajouter au calendrier'));
+    expect((await screen.findByLabelText('Titre')).props.value).toBe('Randonnée');
+    expect(screen.getByLabelText('Lieu (facultatif)').props.value).toBe('Mont Takao');
+    await fireEvent.changeText(screen.getByLabelText('Date'), '06/04/2027');
+    await fireEvent.changeText(screen.getByLabelText('Heure'), '7:30');
+    await fireEvent.press(screen.getByText('Ajouter au calendrier'));
+    await waitFor(() => {
+      expect(api.activitesRecues).toEqual([
+        [
+          'groupe-1',
+          {
+            titre: 'Randonnée',
+            date: '2027-04-06',
+            heure: '07:30',
+            lieu: 'Mont Takao',
+            description: 'Départ tôt',
+          },
+        ],
+      ]);
+    });
+  });
+
+  it('affiche l’erreur de l’API sans quitter le formulaire', async () => {
+    api.membres.delete('groupe-1');
+    await renderRouter(routes, { initialUrl: '/nouvelle-activite/groupe-1' });
+    await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Bar');
+    await fireEvent.changeText(screen.getByLabelText('Date'), '05/04/2027');
+    await fireEvent.changeText(screen.getByLabelText('Heure'), '21:00');
+    await fireEvent.press(screen.getByText('Ajouter au calendrier'));
+    expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
+  });
+});

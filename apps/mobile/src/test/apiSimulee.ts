@@ -1,6 +1,8 @@
 // API d'authentification simulée en mémoire pour les tests (aucun appel réseau).
 import {
   type CreationDepense,
+  type Activite,
+  type CreationActivite,
   type CreationProposition,
   type Depense,
   type ElementListe,
@@ -100,6 +102,10 @@ export interface ApiSimulee {
   propositions: Map<string, Proposition[]>;
   /** Corps reçus par POST /groupes/:id/propositions : [groupeId, corps]. */
   propositionsRecues: [string, CreationProposition][];
+  /** Activités du calendrier de chaque groupe, dans l'ordre chronologique. */
+  activites: Map<string, Activite[]>;
+  /** Corps reçus par POST /groupes/:id/activites : [groupeId, corps]. */
+  activitesRecues: [string, CreationActivite][];
   /** Éléments de la liste commune de chaque groupe, du plus ancien au plus récent. */
   elementsListe: Map<string, ElementListe[]>;
   /** Réponse imposée à POST /groupes/:id/liste/elements (ex. 409 LISTE_PLEINE) ; sinon 201. */
@@ -178,6 +184,8 @@ export function simulerApi(): ApiSimulee {
   const propositions: ApiSimulee['propositions'] = new Map();
   const elementsListe: ApiSimulee['elementsListe'] = new Map();
   const propositionsRecues: ApiSimulee['propositionsRecues'] = [];
+  const activites: ApiSimulee['activites'] = new Map();
+  const activitesRecues: ApiSimulee['activitesRecues'] = [];
   const propositionsSupprimees: ApiSimulee['propositionsSupprimees'] = [];
   const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
   const suppressions: string[] = [];
@@ -650,6 +658,33 @@ export function simulerApi(): ApiSimulee {
           photosGalerie.set(groupeId, [photo, ...existantes]);
           return Promise.resolve(reponse(201, photo));
         }
+        const demandeActivites = /^\/groupes\/([^/]+)\/activites$/.exec(chemin);
+        if (demandeActivites) {
+          const groupeId = demandeActivites[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          if ((init?.method ?? 'GET') === 'GET') {
+            return Promise.resolve(reponse(200, { activites: activites.get(groupeId) ?? [] }));
+          }
+          const recu = JSON.parse(init?.body as string) as CreationActivite;
+          activitesRecues.push([groupeId, recu]);
+          const creee: Activite = {
+            id: `activite-${String(activitesRecues.length)}`,
+            titre: recu.titre,
+            date: recu.date,
+            heure: recu.heure,
+            lieu: recu.lieu ?? null,
+            description: recu.description ?? null,
+            auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
+            creeLe: new Date().toISOString(),
+          };
+          const triees = [...(activites.get(groupeId) ?? []), creee].sort((x, y) =>
+            `${x.date} ${x.heure}`.localeCompare(`${y.date} ${y.heure}`),
+          );
+          activites.set(groupeId, triees);
+          return Promise.resolve(reponse(201, creee));
+        }
         const demandePropositions = /^\/groupes\/([^/]+)\/propositions$/.exec(chemin);
         if (demandePropositions) {
           const groupeId = demandePropositions[1] ?? '';
@@ -912,6 +947,8 @@ export function simulerApi(): ApiSimulee {
     votesRecus,
     propositions,
     propositionsRecues,
+    activites,
+    activitesRecues,
     elementsListe,
     get refusAjoutElement() {
       return etat.refusAjoutElement;

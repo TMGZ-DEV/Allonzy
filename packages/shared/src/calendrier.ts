@@ -1,0 +1,65 @@
+// Calendrier commun d'un groupe (T08.1) : contrat entre l'API et l'application mobile.
+import { z } from 'zod';
+
+import { sansCaractereNul, schemaJour } from './formats';
+
+export const TITRE_ACTIVITE_MAX = 80;
+export const LIEU_ACTIVITE_MAX = 120;
+export const DESCRIPTION_ACTIVITE_MAX = 1000;
+
+/** Heure locale du voyage, sans fuseau, au format HH:MM sur 24 heures (« 09:30 »). */
+export const schemaHeure = z
+  .string('Heure au format HH:MM')
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Heure au format HH:MM');
+
+/** Texte facultatif : espaces de début et de fin retirés ; vide ou absent, il devient null. */
+const texteFacultatif = (max: number) =>
+  z
+    .string('Texte attendu')
+    .trim()
+    .max(max, `${String(max)} caractères au plus`)
+    .refine(sansCaractereNul, 'Caractère non autorisé')
+    .nullish()
+    .transform((texte) => (texte === '' ? null : (texte ?? null)));
+
+/**
+ * Corps de POST /groupes/:groupeId/activites : titre, jour (AAAA-MM-JJ) et heure obligatoires,
+ * lieu et description facultatifs.
+ */
+export const schemaCreationActivite = z.strictObject({
+  titre: z
+    .string('Donne un titre à l’activité')
+    .trim()
+    .min(1, 'Donne un titre à l’activité')
+    .max(TITRE_ACTIVITE_MAX, `${String(TITRE_ACTIVITE_MAX)} caractères au plus`)
+    .refine(sansCaractereNul, 'Caractère non autorisé'),
+  // Années bornées : une année 0000 serait refusée par PostgreSQL (erreur 500 au lieu de 400).
+  date: schemaJour.refine(
+    (jour) => jour >= '2000-01-01' && jour <= '2100-12-31',
+    'Date entre 2000 et 2100',
+  ),
+  heure: schemaHeure,
+  lieu: texteFacultatif(LIEU_ACTIVITE_MAX),
+  description: texteFacultatif(DESCRIPTION_ACTIVITE_MAX),
+});
+export type CreationActivite = z.input<typeof schemaCreationActivite>;
+
+/** Activité du calendrier vue par un membre du groupe. `creeLe` : instant UTC ISO 8601. */
+export interface Activite {
+  id: string;
+  titre: string;
+  /** Jour AAAA-MM-JJ, sans fuseau. */
+  date: string;
+  /** Heure locale HH:MM, sans fuseau. */
+  heure: string;
+  lieu: string | null;
+  description: string | null;
+  /** Auteur ; compte supprimé : son pseudo devient « Ancien membre ». */
+  auteur: { utilisateurId: string; pseudo: string };
+  creeLe: string;
+}
+
+/** Réponse de GET /groupes/:groupeId/activites : dans l'ordre chronologique (jour, puis heure). */
+export interface ListeActivites {
+  activites: Activite[];
+}
