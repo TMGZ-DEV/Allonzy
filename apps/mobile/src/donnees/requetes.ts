@@ -334,6 +334,19 @@ export function useCreerActivite(groupeId: string) {
   });
 }
 
+/**
+ * Retrait d'une activité du calendrier (T08.2) : le calendrier est relu, même en cas d'échec
+ * (une activité déjà retirée par un autre membre disparaît alors de l'écran).
+ */
+export function useSupprimerActivite(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (activiteId: string) => api.supprimerActivite(groupeId, activiteId),
+    onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.activites(groupeId) }),
+  });
+}
+
 /** Propositions d'activité du groupe, la plus récente d'abord (T05.1). */
 export function usePropositions(groupeId: string) {
   const { client: api } = useSession();

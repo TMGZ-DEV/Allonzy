@@ -1,4 +1,4 @@
-// Tests de la création et de la liste des activités du calendrier commun (T08.1) sur la base de test (voir test/base-de-test.ts).
+// Tests de la création, de la liste et du retrait des activités du calendrier commun (T08.1, T08.2) sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import { type Activite, type ListeActivites, PSEUDO_ANCIEN_MEMBRE } from '@allonzy/shared';
@@ -97,6 +97,16 @@ describe.skipIf(!url)('calendrier commun d’un groupe (allonzy_test)', () => {
       .get(`/api/v1/groupes/${groupeId}/activites`)
       .set('Authorization', `Bearer ${jeton}`);
 
+  const retirer = (jeton: string, groupeId: string, activiteId: string) =>
+    request(app)
+      .delete(`/api/v1/groupes/${groupeId}/activites/${activiteId}`)
+      .set('Authorization', `Bearer ${jeton}`);
+
+  /** Crée une activité par l'API et renvoie son identifiant. */
+  async function activite(auteur: Compte, groupeId: string): Promise<string> {
+    return ((await creer(auteur.jeton, groupeId, BASE).expect(201)).body as Activite).id;
+  }
+
   it('crée une activité avec titre, jour, heure, lieu et description, signée par son auteur', async () => {
     const a = await utilisateur();
     const g = await groupe([a]);
@@ -115,6 +125,7 @@ describe.skipIf(!url)('calendrier commun d’un groupe (allonzy_test)', () => {
       lieu: 'Mitaka',
       description: 'Billets achetés',
       auteur: { utilisateurId: a.id, pseudo: a.pseudo },
+      peutSupprimer: true,
     });
     expect(Number.isNaN(Date.parse(activite.creeLe))).toBe(false);
   });
@@ -235,5 +246,73 @@ describe.skipIf(!url)('calendrier commun d’un groupe (allonzy_test)', () => {
     await expect(
       prisma.activiteCalendrier.create({ data: { ...ligne, titre: 'Bar', heure: '25:00' } }),
     ).rejects.toThrow();
+  });
+
+  it('retire une activité de son auteur : elle disparaît du calendrier de tous les membres', async () => {
+    const [admin, auteur] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, auteur]);
+    const id = await activite(auteur, g);
+    const garde = await activite(admin, g);
+    expect((await retirer(auteur.jeton, g, id)).status).toBe(204);
+    for (const membre of [admin, auteur]) {
+      const { activites } = (await lister(membre.jeton, g)).body as ListeActivites;
+      expect(activites.map((x) => x.id)).toEqual([garde]);
+    }
+    expect(code(await retirer(auteur.jeton, g, id))).toBe('ACTIVITE_INTROUVABLE');
+  });
+
+  it('laisse l’administrateur retirer l’activité d’un autre membre', async () => {
+    const [admin, auteur] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, auteur]);
+    const id = await activite(auteur, g);
+    expect((await retirer(admin.jeton, g, id)).status).toBe(204);
+    expect(await prisma.activiteCalendrier.count({ where: { id } })).toBe(0);
+  });
+
+  it('dit à chaque membre s’il peut retirer une activité', async () => {
+    const [admin, auteur, autre] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, auteur, autre]);
+    await activite(auteur, g);
+    const peut = async (m: Compte) =>
+      ((await lister(m.jeton, g)).body as ListeActivites).activites[0]?.peutSupprimer;
+    expect(await peut(admin)).toBe(true);
+    expect(await peut(auteur)).toBe(true);
+    expect(await peut(autre)).toBe(false);
+  });
+
+  it('refuse le retrait à un autre membre, à un non-membre et hors du groupe', async () => {
+    const [admin, auteur, autre, etranger, parti] = [
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+    ];
+    const g = await groupe([admin, auteur, autre], [parti]);
+    const autreGroupe = await groupe([etranger]);
+    const id = await activite(auteur, g);
+    expect(code(await retirer(autre.jeton, g, id))).toBe('ACTIVITE_NON_SUPPRIMABLE');
+    expect(code(await retirer(etranger.jeton, g, id))).toBe('ACCES_REFUSE');
+    expect(code(await retirer(parti.jeton, g, id))).toBe('ACCES_REFUSE');
+    // Activité d'un autre groupe passée par le groupe de l'intrus : introuvable.
+    expect(code(await retirer(etranger.jeton, autreGroupe, id))).toBe('ACTIVITE_INTROUVABLE');
+    expect((await request(app).delete(`/api/v1/groupes/${g}/activites/${id}`)).status).toBe(401);
+    expect(code(await retirer(auteur.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+    expect(await prisma.activiteCalendrier.count({ where: { id } })).toBe(1);
+  });
+
+  it('limite le nombre de retraits par IP', async () => {
+    const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(routesCalendrier(new ServiceCalendrier(prisma), prisma, jetonsAcces, 1));
+    });
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const [id1, id2] = [await activite(a, g), await activite(a, g)];
+    const envoi = (id: string) =>
+      request(limitee)
+        .delete(`/api/v1/groupes/${g}/activites/${id}`)
+        .set('Authorization', `Bearer ${a.jeton}`);
+    expect((await envoi(id1)).status).toBe(204);
+    expect(code(await envoi(id2).expect(429))).toBe('TROP_DE_TENTATIVES');
   });
 });
