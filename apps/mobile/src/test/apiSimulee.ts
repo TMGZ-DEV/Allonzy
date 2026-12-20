@@ -88,6 +88,8 @@ export interface ApiSimulee {
   soldes: Map<string, ListeSoldes>;
   /** Corps reçus par POST /groupes/:id/remboursements : [groupeId, corps], comptés dans les soldes. */
   remboursementsRecus: [string, NouveauRemboursement][];
+  /** POST /groupes/:id/remboursements répond 409 (déjà marqué par l'autre personne…). */
+  remboursementRefuse: boolean;
   /** Retraits reçus par DELETE /groupes/:id/membres/:utilisateurId : [groupeId, utilisateurId]. */
   membresRetires: [string, string][];
   /** Transferts reçus par POST /groupes/:id/admin : [groupeId, nouvel administrateur]. */
@@ -171,6 +173,7 @@ export function simulerApi(): ApiSimulee {
     /** Prénom donné par Apple au premier passage, tant que le profil n'est pas créé. */
     prenomApple: null as string | null,
     pasAdmin: false,
+    remboursementRefuse: false,
     comptesSupprimes: 0,
     conditionsVersion: CONDITIONS_UTILISATION.version as number | null,
     suppressionEnPanne: false,
@@ -457,6 +460,15 @@ export function simulerApi(): ApiSimulee {
             return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
           if (demandeSoldes[2] === 'remboursements' && init?.method === 'POST') {
+            if (etat.remboursementRefuse) {
+              return Promise.resolve(
+                erreur(
+                  409,
+                  'REMBOURSEMENT_TROP_ELEVE',
+                  'Ce remboursement dépasse ce qui reste à payer.',
+                ),
+              );
+            }
             const recu = JSON.parse(init.body as string) as NouveauRemboursement;
             remboursementsRecus.push([groupeId, recu]);
             const pseudo = (id: string) => liste.find((m) => m.utilisateurId === id)?.pseudo ?? '?';
@@ -1130,6 +1142,12 @@ export function simulerApi(): ApiSimulee {
     },
     set refusAjoutPhoto(valeur) {
       etat.refusAjoutPhoto = valeur;
+    },
+    get remboursementRefuse() {
+      return etat.remboursementRefuse;
+    },
+    set remboursementRefuse(valeur) {
+      etat.remboursementRefuse = valeur;
     },
     get messagerieEnPanne() {
       return etat.messagerieEnPanne;

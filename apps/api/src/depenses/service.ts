@@ -133,6 +133,7 @@ export class ServiceDepenses {
     await this.exigerModifiable(groupeId, depenseId, lecteur);
     const participations = await this.repartir(groupeId, depense);
     const modifiee = await this.prisma.$transaction(async (tx) => {
+      await partagerVerrou(tx, groupeId);
       // updateMany : une dépense supprimée entre-temps répond 404 au lieu d'une erreur Prisma.
       const { count } = await tx.depense.updateMany({
         where: { id: depenseId, groupeId },
@@ -156,8 +157,11 @@ export class ServiceDepenses {
   /** Supprime une dépense du groupe et ses parts. Réservé à l'auteur ou à l'administrateur. */
   async supprimer(groupeId: string, depenseId: string, lecteur: Lecteur): Promise<void> {
     await this.exigerModifiable(groupeId, depenseId, lecteur);
-    // deleteMany : une suppression simultanée ne lève pas d'erreur, le résultat est le même.
-    await this.prisma.depense.deleteMany({ where: { id: depenseId, groupeId } });
+    await this.prisma.$transaction(async (tx) => {
+      await partagerVerrou(tx, groupeId);
+      // deleteMany : une suppression simultanée ne lève pas d'erreur, le résultat est le même.
+      await tx.depense.deleteMany({ where: { id: depenseId, groupeId } });
+    });
   }
 
   /** 404 si la dépense n'est pas dans le groupe, 403 si le lecteur ne peut pas la modifier. */
@@ -275,6 +279,8 @@ export class ServiceDepenses {
       );
     }
     return this.prisma.$transaction(async (tx) => {
+      // Exclusif : attend les modifications et suppressions de dépense en cours (`partagerVerrou`)
+      // et les créations (la clé étrangère vers le groupe prend un verrou FOR KEY SHARE).
       await tx.$queryRaw`SELECT 1 FROM "Groupe" WHERE "id" = ${groupeId}::uuid FOR UPDATE`;
       const { devise, soldes } = await lireSoldes(tx, groupeId);
       const de = soldes.find((s) => s.utilisateurId === deId);
@@ -328,6 +334,14 @@ export class ServiceDepenses {
       })),
     };
   }
+}
+
+/**
+ * Verrou partagé sur la ligne du groupe, pris par les écritures qui peuvent baisser une dette :
+ * elles passent ensemble, mais jamais pendant qu'un remboursement vérifie les soldes (FOR UPDATE).
+ */
+async function partagerVerrou(tx: Prisma.TransactionClient, groupeId: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM "Groupe" WHERE "id" = ${groupeId}::uuid FOR SHARE`;
 }
 
 /**

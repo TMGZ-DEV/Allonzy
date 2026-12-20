@@ -195,4 +195,21 @@ describe('Remboursement effectué', () => {
       ['groupe-1', { deId: SAM, aId: ID_MOI, montantCentimes: 700 }],
     ]);
   });
+
+  it('affiche le refus de l’API et relit les soldes', async () => {
+    api.remboursementRefuse = true;
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+    await fireEvent.press(await screen.findByText('Marquer comme remboursé'));
+    const lectures = api.fetch.mock.calls.length;
+    await fireEvent.press(screen.getByText('Oui, c’est remboursé'));
+
+    expect(await screen.findByText('Ce remboursement dépasse ce qui reste à payer.')).toBeTruthy();
+    expect(api.remboursementsRecus).toEqual([]);
+    expect(
+      api.fetch.mock.calls
+        .slice(lectures)
+        .some(([url]) => (url as string).endsWith('/groupes/groupe-1/soldes')),
+    ).toBe(true);
+  });
 });
