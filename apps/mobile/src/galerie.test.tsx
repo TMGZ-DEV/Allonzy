@@ -301,6 +301,7 @@ describe('sélection de photos (T07.3)', () => {
     await fireEvent(await screen.findByLabelText('Photo 2 sur 2'), 'longPress');
     expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
     expect(cochee('Photo 2 sur 2')).toBe(true);
+    expect(screen.queryByText('Ajoutée par sam')).toBeNull();
   });
 
   it('ne compte plus une photo cochée qui a disparu de la galerie', async () => {
