@@ -33,7 +33,11 @@ export const schemaCreationActivite = z.strictObject({
     .min(1, 'Donne un titre à l’activité')
     .max(TITRE_ACTIVITE_MAX, `${String(TITRE_ACTIVITE_MAX)} caractères au plus`)
     .refine(sansCaractereNul, 'Caractère non autorisé'),
-  date: schemaJour,
+  // Années bornées : une année 0000 serait refusée par PostgreSQL (erreur 500 au lieu de 400).
+  date: schemaJour.refine(
+    (jour) => jour >= '2000-01-01' && jour <= '2100-12-31',
+    'Date entre 2000 et 2100',
+  ),
   heure: schemaHeure,
   lieu: texteFacultatif(LIEU_ACTIVITE_MAX),
   description: texteFacultatif(DESCRIPTION_ACTIVITE_MAX),

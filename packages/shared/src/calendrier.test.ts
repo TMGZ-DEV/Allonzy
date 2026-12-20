@@ -28,6 +28,8 @@ describe('schemaCreationActivite', () => {
   it('refuse un jour mal formé ou impossible, un titre trop long et un champ inconnu', () => {
     expect(lire({ ...base, date: '03/04/2027' }).success).toBe(false);
     expect(lire({ ...base, date: '2027-02-30' }).success).toBe(false);
+    expect(lire({ ...base, date: '0000-01-01' }).success).toBe(false);
+    expect(lire({ ...base, date: '2101-01-01' }).success).toBe(false);
     expect(lire({ ...base, titre: 'x'.repeat(TITRE_ACTIVITE_MAX + 1) }).success).toBe(false);
     expect(lire({ ...base, auteurId: 'moi' }).success).toBe(false);
   });

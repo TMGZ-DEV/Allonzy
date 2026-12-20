@@ -183,6 +183,7 @@ describe.skipIf(!url)('calendrier commun d’un groupe (allonzy_test)', () => {
       { ...BASE, titre: 'a'.repeat(81) },
       { ...BASE, date: '03/04/2027' },
       { ...BASE, date: '2027-02-30' },
+      { ...BASE, date: '0000-01-01' },
       { ...BASE, heure: '24:00' },
       { ...BASE, heure: '9h' },
       { ...BASE, lieu: 'a'.repeat(121) },

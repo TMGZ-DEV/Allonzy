@@ -102,6 +102,16 @@ describe('Calendrier commun', () => {
     expect(api.activitesRecues).toEqual([]);
   });
 
+  it('refuse une date hors des années 2000 à 2100', async () => {
+    await renderRouter(routes, { initialUrl: '/nouvelle-activite/groupe-1' });
+    await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Bar');
+    await fireEvent.changeText(screen.getByLabelText('Date'), '01/01/0000');
+    await fireEvent.changeText(screen.getByLabelText('Heure'), '21:00');
+    await fireEvent.press(screen.getByText('Ajouter au calendrier'));
+    expect(await screen.findByText('Date entre 2000 et 2100')).toBeTruthy();
+    expect(api.activitesRecues).toEqual([]);
+  });
+
   it('crée une activité à partir d’une proposition, préremplie avec son titre, son lieu et sa description', async () => {
     api.propositions.set('groupe-1', [
       {

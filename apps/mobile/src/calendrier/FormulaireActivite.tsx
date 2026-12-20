@@ -60,7 +60,8 @@ export function FormulaireActivite({ envoyer, initiale }: FormulaireActiviteProp
       for (const probleme of resultat.error.issues) {
         const champ = probleme.path[0] as Champ;
         // Messages de format de Zod (en anglais) remplacés par les nôtres.
-        if (champ === 'date') parChamp.date ??= MESSAGE_DATE;
+        if (champ === 'date')
+          parChamp.date ??= probleme.code === 'custom' ? probleme.message : MESSAGE_DATE;
         else if (champ === 'heure') parChamp.heure ??= MESSAGE_HEURE;
         else parChamp[champ] ??= probleme.message;
       }

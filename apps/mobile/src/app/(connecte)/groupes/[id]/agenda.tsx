@@ -90,7 +90,11 @@ export default function OngletAgenda() {
 /** Activités regroupées par jour, dans l'ordre reçu de l'API (chronologique). */
 function parJour(activites: Activite[]): [string, Activite[]][] {
   const jours = new Map<string, Activite[]>();
-  for (const a of activites) jours.set(a.date, [...(jours.get(a.date) ?? []), a]);
+  for (const a of activites) {
+    const duJour = jours.get(a.date);
+    if (duJour) duJour.push(a);
+    else jours.set(a.date, [a]);
+  }
   return [...jours];
 }
 
