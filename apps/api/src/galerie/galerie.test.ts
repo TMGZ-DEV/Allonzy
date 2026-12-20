@@ -192,7 +192,10 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     const ajoutees: PhotoGalerie[] = [];
     for (const envoi of envois) {
       expect(envoi.miniature.cle).toMatch(new RegExp(`^envois/${g}/.+\\.jpg$`));
-      const res = await valider(membre.jeton, g, { cle: envoi.cle, cleMiniature: envoi.miniature.cle });
+      const res = await valider(membre.jeton, g, {
+        cle: envoi.cle,
+        cleMiniature: envoi.miniature.cle,
+      });
       expect(res.status).toBe(201);
       ajoutees.push(res.body as PhotoGalerie);
     }
@@ -308,9 +311,15 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     const admin = await utilisateur();
     const g = await groupe([admin]);
     await prisma.photo.create({
-      data: { groupeId: g, auteurId: admin.id, cle: `groupes/${g}/${randomUUID()}.jpg`, type: 'image/jpeg', taille: 10 },
+      data: {
+        groupeId: g,
+        auteurId: admin.id,
+        cle: `groupes/${g}/${randomUUID()}.jpg`,
+        type: 'image/jpeg',
+        taille: 10,
+      },
     });
-    const [photo] = (await lire(admin.jeton, g)).body.photos as PhotoGalerie[];
+    const [photo] = ((await lire(admin.jeton, g)).body as Galerie).photos;
     expect(photo?.miniature).toEqual({ url: photo?.url, expireLe: photo?.expireLe });
   });
 
@@ -347,7 +356,9 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     });
     expect(deux.status).toBe(409);
     expect(code(deux)).toBe('GALERIE_PLEINE');
-    const une = await demander(admin.jeton, g, { photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }] });
+    const une = await demander(admin.jeton, g, {
+      photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }],
+    });
     expect(une.status).toBe(201);
     const { envois } = une.body as EnvoisGalerie;
     // Une seconde clé validée alors que la galerie s'est remplie entre-temps : refusée, effacée.
@@ -367,13 +378,19 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     const [admin, intrus, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
     const g = await groupe([admin], [parti]);
     const { envois } = (
-      await demander(admin.jeton, g, { photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }] })
+      await demander(admin.jeton, g, {
+        photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }],
+      })
     ).body as EnvoisGalerie;
 
     for (const compte of [intrus, parti]) {
       expect(code(await lire(compte.jeton, g))).toBe('ACCES_REFUSE');
       expect(
-        code(await demander(compte.jeton, g, { photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }] })),
+        code(
+          await demander(compte.jeton, g, {
+            photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }],
+          }),
+        ),
       ).toBe('ACCES_REFUSE');
       const ajout = { cle: envois[0]?.cle, cleMiniature: envois[0]?.miniature.cle };
       expect(code(await valider(compte.jeton, g, ajout))).toBe('ACCES_REFUSE');

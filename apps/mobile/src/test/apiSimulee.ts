@@ -9,6 +9,7 @@ import {
   type Depense,
   type ElementListe,
   type PhotoGalerie,
+  type AjoutPhotoGalerie,
   type Groupe,
   type MembreGroupe,
   type Message,
@@ -133,6 +134,8 @@ export interface ApiSimulee {
   photosGalerie: Map<string, PhotoGalerie[]>;
   /** Fichiers déposés sur les URL présignées du stockage : type et taille. */
   depotsPhotos: { url: string; type: string; taille: number }[];
+  /** Corps reçus par POST /groupes/:groupeId/photos (validation d'une photo et de sa miniature). */
+  ajoutsPhotos: AjoutPhotoGalerie[];
   /** Refus imposé à chaque POST /groupes/:id/photos (ex. 400 PHOTO_INVALIDE) ; sinon 201. */
   refusAjoutPhoto?: { statut: number; code: string; message: string };
   /** Retraits reçus par DELETE /groupes/:id/activites/:activiteId : [groupeId, activiteId]. */
@@ -189,6 +192,7 @@ export function simulerApi(): ApiSimulee {
   };
   const photosGalerie: ApiSimulee['photosGalerie'] = new Map();
   const depotsPhotos: ApiSimulee['depotsPhotos'] = [];
+  const ajoutsPhotos: ApiSimulee['ajoutsPhotos'] = [];
   const corpsSuppression: unknown[] = [];
   const messages: ApiSimulee['messages'] = new Map();
   const messagesRecus: ApiSimulee['messagesRecus'] = [];
@@ -739,22 +743,37 @@ export function simulerApi(): ApiSimulee {
             const demande = JSON.parse(init?.body as string) as { photos: unknown[] };
             return Promise.resolve(
               reponse(201, {
-                envois: demande.photos.map((_, i) => ({
-                  cle: `envois/${groupeId}/envoi-${String(depotsPhotos.length + i)}.jpg`,
-                  url: `https://stockage.test/envoi-${String(depotsPhotos.length + i)}`,
-                  expireLe: '2030-01-01T00:00:00.000Z',
-                })),
+                envois: demande.photos.map((_, i) => {
+                  const rang = String(depotsPhotos.length + 2 * i);
+                  const rangMiniature = String(depotsPhotos.length + 2 * i + 1);
+                  return {
+                    cle: `envois/${groupeId}/envoi-${rang}.jpg`,
+                    url: `https://stockage.test/envoi-${rang}`,
+                    expireLe: '2030-01-01T00:00:00.000Z',
+                    miniature: {
+                      cle: `envois/${groupeId}/envoi-${rangMiniature}.jpg`,
+                      url: `https://stockage.test/envoi-${rangMiniature}`,
+                      expireLe: '2030-01-01T00:00:00.000Z',
+                    },
+                  };
+                }),
               }),
             );
           }
+          ajoutsPhotos.push(corps as unknown as AjoutPhotoGalerie);
           const refus = etat.refusAjoutPhoto;
           if (refus) return Promise.resolve(erreur(refus.statut, refus.code, refus.message));
+          const rang = String(existantes.length + 1);
           const photo: PhotoGalerie = {
-            id: `photo-${String(existantes.length + 1)}`,
+            id: `photo-${rang}`,
             creeLe: '2026-04-01T09:00:00.000Z',
             auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
-            url: `https://stockage.test/lecture-${String(existantes.length + 1)}`,
+            url: `https://stockage.test/lecture-${rang}`,
             expireLe: '2030-01-01T00:00:00.000Z',
+            miniature: {
+              url: `https://stockage.test/miniature-${rang}`,
+              expireLe: '2030-01-01T00:00:00.000Z',
+            },
           };
           photosGalerie.set(groupeId, [photo, ...existantes]);
           return Promise.resolve(reponse(201, photo));
@@ -1177,6 +1196,7 @@ export function simulerApi(): ApiSimulee {
     activitesSupprimees,
     photosGalerie,
     depotsPhotos,
+    ajoutsPhotos,
     get refusAjoutPhoto() {
       return etat.refusAjoutPhoto;
     },
