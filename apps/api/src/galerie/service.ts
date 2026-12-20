@@ -184,12 +184,7 @@ export class ServiceGalerie {
     const stockage = this.exigerStockage();
     const orderBy: Prisma.PhotoOrderByWithRelationInput[] =
       tri === 'auteur'
-        ? [
-            { auteur: { pseudo: ordre } },
-            { auteurId: ordre },
-            { creeLe: 'desc' },
-            { id: 'desc' },
-          ]
+        ? [{ auteur: { pseudo: ordre } }, { auteurId: ordre }, { creeLe: 'desc' }, { id: 'desc' }]
         : [{ creeLe: ordre }, { id: ordre }];
     // shortcut: les 500 premières dans l'ordre demandé seulement, en attendant une pagination.
     const photos = await this.prisma.photo.findMany({

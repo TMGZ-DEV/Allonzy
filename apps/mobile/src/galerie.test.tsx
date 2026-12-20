@@ -565,7 +565,9 @@ describe('tri des photos (T07.7)', () => {
   function ordreAffiche(): string[] {
     return [1, 2, 3].map((rang) => {
       const vignette = screen.getByLabelText(`Photo ${String(rang)} sur 3`);
-      const { source } = (vignette.children[0] as { props: { source: { uri: string } } }).props;
+      const { source } = (vignette.children[0] as { props: object }).props as {
+        source: { uri: string };
+      };
       return source.uri.replace('https://stockage.test/miniature-', '');
     });
   }
@@ -607,7 +609,7 @@ describe('tri des photos (T07.7)', () => {
     await waitFor(() => {
       expect(ordreAffiche()).toEqual(['x', 'z', 'y']);
     });
-    premier.unmount();
+    await premier.unmount();
 
     // Galerie rouverte : le tri par auteur est toujours là.
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
