@@ -1,6 +1,7 @@
 // Notifications push du téléphone (T11.0) : autorisation et jeton Expo Push, relié au compte.
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import type { ClientApi } from '../api';
@@ -33,7 +34,7 @@ export async function enregistrerAppareil(
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('default', {
           name: 'Notifications',
-          importance: Notifications.AndroidImportance.DEFAULT,
+          importance: AndroidImportance.DEFAULT,
         });
       }
       permission = await Notifications.requestPermissionsAsync();

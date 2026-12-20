@@ -179,9 +179,13 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
 
   describe('envoi', () => {
     it('prévient les membres actifs qui n’ont pas coupé le groupe, sauf l’auteur', async () => {
-      const [auteur, ami, muet, parti, ailleurs] = await Promise.all(
-        Array.from({ length: 5 }, () => utilisateur()),
-      );
+      const [auteur, ami, muet, parti, ailleurs] = await Promise.all([
+        utilisateur(),
+        utilisateur(),
+        utilisateur(),
+        utilisateur(),
+        utilisateur(),
+      ]);
       const g = await groupe([auteur, ami, muet, parti]);
       await groupe([ailleurs]);
       for (const u of [auteur, ami, muet, parti, ailleurs]) {

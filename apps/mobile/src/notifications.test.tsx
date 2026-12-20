@@ -30,12 +30,10 @@ const routes = path.join(__dirname, 'app');
 const JETON = 'ExponentPushToken[telephone-test]';
 const extra = Constants.expoConfig?.extra as Record<string, unknown>;
 const permission = (granted: boolean, canAskAgain = true) =>
-  ({
-    granted,
-    canAskAgain,
-    status: granted ? 'granted' : 'undetermined',
-    expires: 'never',
-  }) as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>;
+  // Seuls `granted` et `canAskAgain` sont lus par l'app.
+  ({ granted, canAskAgain }) as unknown as Awaited<
+    ReturnType<typeof Notifications.getPermissionsAsync>
+  >;
 let api: ApiSimulee;
 
 beforeEach(async () => {

@@ -15,11 +15,13 @@ function message(i: number): MessagePush {
 
 function fetchSimule(reponses: unknown[], statut = 200) {
   const appels: { url: string; corps: unknown }[] = [];
-  const fn = (url: string | URL | Request, init?: RequestInit) => {
-    appels.push({ url: String(url), corps: JSON.parse(String(init?.body)) as unknown });
+  const fn: typeof fetch = (url, init) => {
+    const adresse = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url;
+    const corps = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
+    appels.push({ url: adresse, corps });
     return Promise.resolve(Response.json(reponses.shift(), { status: statut }));
   };
-  return { appels, fn: fn as typeof fetch };
+  return { appels, fn };
 }
 
 describe('EnvoyeurExpo', () => {

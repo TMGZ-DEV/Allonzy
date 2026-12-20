@@ -462,7 +462,10 @@ export class ClientApi {
     );
   }
 
-  reglerNotifications(groupeId: string, reglage: ReglageNotifications): Promise<ReglageNotifications> {
+  reglerNotifications(
+    groupeId: string,
+    reglage: ReglageNotifications,
+  ): Promise<ReglageNotifications> {
     return this.requete<ReglageNotifications>(
       `/groupes/${encodeURIComponent(groupeId)}/notifications`,
       { methode: 'PUT', corps: reglage, authentifie: true },

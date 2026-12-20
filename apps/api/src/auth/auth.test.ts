@@ -329,12 +329,9 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
       const a = app();
       const moi = await compteConnecte(a);
       const autre = await compteConnecte(a);
-      const [idMoi, idAutre] = await Promise.all(
-        [moi, autre].map(
-          async ({ email }) =>
-            (await prisma.utilisateur.findUniqueOrThrow({ where: { email } })).id,
-        ),
-      );
+      const idDe = async ({ email }: { email: string }) =>
+        (await prisma.utilisateur.findUniqueOrThrow({ where: { email } })).id;
+      const [idMoi, idAutre] = await Promise.all([idDe(moi), idDe(autre)]);
       const jetonMoi = `ExpoPushToken[${prefixe}-moi]`;
       const jetonAutre = `ExpoPushToken[${prefixe}-autre]`;
       await prisma.appareilNotification.createMany({
