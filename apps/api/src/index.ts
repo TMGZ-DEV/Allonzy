@@ -35,6 +35,9 @@ import { ServiceGroupes } from './groupes/service';
 import { routesInvitations } from './invitations/routes';
 import { ServiceInvitations } from './invitations/service';
 import { routesMessages } from './messages/routes';
+import { EnvoyeurExpo } from './notifications/expo';
+import { routesNotifications } from './notifications/routes';
+import { ServiceNotifications } from './notifications/service';
 import { ServiceMessages } from './messages/service';
 import { exigerConditions } from './profil/conditions';
 import { pagesLegales } from './profil/pages-legales';
@@ -206,6 +209,12 @@ try {
       });
       api.use(routesListes(listes, prisma, jetonsAcces));
       api.use(routesListePersonnelle(new ServiceListePersonnelle(prisma), jetonsAcces));
+      // Service commun des notifications push (T11.0), à passer aux modules qui préviennent les membres.
+      const notifications = new ServiceNotifications(prisma, {
+        envoyeur: new EnvoyeurExpo(),
+        logger,
+      });
+      api.use(routesNotifications(notifications, prisma, jetonsAcces));
       const galerie = new ServiceGalerie(prisma, stockage, {
         surGalerieModifiee: (groupeId) => {
           // La photo est déjà enregistrée : une diffusion en échec ne doit pas devenir un 500.

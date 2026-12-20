@@ -314,12 +314,22 @@ export class ServiceAuth {
   }
 
   /** Révoque la session du jeton (toute sa famille). Ne dit rien si le jeton est inconnu. */
-  async deconnecter(jeton: string): Promise<void> {
+  /**
+   * Révoque la session ; `jetonAppareil` (T11.0) retire aussi ce téléphone des notifications du
+   * compte de la session, et de lui seul.
+   */
+  async deconnecter(jeton: string, jetonAppareil?: string): Promise<void> {
     const ligne = await this.prisma.jetonRafraichissement.findUnique({
       where: { empreinte: empreinte(jeton) },
-      select: { familleId: true },
+      select: { familleId: true, utilisateurId: true },
     });
-    if (ligne) await this.revoquerFamille(ligne.familleId);
+    if (!ligne) return;
+    await this.revoquerFamille(ligne.familleId);
+    if (jetonAppareil) {
+      await this.prisma.appareilNotification.deleteMany({
+        where: { jeton: jetonAppareil, utilisateurId: ligne.utilisateurId },
+      });
+    }
   }
 
   async moi(utilisateurId: string): Promise<UtilisateurConnecte> {

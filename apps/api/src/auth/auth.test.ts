@@ -325,6 +325,50 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
         .expect(204);
     });
 
+    it('déconnexion : retire le téléphone du compte, et de lui seul (T11.0)', async () => {
+      const a = app();
+      const moi = await compteConnecte(a);
+      const autre = await compteConnecte(a);
+      const [idMoi, idAutre] = await Promise.all(
+        [moi, autre].map(
+          async ({ email }) =>
+            (await prisma.utilisateur.findUniqueOrThrow({ where: { email } })).id,
+        ),
+      );
+      const jetonMoi = `ExpoPushToken[${prefixe}-moi]`;
+      const jetonAutre = `ExpoPushToken[${prefixe}-autre]`;
+      await prisma.appareilNotification.createMany({
+        data: [
+          { jeton: jetonMoi, utilisateurId: idMoi },
+          { jeton: jetonAutre, utilisateurId: idAutre },
+        ],
+      });
+      // Le jeton d'un autre compte n'est pas retiré, même si on le donne.
+      await request(a)
+        .post('/api/v1/auth/deconnexion')
+        .send({
+          jetonRafraichissement: moi.jetons.jetonRafraichissement,
+          jetonAppareil: jetonAutre,
+        })
+        .expect(204);
+      expect(await prisma.appareilNotification.count({ where: { jeton: jetonAutre } })).toBe(1);
+      const deNouveau = (
+        await request(a)
+          .post('/api/v1/auth/connexion')
+          .send({ email: moi.email, motDePasse: MOT_DE_PASSE })
+          .expect(200)
+      ).body as { jetonRafraichissement: string };
+      await request(a)
+        .post('/api/v1/auth/deconnexion')
+        .send({ jetonRafraichissement: deNouveau.jetonRafraichissement, jetonAppareil: jetonMoi })
+        .expect(204);
+      expect(await prisma.appareilNotification.count({ where: { jeton: jetonMoi } })).toBe(0);
+      await request(a)
+        .post('/api/v1/auth/deconnexion')
+        .send({ jetonRafraichissement: 'x', jetonAppareil: 'pas-un-jeton' })
+        .expect(400);
+    });
+
     it('refuse un corps invalide (400)', async () => {
       await request(app()).post('/api/v1/auth/rafraichir').send({}).expect(400);
     });

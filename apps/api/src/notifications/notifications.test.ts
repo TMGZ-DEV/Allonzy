@@ -1,0 +1,272 @@
+// Tests des notifications push (T11.0) sur la base de test, avec un envoyeur Expo simulé.
+import { randomUUID } from 'node:crypto';
+
+import type { Express } from 'express';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { creerApplication } from '../application';
+import { JetonsAcces } from '../auth/jetons';
+import { type PrismaClient, RoleMembre } from '../base';
+import type { CorpsErreur } from '../erreurs';
+import { creerJournal } from '../journal';
+import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
+import type { EnvoyeurPush, IssuePush, MessagePush } from './expo';
+import { routesNotifications } from './routes';
+import { ServiceNotifications } from './service';
+
+const url = urlDeTest();
+const SECRET = 'secret-de-test-'.padEnd(48, 'x');
+const code = (res: { body: unknown }) => (res.body as CorpsErreur).erreur.code;
+const journal = creerJournal({ LOG_LEVEL: 'silent' });
+
+/** Envoyeur simulé : garde les messages reçus et répond ce que le test a prévu par jeton. */
+class EnvoyeurSimule implements EnvoyeurPush {
+  envois: MessagePush[][] = [];
+  issues = new Map<string, IssuePush>();
+  recus = new Map<string, IssuePush>();
+  panne = false;
+
+  envoyer(messages: readonly MessagePush[]): Promise<IssuePush[]> {
+    if (this.panne) return Promise.reject(new Error('Expo injoignable'));
+    this.envois.push([...messages]);
+    return Promise.resolve(
+      messages.map((m) => this.issues.get(m.to) ?? { statut: 'ok', id: `ticket-${m.to}` }),
+    );
+  }
+
+  lireRecus(ids: readonly string[]): Promise<Map<string, IssuePush>> {
+    return Promise.resolve(new Map([...this.recus].filter(([id]) => ids.includes(id))));
+  }
+}
+
+describe.skipIf(!url)('notifications push (allonzy_test)', () => {
+  let prisma: PrismaClient;
+  let app: Express;
+  const envoyeur = new EnvoyeurSimule();
+  const taches: (() => void)[] = [];
+  let service: ServiceNotifications;
+  const jetonsAcces = new JetonsAcces(SECRET);
+  const prefixe = `notif-${randomUUID().slice(0, 8)}`;
+  const groupeIds: string[] = [];
+  let compteur = 0;
+
+  beforeAll(() => {
+    prisma = preparerBaseDeTest(url);
+    service = new ServiceNotifications(prisma, {
+      envoyeur,
+      logger: journal,
+      planifier: (tache) => taches.push(tache),
+    });
+    app = creerApplication(journal, (api) => {
+      api.use(routesNotifications(service, prisma, jetonsAcces));
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await prisma.groupe.deleteMany({ where: { id: { in: groupeIds } } });
+    await prisma.utilisateur.deleteMany({ where: { pseudoCle: { startsWith: prefixe } } });
+    await prisma.$disconnect();
+  });
+
+  async function utilisateur() {
+    compteur += 1;
+    const n = String(compteur); // figé avant l'await : appelé en parallèle
+    const pseudo = `${prefixe}-U${n}`;
+    const u = await prisma.utilisateur.create({
+      data: { pseudo, pseudoCle: pseudo.toLowerCase(), profilCreeLe: new Date() },
+      select: { id: true },
+    });
+    const jeton = `ExponentPushToken[${prefixe}-${n}]`;
+    return { id: u.id, acces: await jetonsAcces.signer(u.id), jeton };
+  }
+
+  async function groupe(membres: { id: string }[]) {
+    const g = await prisma.groupe.create({
+      data: {
+        nom: 'Voyage test',
+        paysCode: 'JP',
+        devise: 'EUR',
+        dateDebut: new Date('2027-04-01'),
+        dateFin: new Date('2027-04-10'),
+        membres: {
+          create: membres.map((m, i) => ({
+            utilisateurId: m.id,
+            role: i === 0 ? RoleMembre.ADMIN : RoleMembre.MEMBRE,
+          })),
+        },
+      },
+      select: { id: true },
+    });
+    groupeIds.push(g.id);
+    return g.id;
+  }
+
+  const enregistrer = (acces: string, corps: unknown) =>
+    request(app)
+      .put('/api/v1/notifications/appareil')
+      .set('Authorization', `Bearer ${acces}`)
+      .send(corps as object);
+  const lireReglage = (acces: string, groupeId: string) =>
+    request(app)
+      .get(`/api/v1/groupes/${groupeId}/notifications`)
+      .set('Authorization', `Bearer ${acces}`);
+  const regler = (acces: string, groupeId: string, corps: unknown) =>
+    request(app)
+      .put(`/api/v1/groupes/${groupeId}/notifications`)
+      .set('Authorization', `Bearer ${acces}`)
+      .send(corps as object);
+  const proprietaire = async (jeton: string) =>
+    (await prisma.appareilNotification.findUnique({ where: { jeton } }))?.utilisateurId ?? null;
+
+  describe('jeton de l’appareil', () => {
+    it('enregistre le téléphone, une seule fois, puis le passe au dernier compte connecté', async () => {
+      const a = await utilisateur();
+      const b = await utilisateur();
+      await enregistrer(a.acces, { jeton: a.jeton }).expect(204);
+      await enregistrer(a.acces, { jeton: a.jeton }).expect(204);
+      expect(await prisma.appareilNotification.count({ where: { jeton: a.jeton } })).toBe(1);
+      expect(await proprietaire(a.jeton)).toBe(a.id);
+      await enregistrer(b.acces, { jeton: a.jeton }).expect(204);
+      expect(await proprietaire(a.jeton)).toBe(b.id);
+    });
+
+    it('refuse un jeton invalide (400) et une requête sans session (401)', async () => {
+      const a = await utilisateur();
+      expect(code(await enregistrer(a.acces, { jeton: 'pas-un-jeton' }).expect(400))).toBe(
+        'ENTREE_INVALIDE',
+      );
+      await enregistrer(a.acces, { jeton: a.jeton, utilisateurId: randomUUID() }).expect(400);
+      await request(app).put('/api/v1/notifications/appareil').send({ jeton: a.jeton }).expect(401);
+      expect(await proprietaire(a.jeton)).toBeNull();
+    });
+  });
+
+  describe('couper les notifications d’un groupe', () => {
+    it('est actif par défaut, se coupe et se rallume, pour ce membre seulement', async () => {
+      const a = await utilisateur();
+      const b = await utilisateur();
+      const g = await groupe([a, b]);
+      expect((await lireReglage(a.acces, g).expect(200)).body).toEqual({ coupees: false });
+      expect((await regler(a.acces, g, { coupees: true }).expect(200)).body).toEqual({
+        coupees: true,
+      });
+      expect((await lireReglage(a.acces, g).expect(200)).body).toEqual({ coupees: true });
+      expect((await lireReglage(b.acces, g).expect(200)).body).toEqual({ coupees: false });
+      await regler(a.acces, g, { coupees: false }).expect(200);
+      expect((await lireReglage(a.acces, g).expect(200)).body).toEqual({ coupees: false });
+    });
+
+    it('refuse un non-membre (403), un ancien membre (403) et un corps invalide (400)', async () => {
+      const a = await utilisateur();
+      const intrus = await utilisateur();
+      const parti = await utilisateur();
+      const g = await groupe([a, parti]);
+      await prisma.membre.updateMany({
+        where: { groupeId: g, utilisateurId: parti.id },
+        data: { partiLe: new Date() },
+      });
+      expect(code(await lireReglage(intrus.acces, g).expect(403))).toBe('ACCES_REFUSE');
+      expect(code(await regler(intrus.acces, g, { coupees: true }).expect(403))).toBe(
+        'ACCES_REFUSE',
+      );
+      await regler(parti.acces, g, { coupees: true }).expect(403);
+      await regler(a.acces, g, { coupees: 'oui' }).expect(400);
+      await regler(a.acces, g, { coupees: true, membreId: randomUUID() }).expect(400);
+      await request(app).get(`/api/v1/groupes/${g}/notifications`).expect(401);
+    });
+  });
+
+  describe('envoi', () => {
+    it('prévient les membres actifs qui n’ont pas coupé le groupe, sauf l’auteur', async () => {
+      const [auteur, ami, muet, parti, ailleurs] = await Promise.all(
+        Array.from({ length: 5 }, () => utilisateur()),
+      );
+      const g = await groupe([auteur, ami, muet, parti]);
+      await groupe([ailleurs]);
+      for (const u of [auteur, ami, muet, parti, ailleurs]) {
+        await prisma.appareilNotification.create({ data: { jeton: u.jeton, utilisateurId: u.id } });
+      }
+      await prisma.membre.updateMany({
+        where: { groupeId: g, utilisateurId: muet.id },
+        data: { notificationsCoupees: true },
+      });
+      await prisma.membre.updateMany({
+        where: { groupeId: g, utilisateurId: parti.id },
+        data: { partiLe: new Date() },
+      });
+      envoyeur.envois = [];
+
+      await service.notifierGroupe(
+        { type: 'message', groupeId: g, titre: 'Voyage test', corps: 'Nouveau message' },
+        [auteur.id],
+      );
+
+      expect(envoyeur.envois).toHaveLength(1);
+      expect(envoyeur.envois[0]).toEqual([
+        {
+          to: ami.jeton,
+          title: 'Voyage test',
+          body: 'Nouveau message',
+          data: { type: 'message', groupeId: g },
+          sound: 'default',
+        },
+      ]);
+    });
+
+    it('tronque un titre ou un texte trop long', async () => {
+      const a = await utilisateur();
+      const g = await groupe([a]);
+      await prisma.appareilNotification.create({ data: { jeton: a.jeton, utilisateurId: a.id } });
+      envoyeur.envois = [];
+      await service.notifierGroupe({
+        type: 'depense',
+        groupeId: g,
+        titre: 'T'.repeat(100),
+        corps: 'C'.repeat(300),
+      });
+      const [message] = envoyeur.envois[0] ?? [];
+      expect(message?.title).toHaveLength(60);
+      expect(message?.body).toHaveLength(120);
+      expect(message?.body.endsWith('…')).toBe(true);
+    });
+
+    it('supprime les jetons qu’Expo déclare invalides, à l’envoi puis dans les reçus', async () => {
+      const [a, b, c] = await Promise.all([utilisateur(), utilisateur(), utilisateur()]);
+      const g = await groupe([a, b, c]);
+      for (const u of [a, b, c]) {
+        await prisma.appareilNotification.create({ data: { jeton: u.jeton, utilisateurId: u.id } });
+      }
+      envoyeur.issues.set(a.jeton, { statut: 'erreur', code: 'DeviceNotRegistered' });
+      envoyeur.issues.set(b.jeton, { statut: 'erreur', code: 'MessageRateExceeded' });
+      envoyeur.recus.set(`ticket-${c.jeton}`, { statut: 'erreur', code: 'DeviceNotRegistered' });
+      taches.length = 0;
+
+      await service.notifierGroupe({ type: 'message', groupeId: g, titre: 'G', corps: 'Nouveau' });
+
+      expect(await proprietaire(a.jeton)).toBeNull();
+      expect(await proprietaire(b.jeton)).toBe(b.id);
+      expect(await proprietaire(c.jeton)).toBe(c.id);
+      // Reçus lus plus tard (un quart d'heure en vrai), ici tout de suite.
+      expect(taches).toHaveLength(1);
+      taches[0]?.();
+      await expect.poll(() => proprietaire(c.jeton)).toBeNull();
+      expect(await proprietaire(b.jeton)).toBe(b.id);
+    });
+
+    it('ne rejette jamais : Expo injoignable n’empêche pas l’action', async () => {
+      const a = await utilisateur();
+      const g = await groupe([a]);
+      await prisma.appareilNotification.create({ data: { jeton: a.jeton, utilisateurId: a.id } });
+      envoyeur.panne = true;
+      try {
+        await expect(
+          service.notifierGroupe({ type: 'message', groupeId: g, titre: 'G', corps: 'Nouveau' }),
+        ).resolves.toBeUndefined();
+      } finally {
+        envoyeur.panne = false;
+      }
+      expect(await proprietaire(a.jeton)).toBe(a.id);
+    });
+  });
+});
