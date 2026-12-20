@@ -5,6 +5,7 @@ export { ChampSaisie } from './ChampSaisie';
 export { Ecran } from './Ecran';
 export { ElementListe } from './ElementListe';
 export { Lien } from './Lien';
+export { Puces } from './Puces';
 export { Segments } from './Segments';
 export { SuppressionConfirmee } from './SuppressionConfirmee';
 export { Chargement, EtatErreur, EtatVide } from './Etats';
