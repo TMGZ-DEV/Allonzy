@@ -2,7 +2,7 @@ Décidé par l'agent (pilote auto)
 
 # Désélectionner des photos (T07.4, #36)
 
-**Problème** : corriger la sélection de la galerie (T07.3) avant une action groupée. Décocher une photo existait déjà (toucher une photo cochée) ; il manquait « tout désélectionner en une action », distinct d'« Annuler » qui quitte le mode sélection.
+**Problème** : le mode sélection de T07.3 permet déjà de décocher une photo (en la touchant de nouveau), mais pas de tout vider d'un geste ; « Annuler » vide la sélection mais quitte aussi le mode.
 
 **Choix retenu** :
 - Bouton « Tout désélectionner » (variante `contour`), à côté d'« Annuler », affiché seulement quand au moins une photo est cochée.
