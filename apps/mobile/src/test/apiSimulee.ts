@@ -873,7 +873,19 @@ export function simulerApi(): ApiSimulee {
           }
           const existantes = photosGalerie.get(groupeId) ?? [];
           if ((init?.method ?? 'GET') === 'GET') {
-            return Promise.resolve(reponse(200, { photos: existantes }));
+            // Tri (T07.7) : `existantes` est rangée de la plus récente à la plus ancienne.
+            // Par auteur, comme l'API : les photos d'un auteur restent les plus récentes d'abord.
+            const parametres = new URLSearchParams(chaineRequete);
+            const sens = parametres.get('ordre') === 'asc' ? 1 : -1;
+            const triees =
+              parametres.get('tri') === 'auteur'
+                ? [...existantes].sort(
+                    (a, b) => sens * a.auteur.pseudo.localeCompare(b.auteur.pseudo),
+                  )
+                : sens === 1
+                  ? [...existantes].reverse()
+                  : [...existantes];
+            return Promise.resolve(reponse(200, { photos: triees }));
           }
           if (photos[2]) {
             const demande = JSON.parse(init?.body as string) as { photos: unknown[] };

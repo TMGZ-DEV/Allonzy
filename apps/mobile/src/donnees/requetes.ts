@@ -27,9 +27,11 @@ import {
   type ModificationProfil,
   type NouveauRemboursement,
   type SuppressionCompte,
+  type TriGalerie,
 } from '@allonzy/shared';
 import {
   type InfiniteData,
+  keepPreviousData,
   type QueryClient,
   useInfiniteQuery,
   useMutation,
@@ -734,12 +736,15 @@ export function useTirerPourRafraichir(relancer: () => Promise<unknown>) {
   return { rafraichissement, rafraichir };
 }
 
-/** Galerie photo du groupe, les plus récentes d'abord (T07.1). */
-export function useGalerie(groupeId: string) {
+/** Galerie photo du groupe, dans l'ordre choisi (T07.7) ; par défaut, les plus récentes d'abord. */
+export function useGalerie(groupeId: string, tri: TriGalerie) {
   const { client: api } = useSession();
   return useQuery({
-    queryKey: cles.groupes.galerie(groupeId),
-    queryFn: () => api.galerie(groupeId),
+    // Sous la clé de la galerie : ajouts, suppressions et temps réel invalident tous les tris.
+    queryKey: [...cles.groupes.galerie(groupeId), tri.tri, tri.ordre],
+    queryFn: () => api.galerie(groupeId, tri),
+    // Changer de tri garde la grille affichée jusqu'à l'arrivée du nouvel ordre.
+    placeholderData: keepPreviousData,
     staleTime: RELECTURE_GALERIE_MS,
     refetchInterval: RELECTURE_GALERIE_MS,
   });
