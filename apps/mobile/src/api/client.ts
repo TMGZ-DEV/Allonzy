@@ -331,6 +331,26 @@ export class ClientApi {
     }
   }
 
+  /**
+   * Adresse et en-têtes du téléchargement des photos sélectionnées (T07.5), pour le téléchargement
+   * natif du fichier (pas du JSON). Le jeton d'accès est renouvelé juste avant : il reste valable
+   * au début du téléchargement, seul moment où l'API le vérifie.
+   */
+  async preparerTelechargementPhotos(
+    groupeId: string,
+    photoIds: readonly string[],
+  ): Promise<{ url: string; entetes: Record<string, string> }> {
+    const jeton = await this.jetonTempsReel(true);
+    if (!jeton) throw erreurReseau();
+    const entetes: Record<string, string> = { Authorization: `Bearer ${jeton}` };
+    if (this.versionApp) entetes[ENTETE_VERSION_APP] = this.versionApp;
+    const ids = encodeURIComponent(photoIds.join(','));
+    return {
+      url: `${this.urlBase}/groupes/${encodeURIComponent(groupeId)}/photos/telechargement?ids=${ids}`,
+      entetes,
+    };
+  }
+
   /** Valide une photo déposée et l'ajoute à la galerie du groupe (T07.1). */
   ajouterPhotoGalerie(groupeId: string, ajout: AjoutPhotoGalerie): Promise<PhotoGalerie> {
     return this.requete<PhotoGalerie>(`/groupes/${encodeURIComponent(groupeId)}/photos`, {

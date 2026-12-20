@@ -26,6 +26,7 @@ export {
   useAjouterElement,
   useAjouterPhotos,
   useGalerie,
+  useTelechargerPhotos,
   type BilanEnvoi,
   type PhotoAEnvoyer,
   useListeCommune,
