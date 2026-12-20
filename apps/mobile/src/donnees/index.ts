@@ -38,6 +38,7 @@ export {
   type PhotoAEnvoyer,
   useListeCommune,
   useRetirerElement,
+  useCocherElement,
   useMembres,
   useMesGroupes,
   useMessages,

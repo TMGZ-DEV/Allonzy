@@ -322,9 +322,8 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
 
     const res = await cocher(membre.jeton, g, pain.id, { fait: true });
     expect(res.status).toBe(200);
-    const pseudoMembre = (
-      await prisma.utilisateur.findUniqueOrThrow({ where: { id: membre.id } })
-    ).pseudo;
+    const pseudoMembre = (await prisma.utilisateur.findUniqueOrThrow({ where: { id: membre.id } }))
+      .pseudo;
     expect(res.body).toEqual({
       ...pain,
       fait: true,
@@ -369,9 +368,10 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
       expect(res.status).toBe(400);
       expect(code(res)).toBe('ENTREE_INVALIDE');
     }
-    expect(await prisma.elementListe.findUniqueOrThrow({ where: { id: pain.id } })).toMatchObject(
-      { fait: false, faitParId: null },
-    );
+    expect(await prisma.elementListe.findUniqueOrThrow({ where: { id: pain.id } })).toMatchObject({
+      fait: false,
+      faitParId: null,
+    });
   });
 
   it('réserve la coche aux membres actifs et à la liste du groupe', async () => {
@@ -401,9 +401,9 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
       ).status,
     ).toBe(401);
     expect(code(await cocher(a.jeton, g, 'pas-un-uuid', { fait: true }))).toBe('ENTREE_INVALIDE');
-    expect(await prisma.elementListe.findUniqueOrThrow({ where: { id: element.id } })).toMatchObject(
-      { fait: false, faitParId: null },
-    );
+    expect(
+      await prisma.elementListe.findUniqueOrThrow({ where: { id: element.id } }),
+    ).toMatchObject({ fait: false, faitParId: null });
   });
 
   it('limite le nombre d’ajouts par IP', async () => {

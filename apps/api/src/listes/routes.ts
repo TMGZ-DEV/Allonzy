@@ -68,7 +68,10 @@ export function routesListes(
     limiteur(QUINZE_MINUTES, ecrituresParIp),
     exigerMembre(prisma),
     async (req, res) => {
-      const { params: p, corps } = entrees(req, { params: paramsElement, corps: schemaCocheElement });
+      const { params: p, corps } = entrees(req, {
+        params: paramsElement,
+        corps: schemaCocheElement,
+      });
       res.json(
         await service.cocher(membreCourant(res).groupeId, p.elementId, utilisateurId(res), corps),
       );

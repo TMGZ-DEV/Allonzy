@@ -30,6 +30,7 @@ import type {
   RemboursementEffectue,
   AdhesionInvitation,
   AjoutElement,
+  CocheElement,
   AjoutMembre,
   ElementListe,
   Connexion,
@@ -385,6 +386,14 @@ export class ClientApi {
     return this.requete<undefined>(
       `/groupes/${encodeURIComponent(groupeId)}/liste/elements/${encodeURIComponent(elementId)}`,
       { methode: 'DELETE', authentifie: true },
+    );
+  }
+
+  /** Coche ou décoche un élément de la liste commune du groupe (T06.5). Réservé aux membres. */
+  cocherElement(groupeId: string, elementId: string, coche: CocheElement): Promise<ElementListe> {
+    return this.requete<ElementListe>(
+      `/groupes/${encodeURIComponent(groupeId)}/liste/elements/${encodeURIComponent(elementId)}`,
+      { methode: 'PATCH', corps: coche, authentifie: true },
     );
   }
 

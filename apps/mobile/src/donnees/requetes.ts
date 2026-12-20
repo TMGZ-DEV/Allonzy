@@ -13,6 +13,7 @@ import {
   type EnvoiPhoto,
   PHOTO_TAILLE_MAX,
   type ListeCommune,
+  ordonnerElements,
   type ListeMessages,
   type Message,
   remplacerMessage,
@@ -311,6 +312,33 @@ export function useRetirerElement(groupeId: string) {
     onSuccess: (_, elementId) => {
       client.setQueryData<ListeCommune>(cle, (liste) =>
         liste ? { ...liste, elements: liste.elements.filter((e) => e.id !== elementId) } : liste,
+      );
+      void client.invalidateQueries({ queryKey: cle });
+    },
+  });
+}
+
+/**
+ * Coche ou décoche un élément de la liste commune (T06.5) : l'élément renvoyé remplace l'ancien
+ * dans la liste en cache, remise dans l'ordre (cochés en bas), puis la liste est relue.
+ */
+export function useCocherElement(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  const cle = cles.groupes.listeCommune(groupeId);
+  return useMutation({
+    mutationFn: ({ elementId, fait }: { elementId: string; fait: boolean }) =>
+      api.cocherElement(groupeId, elementId, { fait }),
+    onSuccess: (element) => {
+      client.setQueryData<ListeCommune>(cle, (liste) =>
+        liste
+          ? {
+              ...liste,
+              elements: ordonnerElements(
+                liste.elements.map((e) => (e.id === element.id ? element : e)),
+              ),
+            }
+          : liste,
       );
       void client.invalidateQueries({ queryKey: cle });
     },
