@@ -14,6 +14,9 @@ import { creerClientPrisma } from './base';
 import { pagesInvitation } from './invitations/pages';
 import { routesCalendrier } from './calendrier/routes';
 import { ServiceCalendrier } from './calendrier/service';
+import { GeocodeurNominatim } from './carte/geocodeur';
+import { routesCarte } from './carte/routes';
+import { ServiceCarte } from './carte/service';
 import { routesDisponibilites } from './disponibilites/routes';
 import { ServiceDisponibilites } from './disponibilites/service';
 import { routesDepenses } from './depenses/routes';
@@ -184,6 +187,7 @@ try {
       api.use(routesMessages(messages, prisma, jetonsAcces));
       api.use(routesPropositions(new ServicePropositions(prisma), prisma, jetonsAcces));
       api.use(routesCalendrier(new ServiceCalendrier(prisma), prisma, jetonsAcces));
+      api.use(routesCarte(new ServiceCarte(prisma, new GeocodeurNominatim()), prisma, jetonsAcces));
       api.use(routesDisponibilites(new ServiceDisponibilites(prisma), prisma, jetonsAcces));
       const listes = new ServiceListes(prisma, {
         surListeModifiee: (groupeId) => {

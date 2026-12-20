@@ -147,6 +147,13 @@ export {
   TITRE_ACTIVITE_MAX,
 } from './calendrier';
 export {
+  type CarteGroupe,
+  type ElementSansPosition,
+  type PointCarte,
+  type RaisonSansPosition,
+  type SourceCarte,
+} from './carte';
+export {
   type AjoutDisponibilite,
   type Creneau,
   CRENEAUX_MAX,

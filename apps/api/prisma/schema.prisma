@@ -444,3 +444,13 @@ model Disponibilite {
   @@index([groupeId, debut])
   @@index([utilisateurId])
 }
+
+/// Cache du géocodage des lieux d'activité (T10.1), commun à tous les groupes : le service externe
+/// (Nominatim) n'est interrogé qu'une fois par lieu. Clé : code pays du groupe et lieu normalisé
+/// (« JP:temple kinkaku-ji »). Coordonnées nulles : lieu introuvable, retenté après quelques jours.
+model LieuGeocode {
+  cle       String   @id @db.VarChar(300)
+  latitude  Float?
+  longitude Float?
+  resoluLe  DateTime @default(now()) @db.Timestamptz(3)
+}
