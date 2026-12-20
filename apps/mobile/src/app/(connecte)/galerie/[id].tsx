@@ -98,6 +98,8 @@ function Grille({ photos }: { photos: PhotoGalerie[] }) {
       <Modal
         visible={ouverte !== undefined}
         animationType="slide"
+        // Android : la fenêtre passe sous la barre d'état, `Ecran` ajoute lui-même la zone sûre.
+        statusBarTranslucent
         onRequestClose={() => {
           setOuverteId(undefined);
         }}

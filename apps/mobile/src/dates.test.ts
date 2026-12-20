@@ -37,4 +37,10 @@ describe('dateAjoutAffichee', () => {
       /^Ajoutée le 13 \S+ 2025 à 18:02$/,
     );
   });
+
+  it('ne dit pas « aujourd’hui » la veille à 23:59', () => {
+    expect(dateAjoutAffichee(new Date(2026, 11, 18, 23, 59).toISOString(), maintenant)).toMatch(
+      /^Ajoutée le 18 \S+ à 23:59$/,
+    );
+  });
 });

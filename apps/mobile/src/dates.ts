@@ -78,9 +78,11 @@ export function horodatageAffiche(instant: string, maintenant = new Date()): str
  * « Ajoutée le 13 avr. à 18:02 » (année ajoutée si ce n'est pas l'année en cours).
  */
 export function dateAjoutAffichee(instant: string, maintenant = new Date()): string {
-  const horodatage = horodatageAffiche(instant, maintenant);
-  if (aujourdhui(new Date(instant)) === aujourdhui(maintenant)) {
-    return `Ajoutée aujourd’hui à ${horodatage}`;
-  }
-  return `Ajoutée le ${horodatage.replace(/ (\d{2}:\d{2})$/, ' à $1')}`;
+  const date = new Date(instant);
+  const deux = (n: number) => String(n).padStart(2, '0');
+  const heure = `${deux(date.getHours())}:${deux(date.getMinutes())}`;
+  if (aujourdhui(date) === aujourdhui(maintenant)) return `Ajoutée aujourd’hui à ${heure}`;
+  const annee =
+    date.getFullYear() === maintenant.getFullYear() ? '' : ` ${String(date.getFullYear())}`;
+  return `Ajoutée le ${String(date.getDate())} ${MOIS[date.getMonth()] ?? ''}${annee} à ${heure}`;
 }
