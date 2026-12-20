@@ -1,3 +1,4 @@
+import configuration from '../../app.json';
 import { URL_API } from '../config';
 import { stockage } from '../stockage';
 import { ClientApi, type StockageJeton } from './client';
@@ -13,4 +14,10 @@ export const stockageSecurise: StockageJeton = {
   effacer: () => stockage.effacer(CLE_JETON),
 };
 
-export const clientApi = new ClientApi(URL_API, stockageSecurise);
+export const clientApi = new ClientApi(
+  URL_API,
+  stockageSecurise,
+  undefined,
+  // Même source que l'écran d'accueil : la version native, qui fixe aussi la runtimeVersion.
+  configuration.expo.version,
+);

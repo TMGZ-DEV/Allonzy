@@ -4,8 +4,18 @@ import { comparerVersions, schemaVersionApp } from './index';
 
 describe('version de l’app', () => {
   it('accepte majeure.mineure.correctif seulement', () => {
-    for (const v of ['0.1.0', '1.0.0', '12.34.56']) expect(schemaVersionApp.safeParse(v).success).toBe(true);
-    for (const v of ['1.0', 'v1.0.0', '1.0.0-beta', '01.0.0', '1.0.0.0', '', ' 1.0.0', '1234567.0.0'])
+    for (const v of ['0.1.0', '1.0.0', '12.34.56'])
+      expect(schemaVersionApp.safeParse(v).success).toBe(true);
+    for (const v of [
+      '1.0',
+      'v1.0.0',
+      '1.0.0-beta',
+      '01.0.0',
+      '1.0.0.0',
+      '',
+      ' 1.0.0',
+      '1234567.0.0',
+    ])
       expect(schemaVersionApp.safeParse(v).success).toBe(false);
   });
 

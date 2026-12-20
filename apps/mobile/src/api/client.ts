@@ -1,3 +1,4 @@
+import { CODE_MISE_A_JOUR_REQUISE, ENTETE_VERSION_APP } from '@allonzy/shared';
 import type {
   CreationDepense,
   Depense,
@@ -68,6 +69,7 @@ export class ClientApi {
   private jetonAcces: string | null = null;
   private renouvellementEnCours: Promise<Renouvellement> | null = null;
   private surSessionPerdue: () => void = () => undefined;
+  private surMiseAJourRequise: () => void = () => undefined;
   /** Change à chaque déconnexion : un renouvellement commencé avant ne rouvre pas la session. */
   private generation = 0;
 
@@ -75,7 +77,14 @@ export class ClientApi {
     private readonly urlBase: string,
     private readonly stockage: StockageJeton,
     private readonly fetchFn: Fetch = (...args) => fetch(...args),
+    /** Version de l'app, envoyée à chaque requête (mise à jour obligatoire, T16.3). */
+    private readonly versionApp?: string,
   ) {}
+
+  /** Enregistre la fonction appelée quand l'API exige une version plus récente de l'app. */
+  quandMiseAJourRequise(rappel: () => void): void {
+    this.surMiseAJourRequise = rappel;
+  }
 
   /** Enregistre la fonction appelée quand la session est perdue (renouvellement refusé). */
   quandSessionPerdue(rappel: () => void): void {
@@ -395,6 +404,7 @@ export class ClientApi {
   private async envoyer(chemin: string, options: OptionsRequete): Promise<Response> {
     const entetes: Record<string, string> = { Accept: 'application/json' };
     if (options.corps !== undefined) entetes['Content-Type'] = 'application/json';
+    if (this.versionApp) entetes[ENTETE_VERSION_APP] = this.versionApp;
     if (options.authentifie && this.jetonAcces) {
       entetes.Authorization = `Bearer ${this.jetonAcces}`;
     }
@@ -414,6 +424,7 @@ export class ClientApi {
     const corps: unknown = await reponse.json().catch(() => null);
     if (reponse.ok) return corps as T;
     const erreur = (corps as { erreur?: { code?: string; message?: string } } | null)?.erreur;
+    if (erreur?.code === CODE_MISE_A_JOUR_REQUISE) this.surMiseAJourRequise();
     throw new ErreurClientApi(
       reponse.status,
       erreur?.code ?? 'ERREUR_INCONNUE',
