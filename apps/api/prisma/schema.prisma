@@ -79,6 +79,7 @@ model Utilisateur {
   remboursementsMarques Remboursement[]         @relation("RemboursementsMarques")
   elementsFaits         ElementListe[]
   elementsPersonnels    ElementPersonnel[]
+  appareils             AppareilNotification[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -123,13 +124,15 @@ model Groupe {
 }
 
 model Membre {
-  id            String     @id @default(uuid()) @db.Uuid
-  groupeId      String     @db.Uuid
-  utilisateurId String     @db.Uuid
-  role          RoleMembre @default(MEMBRE)
-  rejointLe     DateTime   @default(now()) @db.Timestamptz(3)
+  id                   String     @id @default(uuid()) @db.Uuid
+  groupeId             String     @db.Uuid
+  utilisateurId        String     @db.Uuid
+  role                 RoleMembre @default(MEMBRE)
+  rejointLe            DateTime   @default(now()) @db.Timestamptz(3)
   /// Retrait logique : renseigné quand le membre quitte ou est retiré ; ses dépenses restent.
-  partiLe       DateTime?  @db.Timestamptz(3)
+  partiLe              DateTime?  @db.Timestamptz(3)
+  /// « Couper les notifications de ce groupe » (T11.0) : réglage propre à ce membre.
+  notificationsCoupees Boolean    @default(false)
 
   groupe      Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
   utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
@@ -453,4 +456,19 @@ model LieuGeocode {
   latitude  Float?
   longitude Float?
   resoluLe  DateTime @default(now()) @db.Timestamptz(3)
+}
+
+/// Téléphone qui reçoit les notifications push d'un utilisateur (T11.0) : jeton Expo Push,
+/// enregistré à la connexion, retiré à la déconnexion ou quand Expo le dit invalide.
+model AppareilNotification {
+  id            String   @id @default(uuid()) @db.Uuid
+  utilisateurId String   @db.Uuid
+  /// Un téléphone n'appartient qu'au dernier compte connecté dessus.
+  jeton         String   @unique @db.VarChar(200)
+  creeLe        DateTime @default(now()) @db.Timestamptz(3)
+  modifieLe     DateTime @updatedAt @db.Timestamptz(3)
+
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@index([utilisateurId])
 }

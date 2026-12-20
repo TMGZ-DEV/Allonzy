@@ -270,3 +270,12 @@ export {
   ENTETE_VERSION_APP,
   schemaVersionApp,
 } from './version-app';
+export {
+  type Deconnexion,
+  type EnregistrementAppareil,
+  type ReglageNotifications,
+  schemaDeconnexion,
+  schemaEnregistrementAppareil,
+  schemaJetonAppareil,
+  schemaReglageNotifications,
+} from './notifications';

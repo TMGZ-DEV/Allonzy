@@ -14,6 +14,7 @@ import {
   useTirerPourRafraichir,
   useTransfererAdmin,
 } from '../../../../donnees';
+import { ReglageNotifications } from '../../../../notifications/ReglageNotifications';
 
 /**
  * Onglet Plus du groupe : inviter des membres, ouvrir la liste commune (T06.3), la galerie photo
@@ -21,7 +22,7 @@ import {
  * actifs. L'administrateur peut retirer un autre membre, après confirmation (T02.3). Chacun peut
  * quitter le groupe, après confirmation (T02.6) ; l'administrateur seulement s'il est le dernier
  * membre. Sinon, il choisit d'abord dans la liste le membre à qui donner son rôle, avec
- * confirmation (T02.7).
+ * confirmation (T02.7). Chacun peut aussi couper les notifications du groupe (T11.0).
  */
 export default function OngletPlus() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -131,6 +132,7 @@ export default function OngletPlus() {
           router.push(`/disponibilites/${id}`);
         }}
       />
+      <ReglageNotifications groupeId={id} />
       <Texte variante="titreSection">Membres</Texte>
       <EtatRequete requete={membres}>
         {(liste) => {

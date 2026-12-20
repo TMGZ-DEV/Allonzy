@@ -119,7 +119,7 @@ describe('suivi des plantages de l’app', () => {
     expect(
       installerSuiviPlantages({
         extra: EXTRA,
-        version: '0.1.0',
+        version: '0.2.0',
         utilitaires,
         envoyer: fetch,
         enTest: false,
@@ -132,7 +132,7 @@ describe('suivi des plantages de l’app', () => {
     expect(precedent).toHaveBeenCalledWith(erreur, true);
     const envoye = evenement(fetch);
     expect(envoye).toMatchObject({
-      release: 'allonzy-mobile@0.1.0',
+      release: 'allonzy-mobile@0.2.0',
       environment: 'dev',
       platform: 'javascript',
       tags: { fatale: 'true', systeme: expect.any(String) },

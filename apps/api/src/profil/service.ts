@@ -229,6 +229,8 @@ export class ServiceProfil {
       });
       await tx.identiteExterne.deleteMany({ where: { utilisateurId } });
       await tx.jetonEmail.deleteMany({ where: { utilisateurId } });
+      // Plus aucune notification vers les téléphones du compte supprimé (T11.0).
+      await tx.appareilNotification.deleteMany({ where: { utilisateurId } });
       await tx.jetonRafraichissement.updateMany({
         where: { utilisateurId, revoqueLe: null },
         data: { revoqueLe: maintenant },

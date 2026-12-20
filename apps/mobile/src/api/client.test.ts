@@ -119,6 +119,33 @@ describe('ClientApi', () => {
     expect(stockage.valeur).toBeNull();
   });
 
+  it('déconnexion : retire le téléphone des notifications du compte (T11.0)', async () => {
+    const { api, client } = await clientConnecte();
+    await client.enregistrerAppareil('ExponentPushToken[abc]');
+    expect(api.appareils.has('ExponentPushToken[abc]')).toBe(true);
+    await client.deconnecter();
+    expect(api.appareils.size).toBe(0);
+    // Session suivante : le jeton n'est plus envoyé tant qu'il n'est pas réenregistré.
+    await client.connecter({ email: 'a@b.fr', motDePasse: 'motdepasse-solide' });
+    api.appareils.add('ExponentPushToken[abc]');
+    await client.deconnecter();
+    expect(api.appareils.has('ExponentPushToken[abc]')).toBe(true);
+  });
+
+  it('déconnexion : demande le retrait du téléphone même si son enregistrement a échoué', async () => {
+    const { api, stockage } = await clientConnecte();
+    const fetchFn: typeof fetch = (entree, init) =>
+      (entree as string).endsWith('/notifications/appareil')
+        ? Promise.reject(new TypeError('hors ligne'))
+        : api.fetch(entree, init);
+    const client = new ClientApi(URL, stockage, fetchFn);
+    await client.restaurer();
+    api.appareils.add('ExponentPushToken[ancien]');
+    await expect(client.enregistrerAppareil('ExponentPushToken[ancien]')).rejects.toThrow();
+    await client.deconnecter();
+    expect(api.appareils.size).toBe(0);
+  });
+
   it('renouvellement impossible faute de réseau : session et jeton conservés', async () => {
     const api = simulerApi();
     api.comptes.set('a@b.fr', 'motdepasse-solide');

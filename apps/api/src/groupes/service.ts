@@ -130,7 +130,13 @@ export class ServiceGroupes {
       // Filtre sur `partiLe` : un retour simultané par lien ou par un autre ajout ne compte qu'une fois.
       const { count } = await this.prisma.membre.updateMany({
         where: { groupeId, utilisateurId, partiLe: { not: null } },
-        data: { partiLe: null, role: RoleMembre.MEMBRE, rejointLe: new Date() },
+        // Un retour repart des réglages par défaut, notifications comprises (T11.0).
+        data: {
+          partiLe: null,
+          role: RoleMembre.MEMBRE,
+          rejointLe: new Date(),
+          notificationsCoupees: false,
+        },
       });
       if (count === 0) throw dejaMembre();
     } else {

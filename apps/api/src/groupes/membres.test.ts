@@ -151,12 +151,23 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
     const ancien = await utilisateur();
     const g = await groupe(admin);
     await prisma.membre.create({
-      data: { groupeId: g, utilisateurId: ancien.id, role: RoleMembre.ADMIN, ...PASSE },
+      data: {
+        groupeId: g,
+        utilisateurId: ancien.id,
+        role: RoleMembre.ADMIN,
+        notificationsCoupees: true,
+        ...PASSE,
+      },
     });
 
     const res = await ajouter(admin.jeton, g, { pseudo: ancien.pseudo });
     expect(res.status).toBe(201);
     expect(await adhesion(g, ancien.id)).toEqual({ role: RoleMembre.MEMBRE, partiLe: null });
+    // Retour : réglages par défaut, notifications rallumées (T11.0).
+    const { notificationsCoupees } = await prisma.membre.findUniqueOrThrow({
+      where: { groupeId_utilisateurId: { groupeId: g, utilisateurId: ancien.id } },
+    });
+    expect(notificationsCoupees).toBe(false);
   });
 
   it('refuse un pseudo inconnu, un compte sans profil ou supprimé', async () => {

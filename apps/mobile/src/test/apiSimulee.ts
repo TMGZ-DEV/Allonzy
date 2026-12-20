@@ -36,6 +36,9 @@ interface Corps extends Partial<Profil> {
   email?: string;
   motDePasse?: string;
   jetonRafraichissement?: string;
+  jetonAppareil?: string;
+  jeton?: string;
+  coupees?: boolean;
   jetonIdentite?: string;
   apple?: unknown;
   sansRevocationApple?: true;
@@ -53,6 +56,10 @@ export interface ApiSimulee {
   /** Jetons d'accès acceptés par /auth/moi. */
   accesValides: Set<string>;
   appels: () => string[];
+  /** Jetons push enregistrés (T11.0) ; la déconnexion retire celui qu'elle reçoit. */
+  appareils: Set<string>;
+  /** Groupes dont le membre connecté a coupé les notifications (T11.0). */
+  notificationsCoupees: Set<string>;
   /**
    * Profil du dernier compte connu (un seul utilisateur simulé à la fois) : celui du compte
    * de départ, null juste après l'inscription d'un nouveau compte.
@@ -191,6 +198,8 @@ export function simulerApi(): ApiSimulee {
   const comptes = new Map<string, string>();
   const jetonsValides = new Set<string>();
   const accesValides = new Set<string>();
+  const appareils = new Set<string>();
+  const notificationsCoupees = new Set<string>();
   let n = 0;
   const etat = {
     profil: {
@@ -352,6 +361,7 @@ export function simulerApi(): ApiSimulee {
         return Promise.resolve(erreur(401, 'SESSION_INVALIDE', 'Session expirée.'));
       case '/auth/deconnexion':
         jetonsValides.delete(corps.jetonRafraichissement ?? '');
+        appareils.delete(corps.jetonAppareil ?? '');
         return Promise.resolve(reponse(204));
       case '/auth/moi':
         if (accesValides.has(auth.replace('Bearer ', ''))) {
@@ -823,6 +833,22 @@ export function simulerApi(): ApiSimulee {
           }
           elementsListe.set(groupeId, restants);
           return Promise.resolve(reponse(204));
+        }
+        if (chemin === '/notifications/appareil' && init?.method === 'PUT') {
+          appareils.add(corps.jeton ?? '');
+          return Promise.resolve(reponse(204));
+        }
+        const notifications = /^\/groupes\/([^/]+)\/notifications$/.exec(chemin);
+        if (notifications) {
+          const groupeId = notifications[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          if (init?.method === 'PUT') {
+            if (corps.coupees) notificationsCoupees.add(groupeId);
+            else notificationsCoupees.delete(groupeId);
+          }
+          return Promise.resolve(reponse(200, { coupees: notificationsCoupees.has(groupeId) }));
         }
         if (chemin === '/liste-personnelle' && (init?.method ?? 'GET') === 'GET') {
           return Promise.resolve(reponse(200, { elements: ordonnerElements(elementsPersonnels) }));
@@ -1320,6 +1346,8 @@ export function simulerApi(): ApiSimulee {
   return {
     fetch: fetchSimule,
     comptes,
+    appareils,
+    notificationsCoupees,
     jetonsValides,
     accesValides,
     get profil() {

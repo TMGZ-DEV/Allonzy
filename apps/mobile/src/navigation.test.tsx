@@ -82,7 +82,7 @@ describe('Navigation', () => {
 
     expect(await screen.findByText('Mise à jour nécessaire')).toBeTruthy();
     expect(screen.queryByText('Se connecter')).toBeNull();
-    expect(versionEnvoyee).toEqual(['0.1.0']);
+    expect(versionEnvoyee).toEqual(['0.2.0']);
   });
 
   it('renvoie à l’accueil sans session, avec le nom et la version', async () => {
@@ -90,7 +90,7 @@ describe('Navigation', () => {
 
     expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
     expect(screen).toHavePathname('/bienvenue');
-    expect(screen.getByText('Allonzy 0.1.0')).toBeTruthy();
+    expect(screen.getByText('Allonzy 0.2.0')).toBeTruthy();
   });
 
   it('ouvre la connexion par e-mail depuis le lien de l’accueil, et y revient', async () => {

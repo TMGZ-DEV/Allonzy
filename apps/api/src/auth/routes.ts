@@ -2,6 +2,7 @@ import {
   schemaConnexion,
   schemaConnexionApple,
   schemaConnexionGoogle,
+  schemaDeconnexion,
   schemaInscription,
   schemaJetonRafraichissement,
   schemaMotDePasseOublie,
@@ -170,8 +171,10 @@ export function routesAuth(
     '/deconnexion',
     limiteur(QUINZE_MINUTES, limites.rafraichissementParIp),
     async (req, res) => {
-      const { jetonRafraichissement } = entrees(req, { corps: schemaJetonRafraichissement }).corps;
-      await service.deconnecter(jetonRafraichissement);
+      const { jetonRafraichissement, jetonAppareil } = entrees(req, {
+        corps: schemaDeconnexion,
+      }).corps;
+      await service.deconnecter(jetonRafraichissement, jetonAppareil);
       res.status(204).end();
     },
   );

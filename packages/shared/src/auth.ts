@@ -41,7 +41,7 @@ export const schemaConnexion = z.strictObject({
   motDePasse: z.string().min(1, 'Mot de passe requis').max(200),
 });
 
-/** Corps de POST /auth/rafraichir et POST /auth/deconnexion. */
+/** Corps de POST /auth/rafraichir (la déconnexion : `schemaDeconnexion`). */
 export const schemaJetonRafraichissement = z.strictObject({
   jetonRafraichissement: z.string().min(1).max(200),
 });

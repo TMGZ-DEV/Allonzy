@@ -1,0 +1,177 @@
+import type { Logger } from 'pino';
+
+import type { PrismaClient } from '../base';
+import { type EnvoyeurPush, type IssuePush, JETON_INVALIDE, type MessagePush } from './expo';
+
+/** Événement qui déclenche une notification (T11.1 messages, T11.2 dépenses). */
+export type TypeNotification = 'message' | 'depense';
+
+/**
+ * Notification à envoyer. Le service écrit lui-même le texte affiché sur l'écran verrouillé :
+ * le nom du groupe en titre et un intitulé générique en corps, jamais de texte de message, de
+ * montant ni de donnée personnelle. Les données jointes se limitent au type et au groupe.
+ */
+export interface Notification {
+  type: TypeNotification;
+  groupeId: string;
+}
+
+/** Seuls textes affichés : aucun contenu venu d'un membre, hormis le nom du groupe. */
+export const TEXTES_NOTIFICATION: Record<TypeNotification, string> = {
+  message: 'Nouveau message',
+  depense: 'Nouvelle dépense',
+};
+
+/** Délai conseillé par Expo avant de lire les reçus de livraison. */
+const DELAI_RECUS_MS = 15 * 60 * 1000;
+
+/** Lance une tâche plus tard sans retenir le processus (remplacé dans les tests). */
+export type Planifier = (tache: () => void, delaiMs: number) => void;
+
+const planifierParDefaut: Planifier = (tache, delaiMs) => {
+  setTimeout(tache, delaiMs).unref();
+};
+
+export interface OptionsNotifications {
+  envoyeur: EnvoyeurPush;
+  logger: Logger;
+  planifier?: Planifier;
+}
+
+/**
+ * Service commun d'envoi des notifications push (T11.0) : jetons des téléphones, réglage
+ * « couper les notifications de ce groupe » et envoi par Expo Push. Un envoi n'échoue jamais
+ * pour l'appelant : l'action (message, dépense) est déjà enregistrée, l'erreur est journalisée.
+ */
+export class ServiceNotifications {
+  private readonly envoyeur: EnvoyeurPush;
+  private readonly logger: Logger;
+  private readonly planifier: Planifier;
+
+  constructor(
+    private readonly prisma: PrismaClient,
+    { envoyeur, logger, planifier = planifierParDefaut }: OptionsNotifications,
+  ) {
+    this.envoyeur = envoyeur;
+    this.logger = logger;
+    this.planifier = planifier;
+  }
+
+  /** Relie le téléphone au compte connecté ; un téléphone passé à un autre compte change de main. */
+  async enregistrerAppareil(utilisateurId: string, jeton: string): Promise<void> {
+    await this.prisma.appareilNotification.upsert({
+      where: { jeton },
+      create: { jeton, utilisateurId },
+      update: { utilisateurId },
+    });
+  }
+
+  /** Retire le téléphone du compte (déconnexion) ; sans effet s'il appartient à un autre compte. */
+  async retirerAppareil(utilisateurId: string, jeton: string): Promise<void> {
+    await this.prisma.appareilNotification.deleteMany({ where: { jeton, utilisateurId } });
+  }
+
+  /** Réglage du membre courant : `membreId` vient de `exigerMembre`, jamais du client. */
+  async lireReglage(membreId: string): Promise<{ coupees: boolean }> {
+    const membre = await this.prisma.membre.findUniqueOrThrow({
+      where: { id: membreId },
+      select: { notificationsCoupees: true },
+    });
+    return { coupees: membre.notificationsCoupees };
+  }
+
+  async modifierReglage(membreId: string, coupees: boolean): Promise<{ coupees: boolean }> {
+    await this.prisma.membre.update({
+      where: { id: membreId },
+      data: { notificationsCoupees: coupees },
+    });
+    return { coupees };
+  }
+
+  /**
+   * Prévient les membres actifs du groupe qui n'ont pas coupé ses notifications, sauf
+   * `exclus` (l'auteur de l'action). Ne rejette jamais.
+   */
+  async notifierGroupe(notification: Notification, exclus: readonly string[] = []): Promise<void> {
+    try {
+      const appareils = await this.prisma.appareilNotification.findMany({
+        where: {
+          utilisateurId: { notIn: [...exclus] },
+          utilisateur: {
+            supprimeLe: null,
+            groupes: {
+              some: {
+                groupeId: notification.groupeId,
+                partiLe: null,
+                notificationsCoupees: false,
+              },
+            },
+          },
+        },
+        select: { jeton: true },
+      });
+      if (appareils.length === 0) return;
+      const groupe = await this.prisma.groupe.findUnique({
+        where: { id: notification.groupeId },
+        select: { nom: true },
+      });
+      if (!groupe) return;
+      const messages: MessagePush[] = appareils.map(({ jeton }) => ({
+        to: jeton,
+        title: groupe.nom,
+        body: TEXTES_NOTIFICATION[notification.type],
+        data: { type: notification.type, groupeId: notification.groupeId },
+        sound: 'default',
+      }));
+      const issues = await this.envoyeur.envoyer(messages);
+      const jetons = messages.map((m) => m.to);
+      await this.nettoyer(jetons, issues);
+      this.suivreRecus(jetons, issues);
+    } catch (err) {
+      this.logger.error({ err, groupeId: notification.groupeId }, 'notification non envoyée');
+    }
+  }
+
+  /** Supprime les jetons qu'Expo déclare invalides ; `issues[i]` concerne `jetons[i]`. */
+  private async nettoyer(jetons: readonly string[], issues: readonly IssuePush[]): Promise<void> {
+    const invalides = jetons.filter((_, i) => {
+      const issue = issues[i];
+      return issue?.statut === 'erreur' && issue.code === JETON_INVALIDE;
+    });
+    if (invalides.length > 0) {
+      await this.prisma.appareilNotification.deleteMany({ where: { jeton: { in: invalides } } });
+    }
+  }
+
+  /** Les erreurs d'Apple et de Google n'arrivent que dans les reçus, lus un quart d'heure après. */
+  private suivreRecus(jetons: readonly string[], issues: readonly IssuePush[]): void {
+    const parTicket = new Map<string, string>();
+    issues.forEach((issue, i) => {
+      const jeton = jetons[i];
+      if (issue.statut === 'ok' && issue.id && jeton) parTicket.set(issue.id, jeton);
+    });
+    if (parTicket.size === 0) return;
+    this.planifier(() => {
+      void this.lireRecus(parTicket);
+    }, DELAI_RECUS_MS);
+  }
+
+  /** Lit les reçus puis nettoie ; ne rejette jamais (lancé hors de toute requête). */
+  async lireRecus(parTicket: ReadonlyMap<string, string>): Promise<void> {
+    try {
+      const recus = await this.envoyeur.lireRecus([...parTicket.keys()]);
+      const jetons: string[] = [];
+      const issues: IssuePush[] = [];
+      for (const [id, issue] of recus) {
+        const jeton = parTicket.get(id);
+        if (jeton) {
+          jetons.push(jeton);
+          issues.push(issue);
+        }
+      }
+      await this.nettoyer(jetons, issues);
+    } catch (err) {
+      this.logger.error({ err }, 'reçus de notifications non lus');
+    }
+  }
+}
