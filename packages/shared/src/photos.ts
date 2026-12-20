@@ -117,3 +117,24 @@ export const schemaDemandeTelechargement = z.strictObject({
     ),
 });
 export type DemandeTelechargement = z.infer<typeof schemaDemandeTelechargement>;
+
+/** Photos au plus par suppression (T07.6) : deux effacements sur le stockage par photo. */
+export const PHOTOS_SUPPRESSION_MAX = 100;
+
+/**
+ * Corps de POST /groupes/:groupeId/photos/suppression (T07.6) : photos du groupe à supprimer, sans
+ * doublon. Chacune doit avoir été ajoutée par le demandeur, sauf pour l'administrateur du groupe.
+ */
+export const schemaSuppressionPhotos = z.strictObject({
+  ids: z
+    .array(schemaIdentifiant)
+    .min(1)
+    .max(PHOTOS_SUPPRESSION_MAX)
+    .refine((ids) => new Set(ids).size === ids.length, 'Photo en double.'),
+});
+export type SuppressionPhotos = z.infer<typeof schemaSuppressionPhotos>;
+
+/** Réponse de la suppression (T07.6) : nombre de photos retirées de la galerie. */
+export interface PhotosSupprimees {
+  supprimees: number;
+}

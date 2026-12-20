@@ -49,9 +49,11 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
     listeModifiee: (groupeId) => {
       void cache.invalidateQueries({ queryKey: cles.groupes.listeCommune(groupeId) });
     },
-    // Photo ajoutée par un membre : la galerie affichée est relue.
+    // Photo ajoutée ou supprimée (T07.6) par un membre : la galerie est relue, et la conversation,
+    // dont les messages perdent la photo supprimée.
     galerieModifiee: (groupeId) => {
       void cache.invalidateQueries({ queryKey: cles.groupes.galerie(groupeId) });
+      void cache.invalidateQueries({ queryKey: cles.groupes.messages(groupeId) });
     },
   };
 }

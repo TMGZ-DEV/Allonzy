@@ -7,6 +7,7 @@ import {
   type PhotoGalerie,
   PHOTOS_GALERIE_MAX,
   PHOTOS_GROUPE_MAX,
+  type SuppressionPhotos,
 } from '@allonzy/shared';
 
 import { Prisma, type PrismaClient } from '../base';
@@ -68,7 +69,7 @@ const galeriePleine = () =>
     `La galerie compte déjà ${String(PHOTOS_GROUPE_MAX)} photos.`,
   );
 
-/** Rappels après un ajout, pour prévenir les autres membres en temps réel. */
+/** Rappels après un ajout ou une suppression, pour prévenir les autres membres en temps réel. */
 export interface EvenementsGalerie {
   surGalerieModifiee?: (groupeId: string) => void;
 }
@@ -227,6 +228,56 @@ export class ServiceGalerie {
       type: 'application/zip',
       taille: tailleZip(entrees),
       envoyer: (ecrire) => ecrireZip(entrees, ecrire),
+    };
+  }
+
+  /**
+   * Supprime des photos du groupe (T07.6), toutes ou aucune : chacune doit appartenir au groupe
+   * (sinon 404) et avoir été ajoutée par le demandeur, sauf pour l'administrateur (sinon 403).
+   * Les lignes sont effacées d'abord (un message avec texte perd sa photo, un message photo sans
+   * texte est effacé), puis les
+   * fichiers ; `echecs` compte les fichiers restés sur le stockage, à tracer par l'appelant.
+   */
+  async supprimer(
+    groupeId: string,
+    demandeur: { utilisateurId: string; admin: boolean },
+    { ids }: SuppressionPhotos,
+  ): Promise<{ supprimees: number; echecs: number }> {
+    // Pas de stockage : rien n'est effacé en base, pour ne pas laisser de fichiers orphelins.
+    const stockage = this.exigerStockage();
+    const photos = await this.prisma.$transaction(async (tx) => {
+      const trouvees = await tx.photo.findMany({
+        where: { groupeId, id: { in: ids } },
+        select: { id: true, cle: true, auteurId: true },
+      });
+      if (trouvees.length !== ids.length) {
+        throw new ErreurApi(404, 'NON_TROUVE', 'Photo introuvable.');
+      }
+      if (!demandeur.admin && trouvees.some((p) => p.auteurId !== demandeur.utilisateurId)) {
+        throw new ErreurApi(
+          403,
+          'SUPPRESSION_REFUSEE',
+          'Tu ne peux supprimer que tes photos ; l’administrateur peut supprimer toutes celles du groupe.',
+        );
+      }
+      // Message photo sans texte : sans sa photo, il serait vide ; il part avec elle. Un sondage a
+      // toujours sa question en `contenu`, il n'est donc jamais visé.
+      await tx.message.deleteMany({ where: { groupeId, photoId: { in: ids }, contenu: '' } });
+      // Suppression simultanée : seules les photos encore là comptent.
+      const { count } = await tx.photo.deleteMany({ where: { groupeId, id: { in: ids } } });
+      if (count !== trouvees.length) {
+        throw new ErreurApi(404, 'NON_TROUVE', 'Photo introuvable.');
+      }
+      return trouvees;
+    });
+    this.evenements.surGalerieModifiee?.(groupeId);
+    const resultats = await Promise.allSettled(
+      // shortcut: 100 photos au plus, soit 200 effacements simultanés sur Garage, sans file d'attente.
+      photos.map((p) => stockage.supprimer(groupeId, p.cle)),
+    );
+    return {
+      supprimees: photos.length,
+      echecs: resultats.filter((r) => r.status === 'rejected').length,
     };
   }
 

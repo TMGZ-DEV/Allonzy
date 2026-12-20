@@ -38,6 +38,7 @@ export {
   useAjouterPhotoMessage,
   useGalerie,
   useTelechargerPhotos,
+  useSupprimerPhotos,
   type BilanEnvoi,
   type PhotoAEnvoyer,
   useListeCommune,
