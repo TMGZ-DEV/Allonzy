@@ -443,15 +443,15 @@ export class ClientApi {
 
   /** Relie ce téléphone au compte connecté pour recevoir ses notifications (T11.0). */
   async enregistrerAppareil(jeton: string): Promise<void> {
-    const generation = this.generation;
+    // Retenu avant l'envoi : même si l'enregistrement échoue (hors ligne), la déconnexion
+    // demandera le retrait d'un éventuel enregistrement précédent de ce téléphone.
+    this.jetonAppareil = jeton;
     const corps: EnregistrementAppareil = { jeton };
     await this.requete<undefined>('/notifications/appareil', {
       methode: 'PUT',
       corps,
       authentifie: true,
     });
-    // Déconnecté pendant la requête : le jeton ne doit pas resservir au compte suivant.
-    if (generation === this.generation) this.jetonAppareil = jeton;
   }
 
   /** Réglage « couper les notifications de ce groupe » du membre connecté (T11.0). */
@@ -742,6 +742,9 @@ export class ClientApi {
       // Refus du serveur : la session est finie. Autre erreur : on garde le jeton pour plus tard.
       if (err instanceof ErreurClientApi && err.statut === 401) {
         this.jetonAcces = null;
+        // shortcut: sans session, le téléphone ne peut pas être retiré côté serveur ; il passera
+        // au prochain compte connecté (jeton unique) ou sera nettoyé par Expo.
+        this.jetonAppareil = null;
         await this.stockage.effacer();
         return 'refuse';
       }

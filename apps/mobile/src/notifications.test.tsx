@@ -7,8 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
 
-import { lireProjectId } from './notifications/appareil';
-import { oublierDemandeNotifications } from './notifications/demande';
+import { lireProjectId, oublierDemandeNotifications } from './notifications/appareil';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 
 jest.mock('expo-secure-store', () => {
@@ -68,6 +67,22 @@ describe('Notifications', () => {
     });
     expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
     expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledWith({ projectId: 'projet-test' });
+  });
+
+  it('échec à l’obtention du jeton : la question est reposée à la prochaine ouverture', async () => {
+    jest
+      .mocked(Notifications.getExpoPushTokenAsync)
+      .mockRejectedValueOnce(new Error('réseau'))
+      .mockResolvedValue({ type: 'expo', data: JETON });
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+    await waitFor(() => {
+      expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledTimes(1);
+    });
+    expect(api.appareils.size).toBe(0);
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+    await waitFor(() => {
+      expect(api.appareils.has(JETON)).toBe(true);
+    });
   });
 
   it('autorisation refusée : aucun jeton, et la question n’est pas reposée', async () => {

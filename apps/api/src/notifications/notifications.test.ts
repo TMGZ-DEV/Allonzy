@@ -201,10 +201,7 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       });
       envoyeur.envois = [];
 
-      await service.notifierGroupe(
-        { type: 'message', groupeId: g, titre: 'Voyage test', corps: 'Nouveau message' },
-        [auteur.id],
-      );
+      await service.notifierGroupe({ type: 'message', groupeId: g }, [auteur.id]);
 
       expect(envoyeur.envois).toHaveLength(1);
       expect(envoyeur.envois[0]).toEqual([
@@ -218,21 +215,19 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       ]);
     });
 
-    it('tronque un titre ou un texte trop long', async () => {
+    it('n’affiche que le nom du groupe et un intitulé générique, jamais le contenu', async () => {
       const a = await utilisateur();
       const g = await groupe([a]);
       await prisma.appareilNotification.create({ data: { jeton: a.jeton, utilisateurId: a.id } });
       envoyeur.envois = [];
-      await service.notifierGroupe({
-        type: 'depense',
-        groupeId: g,
-        titre: 'T'.repeat(100),
-        corps: 'C'.repeat(300),
-      });
+      await service.notifierGroupe({ type: 'depense', groupeId: g });
       const [message] = envoyeur.envois[0] ?? [];
-      expect(message?.title).toHaveLength(60);
-      expect(message?.body).toHaveLength(120);
-      expect(message?.body.endsWith('…')).toBe(true);
+      expect(message).toMatchObject({
+        title: 'Voyage test',
+        body: 'Nouvelle dépense',
+        data: { type: 'depense', groupeId: g },
+      });
+      expect(Object.keys(message?.data ?? {})).toEqual(['type', 'groupeId']);
     });
 
     it('supprime les jetons qu’Expo déclare invalides, à l’envoi puis dans les reçus', async () => {
@@ -246,7 +241,7 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       envoyeur.recus.set(`ticket-${c.jeton}`, { statut: 'erreur', code: 'DeviceNotRegistered' });
       taches.length = 0;
 
-      await service.notifierGroupe({ type: 'message', groupeId: g, titre: 'G', corps: 'Nouveau' });
+      await service.notifierGroupe({ type: 'message', groupeId: g });
 
       expect(await proprietaire(a.jeton)).toBeNull();
       expect(await proprietaire(b.jeton)).toBe(b.id);
@@ -265,7 +260,7 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       envoyeur.panne = true;
       try {
         await expect(
-          service.notifierGroupe({ type: 'message', groupeId: g, titre: 'G', corps: 'Nouveau' }),
+          service.notifierGroupe({ type: 'message', groupeId: g }),
         ).resolves.toBeUndefined();
       } finally {
         envoyeur.panne = false;

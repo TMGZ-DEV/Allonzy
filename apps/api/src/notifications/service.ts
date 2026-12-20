@@ -7,20 +7,20 @@ import { type EnvoyeurPush, type IssuePush, JETON_INVALIDE, type MessagePush } f
 export type TypeNotification = 'message' | 'depense';
 
 /**
- * Contenu d'une notification. Il s'affiche sur l'écran verrouillé : jamais de texte de message,
- * de montant ni de donnée personnelle, seulement un intitulé générique (« Nouveau message »)
- * et le nom du groupe. Les données jointes se limitent au type et à l'identifiant du groupe.
+ * Notification à envoyer. Le service écrit lui-même le texte affiché sur l'écran verrouillé :
+ * le nom du groupe en titre et un intitulé générique en corps, jamais de texte de message, de
+ * montant ni de donnée personnelle. Les données jointes se limitent au type et au groupe.
  */
 export interface Notification {
   type: TypeNotification;
   groupeId: string;
-  titre: string;
-  corps: string;
 }
 
-/** Longueurs maximales affichées (un écran verrouillé tronque de toute façon). */
-export const TITRE_MAX = 60;
-export const CORPS_MAX = 120;
+/** Seuls textes affichés : aucun contenu venu d'un membre, hormis le nom du groupe. */
+export const TEXTES_NOTIFICATION: Record<TypeNotification, string> = {
+  message: 'Nouveau message',
+  depense: 'Nouvelle dépense',
+};
 
 /** Délai conseillé par Expo avant de lire les reçus de livraison. */
 const DELAI_RECUS_MS = 15 * 60 * 1000;
@@ -31,10 +31,6 @@ export type Planifier = (tache: () => void, delaiMs: number) => void;
 const planifierParDefaut: Planifier = (tache, delaiMs) => {
   setTimeout(tache, delaiMs).unref();
 };
-
-function couper(texte: string, max: number): string {
-  return texte.length <= max ? texte : `${texte.slice(0, max - 1)}…`;
-}
 
 export interface OptionsNotifications {
   envoyeur: EnvoyeurPush;
@@ -115,10 +111,15 @@ export class ServiceNotifications {
         select: { jeton: true },
       });
       if (appareils.length === 0) return;
+      const groupe = await this.prisma.groupe.findUnique({
+        where: { id: notification.groupeId },
+        select: { nom: true },
+      });
+      if (!groupe) return;
       const messages: MessagePush[] = appareils.map(({ jeton }) => ({
         to: jeton,
-        title: couper(notification.titre, TITRE_MAX),
-        body: couper(notification.corps, CORPS_MAX),
+        title: groupe.nom,
+        body: TEXTES_NOTIFICATION[notification.type],
         data: { type: notification.type, groupeId: notification.groupeId },
         sound: 'default',
       }));

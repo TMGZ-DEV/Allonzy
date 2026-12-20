@@ -360,6 +360,13 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
         .send({ jetonRafraichissement: deNouveau.jetonRafraichissement, jetonAppareil: jetonMoi })
         .expect(204);
       expect(await prisma.appareilNotification.count({ where: { jeton: jetonMoi } })).toBe(0);
+      // Session déjà révoquée : un vieux jeton de session ne désinscrit pas le téléphone.
+      await prisma.appareilNotification.create({ data: { jeton: jetonMoi, utilisateurId: idMoi } });
+      await request(a)
+        .post('/api/v1/auth/deconnexion')
+        .send({ jetonRafraichissement: deNouveau.jetonRafraichissement, jetonAppareil: jetonMoi })
+        .expect(204);
+      expect(await prisma.appareilNotification.count({ where: { jeton: jetonMoi } })).toBe(1);
       await request(a)
         .post('/api/v1/auth/deconnexion')
         .send({ jetonRafraichissement: 'x', jetonAppareil: 'pas-un-jeton' })

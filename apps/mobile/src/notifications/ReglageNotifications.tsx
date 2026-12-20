@@ -19,7 +19,13 @@ export function ReglageNotifications({ groupeId }: { groupeId: string }) {
       <ElementListe
         titre="Notifications de ce groupe"
         sousTitre={
-          coupees === undefined ? 'Chargement…' : coupees ? 'Coupées' : 'Activées sur ce compte'
+          coupees === undefined
+            ? reglage.isError
+              ? 'Indisponible pour le moment'
+              : 'Chargement…'
+            : coupees
+              ? 'Coupées'
+              : 'Activées sur ce compte'
         }
         droite={
           <Switch

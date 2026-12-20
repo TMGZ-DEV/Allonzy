@@ -15,6 +15,9 @@ export function lireProjectId(extra: Record<string, unknown> | undefined): strin
   return typeof eas?.projectId === 'string' && eas.projectId !== '' ? eas.projectId : null;
 }
 
+/** Issue d'un enregistrement : fait, impossible (pas d'autorisation, pas de projet) ou en échec (réseau). */
+export type IssueEnregistrement = 'enregistre' | 'impossible' | 'echec';
+
 /**
  * Relie ce téléphone au compte connecté si les notifications sont autorisées. Avec `demander`,
  * pose d'abord la question du système si elle n'a jamais été refusée. Ne rejette jamais :
@@ -23,13 +26,13 @@ export function lireProjectId(extra: Record<string, unknown> | undefined): strin
 export async function enregistrerAppareil(
   client: ClientApi,
   { demander = false }: { demander?: boolean } = {},
-): Promise<boolean> {
+): Promise<IssueEnregistrement> {
   const projectId = lireProjectId(Constants.expoConfig?.extra);
-  if (!projectId || Platform.OS === 'web') return false;
+  if (!projectId || Platform.OS === 'web') return 'impossible';
   try {
     let permission = await Notifications.getPermissionsAsync();
     if (!permission.granted) {
-      if (!demander || !permission.canAskAgain) return false;
+      if (!demander || !permission.canAskAgain) return 'impossible';
       // Android 13+ : la question n'apparaît qu'une fois un canal créé.
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('default', {
@@ -38,12 +41,27 @@ export async function enregistrerAppareil(
         });
       }
       permission = await Notifications.requestPermissionsAsync();
-      if (!permission.granted) return false;
+      if (!permission.granted) return 'impossible';
     }
     const { data: jeton } = await Notifications.getExpoPushTokenAsync({ projectId });
     await client.enregistrerAppareil(jeton);
-    return true;
+    return 'enregistre';
   } catch {
-    return false;
+    return 'echec';
   }
+}
+
+/** Question déjà posée pour ce compte pendant ce lancement : pas reposée à chaque groupe ouvert. */
+let demandeFaite = false;
+
+/** À la fin de la session (et dans les tests) : le compte suivant aura sa propre demande. */
+export function oublierDemandeNotifications(): void {
+  demandeFaite = false;
+}
+
+/** Pose la question une fois ; un échec (réseau) laisse réessayer à la prochaine ouverture de groupe. */
+export async function demanderNotifications(client: ClientApi): Promise<void> {
+  if (demandeFaite) return;
+  demandeFaite = true;
+  if ((await enregistrerAppareil(client, { demander: true })) === 'echec') demandeFaite = false;
 }

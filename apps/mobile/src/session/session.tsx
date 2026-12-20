@@ -14,7 +14,7 @@ import { type ClientApi, clientApi } from '../api';
 import { effacerTelechargements } from '../galerie/telechargement';
 import { oublierTriGalerie } from '../galerie/tri';
 import { invitationEnAttente } from '../invitation/attente';
-import { enregistrerAppareil } from '../notifications/appareil';
+import { enregistrerAppareil, oublierDemandeNotifications } from '../notifications/appareil';
 
 export interface Session {
   /** Client de l'API de la session : les requêtes de `donnees/` passent par lui. */
@@ -81,6 +81,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
       // Comme à la déconnexion : l'invitation gardée ne doit pas servir au compte suivant.
       void invitationEnAttente.oublier().catch(() => undefined);
       oublierTriGalerie();
+      oublierDemandeNotifications();
       if (actif) setConnecte(false);
     });
     void client
@@ -157,6 +158,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
           await invitationEnAttente.oublier().catch(() => undefined);
           effacerTelechargements();
           oublierTriGalerie();
+          oublierDemandeNotifications();
           setConnecte(false);
           setUtilisateur(null);
         }
@@ -166,6 +168,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
         await invitationEnAttente.oublier().catch(() => undefined);
         effacerTelechargements();
         oublierTriGalerie();
+        oublierDemandeNotifications();
         setConnecte(false);
         setUtilisateur(null);
       },

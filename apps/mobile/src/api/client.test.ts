@@ -132,6 +132,20 @@ describe('ClientApi', () => {
     expect(api.appareils.has('ExponentPushToken[abc]')).toBe(true);
   });
 
+  it('déconnexion : demande le retrait du téléphone même si son enregistrement a échoué', async () => {
+    const { api, stockage } = await clientConnecte();
+    const fetchFn: typeof fetch = (entree, init) =>
+      (entree as string).endsWith('/notifications/appareil')
+        ? Promise.reject(new TypeError('hors ligne'))
+        : api.fetch(entree, init);
+    const client = new ClientApi(URL, stockage, fetchFn);
+    await client.restaurer();
+    api.appareils.add('ExponentPushToken[ancien]');
+    await expect(client.enregistrerAppareil('ExponentPushToken[ancien]')).rejects.toThrow();
+    await client.deconnecter();
+    expect(api.appareils.size).toBe(0);
+  });
+
   it('renouvellement impossible faute de réseau : session et jeton conservés', async () => {
     const api = simulerApi();
     api.comptes.set('a@b.fr', 'motdepasse-solide');
