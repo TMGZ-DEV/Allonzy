@@ -31,7 +31,6 @@ import {
 } from '@allonzy/shared';
 import {
   type InfiniteData,
-  keepPreviousData,
   type QueryClient,
   useInfiniteQuery,
   useMutation,
@@ -743,8 +742,10 @@ export function useGalerie(groupeId: string, tri: TriGalerie) {
     // Sous la clé de la galerie : ajouts, suppressions et temps réel invalident tous les tris.
     queryKey: [...cles.groupes.galerie(groupeId), tri.tri, tri.ordre],
     queryFn: () => api.galerie(groupeId, tri),
-    // Changer de tri garde la grille affichée jusqu'à l'arrivée du nouvel ordre.
-    placeholderData: keepPreviousData,
+    // Changer de tri garde la grille affichée jusqu'à l'arrivée du nouvel ordre ; jamais celle
+    // d'un autre groupe.
+    placeholderData: (precedente, requete) =>
+      requete?.queryKey.includes(groupeId) ? precedente : undefined,
     staleTime: RELECTURE_GALERIE_MS,
     refetchInterval: RELECTURE_GALERIE_MS,
   });

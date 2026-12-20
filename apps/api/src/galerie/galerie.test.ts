@@ -241,7 +241,8 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
   });
 
   it('trie la galerie par date d’ajout ou par auteur, dans les deux ordres (T07.7)', async () => {
-    const [alice, bob] = [await utilisateur('alice'), await utilisateur('bob')];
+    // « Bob » en majuscule : le tri ignore la casse (alice avant Bob).
+    const [alice, bob] = [await utilisateur('alice'), await utilisateur('Bob')];
     const g = await groupe([alice, bob]);
     const photo = async (auteur: Compte, creeLe: string) =>
       (

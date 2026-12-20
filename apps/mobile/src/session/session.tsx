@@ -79,6 +79,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
     client.quandSessionPerdue(() => {
       // Comme à la déconnexion : l'invitation gardée ne doit pas servir au compte suivant.
       void invitationEnAttente.oublier().catch(() => undefined);
+      oublierTriGalerie();
       if (actif) setConnecte(false);
     });
     void client

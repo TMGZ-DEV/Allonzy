@@ -30,11 +30,16 @@ export function choisirTriGalerie(tri: TriGalerie): void {
   });
 }
 
-/** Revient au tri par défaut (déconnexion, suppression du compte). */
+/** Revient au tri par défaut (déconnexion, session perdue, suppression du compte). */
 export function oublierTriGalerie(): void {
   choisirTriGalerie(TRI_GALERIE_PAR_DEFAUT);
 }
 
+/** Tri choisi en ce moment. */
+export function triGalerie(): TriGalerie {
+  return valeur;
+}
+
 export function useTriGalerie(): TriGalerie {
-  return useSyncExternalStore(abonner, () => valeur);
+  return useSyncExternalStore(abonner, triGalerie);
 }
