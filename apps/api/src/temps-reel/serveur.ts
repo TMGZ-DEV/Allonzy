@@ -207,6 +207,14 @@ export function diffuserModification(io: ServeurTempsReel, message: Message) {
   io.to(salonGroupe(message.groupeId)).emit('message:modifie', message);
 }
 
+/**
+ * Avertit le salon du groupe que sa liste commune a changé (T06.1). Seul l'identifiant du groupe
+ * part : chaque client relit la liste par l'API, qui contrôle son accès.
+ */
+export function signalerListeModifiee(io: ServeurTempsReel, groupeId: string) {
+  io.to(salonGroupe(groupeId)).emit('liste:modifiee', { groupeId });
+}
+
 /** Coupe toutes les connexions d'un utilisateur (sessions fermées par un nouveau mot de passe). */
 export function fermerConnexions(io: ServeurTempsReel, utilisateurId: string) {
   io.in(salonUtilisateur(utilisateurId)).disconnectSockets(true);

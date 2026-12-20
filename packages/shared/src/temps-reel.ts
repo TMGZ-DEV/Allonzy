@@ -47,4 +47,6 @@ export interface EvenementsServeur {
   'message:nouveau': (message: Message) => void;
   /** Message modifié dans un groupe dont le client a rejoint le salon : vote à un sondage (T03.4). */
   'message:modifie': (message: Message) => void;
+  /** La liste commune du groupe a changé (élément ajouté, T06.1) : elle est à relire. */
+  'liste:modifiee': (corps: SalonGroupe) => void;
 }

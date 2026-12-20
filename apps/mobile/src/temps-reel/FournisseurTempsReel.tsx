@@ -37,6 +37,10 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
     messageModifie: (message) => {
       remplacerMessageAuCache(cache, message);
     },
+    // Élément ajouté par un membre : la liste commune affichée est relue.
+    listeModifiee: (groupeId) => {
+      void cache.invalidateQueries({ queryKey: cles.groupes.listeCommune(groupeId) });
+    },
   };
 }
 

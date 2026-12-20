@@ -1,10 +1,11 @@
-// Liste commune du groupe (T06.3), ouverte depuis l'onglet Plus : vraies routes, API simulée.
+// Liste commune du groupe (T06.3) et ajout d'éléments (T06.1), ouverte depuis l'onglet Plus : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
 
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { ServeurTempsReelSimule } from './test/serveurTempsReelSimule';
 
 const SAM = '00000000-0000-4000-8000-00000000000a';
 
@@ -23,6 +24,14 @@ jest.mock('expo-secure-store', () => {
   };
 });
 
+// Serveur temps réel simulé à la place de Socket.IO (préfixe `mock` exigé par jest.mock).
+let mockServeur: ServeurTempsReelSimule;
+jest.mock('socket.io-client', () => ({
+  io: (...args: Parameters<ServeurTempsReelSimule['fabrique']>) => mockServeur.fabrique(...args),
+}));
+
+/** Groupe à identifiant valide, pour les événements temps réel (validés par le client). */
+const GROUPE = '00000000-0000-4000-8000-0000000000b1';
 const routes = path.join(__dirname, 'app');
 let api: ApiSimulee;
 
@@ -35,6 +44,9 @@ beforeEach(async () => {
     { utilisateurId: SAM, pseudo: 'sam', role: 'ADMIN' },
     { utilisateurId: ID_MOI, pseudo: 'lea', role: 'MEMBRE' },
   ]);
+  mockServeur = new ServeurTempsReelSimule();
+  mockServeur.accepter = (jeton) => api.accesValides.has(jeton);
+  mockServeur.groupesAutorises.add(GROUPE);
 });
 
 describe('Liste commune', () => {
@@ -49,5 +61,60 @@ describe('Liste commune', () => {
     await renderRouter(routes, { initialUrl: '/liste/groupe-inconnu' });
     expect(await screen.findByText(/pas accès à ce groupe/)).toBeTruthy();
     expect(screen.queryByText('Liste vide')).toBeNull();
+  });
+
+  it('ajoute un élément, affiché aussitôt, et vide le champ', async () => {
+    api.elementsListe.set('groupe-1', [
+      { id: 'element-0', libelle: 'Adaptateur', creeLe: '2026-04-01T08:30:00.000Z' },
+    ]);
+    await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
+    expect(await screen.findByText('Adaptateur')).toBeTruthy();
+    const champ = screen.getByLabelText('Nouvel élément');
+    await fireEvent.changeText(champ, '  Crème solaire ');
+    await fireEvent.press(screen.getByText('Ajouter'));
+    expect(await screen.findByText('Crème solaire')).toBeTruthy();
+    expect(screen.getByText('Adaptateur')).toBeTruthy();
+    expect(screen.getByLabelText('Nouvel élément').props.value).toBe('');
+    const envoi = api.appels().filter((c) => c.endsWith('/groupes/groupe-1/liste/elements'));
+    expect(envoi).toHaveLength(1);
+  });
+
+  it('exige un libellé, sans appel à l’API', async () => {
+    await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
+    await screen.findByText('Liste vide');
+    await fireEvent.changeText(screen.getByLabelText('Nouvel élément'), '   ');
+    await fireEvent.press(screen.getByText('Ajouter'));
+    expect(await screen.findByText('Écris l’élément à ajouter')).toBeTruthy();
+    expect(api.appels().some((c) => c.endsWith('/liste/elements'))).toBe(false);
+  });
+
+  it('affiche le refus de l’API et garde la saisie', async () => {
+    api.refusAjoutElement = {
+      statut: 409,
+      code: 'LISTE_PLEINE',
+      message: 'La liste compte déjà 300 éléments.',
+    };
+    await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
+    await screen.findByText('Liste vide');
+    await fireEvent.changeText(screen.getByLabelText('Nouvel élément'), 'Pain');
+    await fireEvent.press(screen.getByText('Ajouter'));
+    expect(await screen.findByText('La liste compte déjà 300 éléments.')).toBeTruthy();
+    expect(screen.getByLabelText('Nouvel élément').props.value).toBe('Pain');
+  });
+
+  it('reçoit en direct l’élément ajouté par un autre membre', async () => {
+    api.membres.set(GROUPE, [{ utilisateurId: ID_MOI, pseudo: 'lea', role: 'ADMIN' }]);
+    await renderRouter(routes, { initialUrl: `/liste/${GROUPE}` });
+    await screen.findByText('Liste vide');
+    await waitFor(() => {
+      expect(mockServeur.socket.salons()).toEqual([GROUPE]);
+    });
+    api.elementsListe.set(GROUPE, [
+      { id: 'element-9', libelle: 'Billets de train', creeLe: '2026-04-01T09:00:00.000Z' },
+    ]);
+    await act(() => {
+      mockServeur.socket.recevoir('liste:modifiee', { groupeId: GROUPE });
+    });
+    expect(await screen.findByText('Billets de train')).toBeTruthy();
   });
 });

@@ -15,7 +15,9 @@ import type {
   ListeSoldes,
   ModificationDepense,
   AdhesionInvitation,
+  AjoutElement,
   AjoutMembre,
+  ElementListe,
   Connexion,
   ConnexionApple,
   ConnexionGoogle,
@@ -284,6 +286,15 @@ export class ClientApi {
   /** Liste commune du groupe, la même pour tous ses membres (T06.3). Réservé aux membres. */
   listeCommune(groupeId: string): Promise<ListeCommune> {
     return this.requete<ListeCommune>(`/groupes/${encodeURIComponent(groupeId)}/liste`, {
+      authentifie: true,
+    });
+  }
+
+  /** Ajoute un élément à la liste commune du groupe (T06.1). Réservé aux membres. */
+  ajouterElement(groupeId: string, element: AjoutElement): Promise<ElementListe> {
+    return this.requete<ElementListe>(`/groupes/${encodeURIComponent(groupeId)}/liste/elements`, {
+      methode: 'POST',
+      corps: element,
       authentifie: true,
     });
   }

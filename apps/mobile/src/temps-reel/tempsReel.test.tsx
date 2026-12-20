@@ -50,6 +50,7 @@ describe('ConnexionTempsReel', () => {
     groupeAjoute: jest.Mock<(id: string) => void>;
     messageRecu: jest.Mock<(message: Message) => void>;
     messageModifie: jest.Mock<(message: Message) => void>;
+    listeModifiee: jest.Mock<(id: string) => void>;
   };
 
   beforeEach(() => {
@@ -64,6 +65,7 @@ describe('ConnexionTempsReel', () => {
       groupeAjoute: jest.fn(),
       messageRecu: jest.fn(),
       messageModifie: jest.fn(),
+      listeModifiee: jest.fn(),
     };
   });
 
@@ -282,6 +284,23 @@ describe('ConnexionTempsReel', () => {
     serveur.socket.recevoir('message:modifie', message);
     expect(rappels.messageRecu).toHaveBeenCalledTimes(1);
     expect(rappels.messageModifie).toHaveBeenCalledTimes(1);
+  });
+
+  it('liste commune modifiée : transmise seulement pour un salon rejoint', async () => {
+    serveur.jetonsValides.add('acces-1');
+    const connexion = connecter();
+    await attendre();
+    const quitter = connexion.rejoindreGroupe(G1);
+
+    serveur.socket.recevoir('liste:modifiee', { groupeId: 'pas-un-uuid' });
+    serveur.socket.recevoir('liste:modifiee', { groupeId: G2 });
+    expect(rappels.listeModifiee).not.toHaveBeenCalled();
+    serveur.socket.recevoir('liste:modifiee', { groupeId: G1 });
+    expect(rappels.listeModifiee).toHaveBeenCalledWith(G1);
+
+    quitter();
+    serveur.socket.recevoir('liste:modifiee', { groupeId: G1 });
+    expect(rappels.listeModifiee).toHaveBeenCalledTimes(1);
   });
 
   it('salon refusé (plus membre) : traité comme un retrait', async () => {
