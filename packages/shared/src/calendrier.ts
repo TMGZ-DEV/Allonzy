@@ -57,6 +57,8 @@ export interface Activite {
   /** Auteur ; compte supprimé : son pseudo devient « Ancien membre ». */
   auteur: { utilisateurId: string; pseudo: string };
   creeLe: string;
+  /** Vrai si le lecteur peut retirer l'activité : il en est l'auteur ou administre le groupe (T08.2). */
+  peutSupprimer: boolean;
 }
 
 /** Réponse de GET /groupes/:groupeId/activites : dans l'ordre chronologique (jour, puis heure). */
