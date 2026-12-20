@@ -9,6 +9,7 @@ Décidé par l'agent (pilote auto)
 | E-mail, mot de passe haché (bcrypt), pseudo, prénom, bio, photo de profil (`profils/<id>/` sur Garage) | `Utilisateur`, Garage   | Vie du compte ; effacés à la suppression                                                              |
 | Identités Google et Apple (identifiant `sub` seul, aucun jeton du fournisseur)                         | `IdentiteExterne`       | Vie du compte ; supprimées à la suppression                                                           |
 | Groupes, adhésions, dépenses, parts, messages                                                          | Base                    | Vie du groupe ; à la suppression du compte, gardés sous « Ancien membre » (comptes des autres justes) |
+| Liste personnelle (T06.4)  | `ElementPersonnel` | Vie du compte ; supprimée à la suppression |
 | Jetons de session                                                                                      | `JetonRafraichissement` | 30 jours sans utilisation (rotation), révoqués à la suppression                                       |
 | Liens par e-mail                                                                                       | `JetonEmail`            | 30 min (mot de passe) ou 24 h (adresse) ; supprimés à la suppression                                  |
 | Rapports de plantage (Sentry UE, IP non gardée)                                                        | Sentry                  | 30 jours (offre gratuite)                                                                             |

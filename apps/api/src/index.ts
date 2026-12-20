@@ -20,6 +20,7 @@ import { routesDepenses } from './depenses/routes';
 import { ServiceDepenses } from './depenses/service';
 import { routesGalerie } from './galerie/routes';
 import { ServiceGalerie } from './galerie/service';
+import { routesListePersonnelle, ServiceListePersonnelle } from './listes/personnelle';
 import { routesListes } from './listes/routes';
 import { ServiceListes } from './listes/service';
 import { routesPropositions } from './propositions/routes';
@@ -195,6 +196,7 @@ try {
         },
       });
       api.use(routesListes(listes, prisma, jetonsAcces));
+      api.use(routesListePersonnelle(new ServiceListePersonnelle(prisma), jetonsAcces));
       const galerie = new ServiceGalerie(prisma, stockage, {
         surGalerieModifiee: (groupeId) => {
           // La photo est déjà enregistrée : une diffusion en échec ne doit pas devenir un 500.

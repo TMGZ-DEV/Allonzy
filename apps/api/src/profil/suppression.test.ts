@@ -200,8 +200,18 @@ describe.skipIf(!url)('suppression du compte (allonzy_test)', () => {
         { groupeId: g, utilisateurId: admin.id, debut: jour, fin: jour },
       ],
     });
+    await prisma.elementPersonnel.createMany({
+      data: [
+        { utilisateurId: moi.id, libelle: 'Passeport' },
+        { utilisateurId: admin.id, libelle: 'Chargeur' },
+      ],
+    });
 
     await supprimer(moi.jeton).expect(204);
+
+    // Liste personnelle (T06.4) : celle du compte supprimé est effacée, pas celle des autres.
+    expect(await prisma.elementPersonnel.count({ where: { utilisateurId: moi.id } })).toBe(0);
+    expect(await prisma.elementPersonnel.count({ where: { utilisateurId: admin.id } })).toBe(1);
 
     // Disponibilités (T09.1) : celles du compte supprimé sont effacées, pas celles des autres.
     expect(await prisma.disponibilite.count({ where: { groupeId: g } })).toBe(1);
