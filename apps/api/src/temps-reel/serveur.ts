@@ -215,6 +215,11 @@ export function signalerListeModifiee(io: ServeurTempsReel, groupeId: string) {
   io.to(salonGroupe(groupeId)).emit('liste:modifiee', { groupeId });
 }
 
+/** Prévient les membres présents dans le salon qu'une photo a été ajoutée à la galerie (T07.1). */
+export function signalerGalerieModifiee(io: ServeurTempsReel, groupeId: string) {
+  io.to(salonGroupe(groupeId)).emit('galerie:modifiee', { groupeId });
+}
+
 /** Coupe toutes les connexions d'un utilisateur (sessions fermées par un nouveau mot de passe). */
 export function fermerConnexions(io: ServeurTempsReel, utilisateurId: string) {
   io.in(salonUtilisateur(utilisateurId)).disconnectSockets(true);

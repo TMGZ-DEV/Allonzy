@@ -41,6 +41,8 @@ export interface OptionsGroupes {
   surMembreAjoute?: (groupeId: string, utilisateurId: string) => void;
   /** Sort le membre retiré des salons temps réel du groupe et l'en avertit. */
   surMembreRetire?: (groupeId: string, utilisateurId: string) => void;
+  /** Efface du stockage une photo de galerie d'un groupe supprimé (T07.1). Une erreur est ignorée. */
+  effacerPhotoGalerie?: (groupeId: string, cle: string) => Promise<void>;
 }
 
 export class ServiceGroupes {
@@ -239,6 +241,9 @@ export class ServiceGroupes {
   private async supprimerSiDernierAdmin(groupeId: string, adminId: string): Promise<void> {
     // Une seule requête conditionnelle : pas de fenêtre entre le décompte et la suppression.
     // shortcut: un ajout validé pendant cette requête même peut être emporté avec le groupe.
+    // Clés des photos lues avant : la cascade efface les lignes, pas les fichiers sur Garage.
+    // shortcut: une photo validée entre cette lecture et la suppression reste orpheline sur Garage.
+    const photos = await this.prisma.photo.findMany({ where: { groupeId }, select: { cle: true } });
     const { count } = await this.prisma.groupe.deleteMany({
       where: {
         id: groupeId,
@@ -252,7 +257,14 @@ export class ServiceGroupes {
         },
       },
     });
-    if (count > 0) return;
+    if (count > 0) {
+      const { effacerPhotoGalerie } = this.options;
+      if (effacerPhotoGalerie) {
+        for (const { cle } of photos)
+          await effacerPhotoGalerie(groupeId, cle).catch(() => undefined);
+      }
+      return;
+    }
     const adhesion = await this.prisma.membre.findFirst({
       where: { groupeId, utilisateurId: adminId, partiLe: null },
       select: { role: true },

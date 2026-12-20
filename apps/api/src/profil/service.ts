@@ -43,6 +43,8 @@ export interface OptionsProfil {
   revoquerApple?: (utilisateurId: string, preuve: PreuveApple) => Promise<void>;
   /** Efface une photo du compte dans le stockage, après la suppression. Une erreur est ignorée. */
   effacerPhoto?: (utilisateurId: string, cle: string) => Promise<void>;
+  /** Efface une photo de galerie (T07.1) dans le stockage, après la suppression. Une erreur est ignorée. */
+  effacerPhotoGalerie?: (groupeId: string, cle: string) => Promise<void>;
 }
 
 export class ServiceProfil {
@@ -116,15 +118,16 @@ export class ServiceProfil {
    *   (T02.7) ; un groupe sans autre membre actif est supprimé avec ses données ;
    * - l'utilisateur quitte tous ses groupes par retrait logique (`partiLe`, comme T02.3) :
    *   ses dépenses et ses messages restent, sous le pseudo « Ancien membre » ;
-   * - e-mail, mot de passe, prénom, bio, photo et comptes Google ou Apple sont effacés ;
+   * - e-mail, mot de passe, prénom, bio, photo, photos ajoutées aux galeries (T07.1) et comptes
+   *   Google ou Apple sont effacés ;
    *   les sessions sont fermées (jetons révoqués, jetons d'accès refusés par `supprimeLe`).
    * La ligne de l'utilisateur est gardée : dépenses, parts et messages la référencent.
-   * Avant : l'accès Apple est révoqué chez Apple (T15.7) ; après : la photo est effacée de Garage.
+   * Avant : l'accès Apple est révoqué chez Apple (T15.7) ; après : les photos sont effacées de Garage.
    */
   async supprimer(utilisateurId: string, corps: SuppressionValide = {}): Promise<void> {
     await this.revoquerApple(utilisateurId, corps);
     const maintenant = new Date();
-    const { groupeIds, photoCle } = await this.prisma.$transaction(async (tx) => {
+    const { groupeIds, photoCle, photosGalerie } = await this.prisma.$transaction(async (tx) => {
       const avant = await tx.utilisateur.findFirst({
         where: { id: utilisateurId, supprimeLe: null },
         select: { photoCle: true },
@@ -148,6 +151,14 @@ export class ServiceProfil {
       });
       if (count === 0) throw sessionInvalide();
 
+      // Photos de galerie de l'utilisateur et de ses groupes supprimés faute d'autre membre :
+      // lues avant que la cascade efface les lignes, effacées du stockage après la transaction.
+      const photosGalerie = await tx.photo.findMany({
+        where: { auteurId: utilisateurId },
+        select: { groupeId: true, cle: true },
+      });
+      await tx.photo.deleteMany({ where: { auteurId: utilisateurId } });
+
       const adhesions = await tx.membre.findMany({
         where: { utilisateurId, partiLe: null },
         select: { groupeId: true, role: true },
@@ -166,8 +177,15 @@ export class ServiceProfil {
           orderBy: [{ rejointLe: 'asc' }, { id: 'asc' }],
           select: { id: true },
         });
-        if (!successeur) await tx.groupe.delete({ where: { id: groupeId } });
-        else if (role === RoleMembre.ADMIN) promotions.push(successeur.id);
+        if (!successeur) {
+          photosGalerie.push(
+            ...(await tx.photo.findMany({
+              where: { groupeId },
+              select: { groupeId: true, cle: true },
+            })),
+          );
+          await tx.groupe.delete({ where: { id: groupeId } });
+        } else if (role === RoleMembre.ADMIN) promotions.push(successeur.id);
       }
       await tx.membre.updateMany({
         where: { utilisateurId, partiLe: null },
@@ -183,7 +201,11 @@ export class ServiceProfil {
         where: { utilisateurId, revoqueLe: null },
         data: { revoqueLe: maintenant },
       });
-      return { groupeIds: adhesions.map((a) => a.groupeId), photoCle: avant?.photoCle ?? null };
+      return {
+        groupeIds: adhesions.map((a) => a.groupeId),
+        photoCle: avant?.photoCle ?? null,
+        photosGalerie,
+      };
     });
     try {
       this.options.surCompteSupprime?.(utilisateurId, groupeIds);
@@ -193,6 +215,13 @@ export class ServiceProfil {
     if (photoCle && this.options.effacerPhoto) {
       // La clé n'est plus référencée : un échec laisse un objet orphelin, journalisé par l'appelant.
       await this.options.effacerPhoto(utilisateurId, photoCle).catch(() => undefined);
+    }
+    const { effacerPhotoGalerie } = this.options;
+    if (effacerPhotoGalerie) {
+      // Une à une : pas de rafale de requêtes vers Garage pour un groupe très fourni.
+      for (const p of photosGalerie) {
+        await effacerPhotoGalerie(p.groupeId, p.cle).catch(() => undefined);
+      }
     }
   }
 
@@ -239,7 +268,7 @@ export class ServiceProfil {
       },
     });
     if (!compte) throw sessionInvalide();
-    const [adhesions, depenses, messages, votes, propositions] = await Promise.all([
+    const [adhesions, depenses, messages, votes, propositions, photos] = await Promise.all([
       this.prisma.membre.findMany({
         where: { utilisateurId },
         orderBy: { rejointLe: 'asc' },
@@ -310,6 +339,11 @@ export class ServiceProfil {
           creeLe: true,
         },
       }),
+      this.prisma.photo.findMany({
+        where: { auteurId: utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: { id: true, groupeId: true, creeLe: true },
+      }),
     ]);
     return {
       exporteLe: iso(new Date()),
@@ -362,6 +396,7 @@ export class ServiceProfil {
         modifieLe: iso(v.modifieLe),
       })),
       propositions: propositions.map((p) => ({ ...p, creeLe: iso(p.creeLe) })),
+      photos: photos.map((p) => ({ ...p, creeLe: iso(p.creeLe) })),
     };
   }
 

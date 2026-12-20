@@ -34,6 +34,7 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
   const signaux: [string, string][] = [];
   /** Retraits signalés au temps réel : [groupeId, utilisateurId]. */
   const retraits: [string, string][] = [];
+  const photosEffacees: [string, string][] = [];
   let compteur = 0;
 
   beforeAll(() => {
@@ -41,6 +42,10 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
     const service = new ServiceGroupes(prisma, {
       surMembreAjoute: (groupeId, utilisateurId) => signaux.push([groupeId, utilisateurId]),
       surMembreRetire: (groupeId, utilisateurId) => retraits.push([groupeId, utilisateurId]),
+      effacerPhotoGalerie: (groupeId, cle) => {
+        photosEffacees.push([groupeId, cle]);
+        return Promise.resolve();
+      },
     });
     app = monter(service, 1000);
     appLimitee = monter(service, 2);
@@ -487,6 +492,10 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
           participations: { create: [{ utilisateurId: admin.id, partCentimes: 800 }] },
         },
       });
+      const cle = `groupes/${g}/${randomUUID()}.jpg`;
+      await prisma.photo.create({
+        data: { groupeId: g, auteurId: ancien.id, cle, type: 'image/jpeg', taille: 10 },
+      });
 
       const res = await quitter(admin.jeton, g);
 
@@ -494,6 +503,9 @@ describe.skipIf(!url)('ajout d’un membre par pseudo (allonzy_test)', () => {
       expect(await groupeExiste(g)).toBe(false);
       expect(await prisma.membre.count({ where: { groupeId: g } })).toBe(0);
       expect(await prisma.depense.count({ where: { groupeId: g } })).toBe(0);
+      // Les fichiers de la galerie (T07.1) sont effacés de Garage avec le groupe.
+      expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(0);
+      expect(photosEffacees).toEqual([[g, cle]]);
       expect(retraits).toContainEqual([g, admin.id]);
     });
 

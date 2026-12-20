@@ -28,6 +28,7 @@ describe.skipIf(!url)('suppression du compte (allonzy_test)', () => {
   const ids: string[] = [];
   const groupeIds: string[] = [];
   const supprimes: { utilisateurId: string; groupeIds: string[] }[] = [];
+  const photosEffacees: { groupeId: string; cle: string }[] = [];
   let compteur = 0;
 
   const monter = (essaisParIp: number) =>
@@ -35,6 +36,10 @@ describe.skipIf(!url)('suppression du compte (allonzy_test)', () => {
       const service = new ServiceProfil(prisma, {
         surCompteSupprime: (utilisateurId, groupes) => {
           supprimes.push({ utilisateurId, groupeIds: groupes });
+        },
+        effacerPhotoGalerie: (groupeId, cle) => {
+          photosEffacees.push({ groupeId, cle });
+          return Promise.resolve();
         },
       });
       api.use('/profil', routesProfil(service, jetonsAcces, essaisParIp));
@@ -251,6 +256,31 @@ describe.skipIf(!url)('suppression du compte (allonzy_test)', () => {
     expect(await prisma.groupe.count({ where: { id: partage } })).toBe(1);
     const appel = supprimes.find((s) => s.utilisateurId === moi.id);
     expect(appel?.groupeIds.sort()).toEqual([seul, partage].sort());
+  });
+
+  it('efface mes photos de galerie et celles d’un groupe supprimé, garde celles des autres (T07.1)', async () => {
+    const moi = await compte();
+    const autre = await compte();
+    const seul = await groupe([{ compte: moi, rejointLe: '2026-01-01' }]);
+    const partage = await groupe([
+      { compte: autre, rejointLe: '2026-01-01' },
+      { compte: moi, rejointLe: '2026-01-02' },
+    ]);
+    const photo = (groupeId: string, auteurId: string) => {
+      const cle = `groupes/${groupeId}/${randomUUID()}.jpg`;
+      return prisma.photo
+        .create({ data: { groupeId, auteurId, cle, type: 'image/jpeg', taille: 10 } })
+        .then(() => ({ groupeId, cle }));
+    };
+    const miennes = [await photo(seul, moi.id), await photo(partage, moi.id)];
+    const sienne = await photo(partage, autre.id);
+
+    await supprimer(moi.jeton).expect(204);
+
+    expect(await prisma.photo.count({ where: { auteurId: moi.id } })).toBe(0);
+    expect(await prisma.photo.count({ where: { cle: sienne.cle } })).toBe(1);
+    expect(photosEffacees).toEqual(expect.arrayContaining(miennes));
+    expect(photosEffacees).not.toContainEqual(sienne);
   });
 
   it('exige d’être connecté et refuse un corps ou des paramètres', async () => {

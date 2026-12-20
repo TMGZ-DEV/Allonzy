@@ -4,6 +4,7 @@ import {
   type CreationProposition,
   type Depense,
   type ElementListe,
+  type PhotoGalerie,
   type Groupe,
   type MembreGroupe,
   type Message,
@@ -105,6 +106,12 @@ export interface ApiSimulee {
   refusAjoutElement?: { statut: number; code: string; message: string };
   /** Refus imposé au prochain retrait d'élément de liste (sinon 204, ou 404 s'il n'existe pas). */
   refusRetraitElement?: { statut: number; code: string; message: string };
+  /** Photos de la galerie de chaque groupe, les plus récentes d'abord (T07.1). */
+  photosGalerie: Map<string, PhotoGalerie[]>;
+  /** Fichiers déposés sur les URL présignées du stockage : type et taille. */
+  depotsPhotos: { url: string; type: string; taille: number }[];
+  /** Refus imposé à chaque POST /groupes/:id/photos (ex. 400 PHOTO_INVALIDE) ; sinon 201. */
+  refusAjoutPhoto?: { statut: number; code: string; message: string };
   /** Suppressions reçues par DELETE /groupes/:id/propositions/:propositionId : [groupeId, propositionId]. */
   propositionsSupprimees: [string, string][];
   /**
@@ -151,7 +158,10 @@ export function simulerApi(): ApiSimulee {
     messagerieEnPanne: false as ApiSimulee['messagerieEnPanne'],
     refusAjoutElement: undefined as ApiSimulee['refusAjoutElement'],
     refusRetraitElement: undefined as ApiSimulee['refusRetraitElement'],
+    refusAjoutPhoto: undefined as ApiSimulee['refusAjoutPhoto'],
   };
+  const photosGalerie: ApiSimulee['photosGalerie'] = new Map();
+  const depotsPhotos: ApiSimulee['depotsPhotos'] = [];
   const corpsSuppression: unknown[] = [];
   const messages: ApiSimulee['messages'] = new Map();
   const messagesRecus: ApiSimulee['messagesRecus'] = [];
@@ -209,6 +219,15 @@ export function simulerApi(): ApiSimulee {
   }
 
   const fetchSimule = jest.fn<typeof fetch>((entree, init) => {
+    // Dépôt sur une URL présignée du stockage (pas l'API) : accepté tel quel.
+    if ((entree as string).startsWith('https://stockage.test/') && init?.method === 'PUT') {
+      depotsPhotos.push({
+        url: entree as string,
+        type: (init.headers as Record<string, string>)['Content-Type'] ?? '',
+        taille: (init.body as Blob).size,
+      });
+      return Promise.resolve(reponse(200, {}));
+    }
     const [chemin = '', chaineRequete = ''] = (entree as string)
       .replace(/^.*\/api\/v1/, '')
       .split('?');
@@ -597,6 +616,39 @@ export function simulerApi(): ApiSimulee {
           elementsListe.set(groupeId, restants);
           return Promise.resolve(reponse(204));
         }
+        const photos = /^\/groupes\/([^/]+)\/photos(\/envois)?$/.exec(chemin);
+        if (photos) {
+          const groupeId = photos[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const existantes = photosGalerie.get(groupeId) ?? [];
+          if ((init?.method ?? 'GET') === 'GET') {
+            return Promise.resolve(reponse(200, { photos: existantes }));
+          }
+          if (photos[2]) {
+            const demande = JSON.parse(init?.body as string) as { photos: unknown[] };
+            return Promise.resolve(
+              reponse(201, {
+                envois: demande.photos.map((_, i) => ({
+                  cle: `envois/${groupeId}/envoi-${String(depotsPhotos.length + i)}.jpg`,
+                  url: `https://stockage.test/envoi-${String(depotsPhotos.length + i)}`,
+                  expireLe: '2030-01-01T00:00:00.000Z',
+                })),
+              }),
+            );
+          }
+          const refus = etat.refusAjoutPhoto;
+          if (refus) return Promise.resolve(erreur(refus.statut, refus.code, refus.message));
+          const photo: PhotoGalerie = {
+            id: `photo-${String(existantes.length + 1)}`,
+            creeLe: '2026-04-01T09:00:00.000Z',
+            url: `https://stockage.test/lecture-${String(existantes.length + 1)}`,
+            expireLe: '2030-01-01T00:00:00.000Z',
+          };
+          photosGalerie.set(groupeId, [photo, ...existantes]);
+          return Promise.resolve(reponse(201, photo));
+        }
         const demandePropositions = /^\/groupes\/([^/]+)\/propositions$/.exec(chemin);
         if (demandePropositions) {
           const groupeId = demandePropositions[1] ?? '';
@@ -873,6 +925,14 @@ export function simulerApi(): ApiSimulee {
       etat.refusRetraitElement = valeur;
     },
     propositionsSupprimees,
+    photosGalerie,
+    depotsPhotos,
+    get refusAjoutPhoto() {
+      return etat.refusAjoutPhoto;
+    },
+    set refusAjoutPhoto(valeur) {
+      etat.refusAjoutPhoto = valeur;
+    },
     get messagerieEnPanne() {
       return etat.messagerieEnPanne;
     },

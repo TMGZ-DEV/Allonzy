@@ -16,7 +16,8 @@ import {
 } from '../../../../donnees';
 
 /**
- * Onglet Plus du groupe : inviter des membres, ouvrir la liste commune (T06.3) et voir les
+ * Onglet Plus du groupe : inviter des membres, ouvrir la liste commune (T06.3), la galerie
+ * photo (T07.1) et voir les
  * membres actifs. L'administrateur peut retirer un autre membre, après confirmation (T02.3). Chacun peut quitter le groupe, après
  * confirmation (T02.6) ; l'administrateur seulement s'il est le dernier membre. Sinon, il choisit
  * d'abord dans la liste le membre à qui donner son rôle, avec confirmation (T02.7).
@@ -99,6 +100,13 @@ export default function OngletPlus() {
         variante="contour"
         onPress={() => {
           router.push(`/liste/${id}`);
+        }}
+      />
+      <Bouton
+        libelle="Galerie photo"
+        variante="contour"
+        onPress={() => {
+          router.push(`/galerie/${id}`);
         }}
       />
       <Texte variante="titreSection">Membres</Texte>

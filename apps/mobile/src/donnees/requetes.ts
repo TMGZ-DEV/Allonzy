@@ -8,6 +8,8 @@ import {
   type CreationProfil,
   type CreationProposition,
   type EnvoiMessage,
+  type EnvoiPhoto,
+  PHOTO_TAILLE_MAX,
   type ListeCommune,
   type ListeMessages,
   type Message,
@@ -28,6 +30,7 @@ import {
 import { useCallback, useState } from 'react';
 
 import { ErreurClientApi } from '../api';
+import { convertirEnJpeg, lireFichier, MESSAGE_TAILLE, type Refus } from '../galerie/preparation';
 import { useSession } from '../session/session';
 import { cles } from './cles';
 
@@ -464,4 +467,92 @@ export function useTirerPourRafraichir(relancer: () => Promise<unknown>) {
     });
   }, [relancer]);
   return { rafraichissement, rafraichir };
+}
+
+/** URL de lecture des photos valables 5 minutes : la galerie affichée est relue avant. */
+const RELECTURE_GALERIE_MS = 4 * 60 * 1000;
+
+/** Galerie photo du groupe, les plus récentes d'abord (T07.1). */
+export function useGalerie(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.galerie(groupeId),
+    queryFn: () => api.galerie(groupeId),
+    staleTime: RELECTURE_GALERIE_MS,
+    refetchInterval: RELECTURE_GALERIE_MS,
+  });
+}
+
+/** Photo retenue par `trierSelection`, avec le nom à montrer en cas de refus. */
+export interface PhotoAEnvoyer {
+  uri: string;
+  nom: string;
+}
+
+/** Bilan d'un envoi : photos ajoutées et photos refusées, chacune avec sa raison. */
+export interface BilanEnvoi {
+  ajoutees: number;
+  refus: Refus[];
+}
+
+const messageDe = (err: unknown) =>
+  err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.';
+
+/**
+ * Ajout de photos à la galerie (T07.1) : conversion en JPEG, une URL d'envoi par photo, dépôt
+ * direct sur le stockage, puis validation par l'API. Une photo refusée n'arrête pas les autres.
+ */
+export function useAjouterPhotos(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (photos: PhotoAEnvoyer[]): Promise<BilanEnvoi> => {
+      const refus: Refus[] = [];
+      const fichiers: { nom: string; contenu: Blob }[] = [];
+      for (const photo of photos) {
+        let contenu: Blob;
+        try {
+          contenu = await lireFichier(await convertirEnJpeg(photo.uri));
+        } catch {
+          refus.push({ nom: photo.nom, message: 'photo illisible.' });
+          continue;
+        }
+        // Le ré-encodage peut faire grossir un fichier proche de la limite : contrôle après coup.
+        if (contenu.size > PHOTO_TAILLE_MAX)
+          refus.push({ nom: photo.nom, message: MESSAGE_TAILLE });
+        else fichiers.push({ nom: photo.nom, contenu });
+      }
+      if (fichiers.length === 0) return { ajoutees: 0, refus };
+      let envois: EnvoiPhoto[];
+      try {
+        ({ envois } = await api.preparerEnvoisGalerie(groupeId, {
+          photos: fichiers.map((f) => ({ type: 'image/jpeg', taille: f.contenu.size })),
+        }));
+      } catch (err) {
+        // Aucune URL d'envoi : chaque photo restante est refusée avec la raison donnée par l'API.
+        const message = messageDe(err);
+        return {
+          ajoutees: 0,
+          refus: [...refus, ...fichiers.map((f) => ({ nom: f.nom, message }))],
+        };
+      }
+      let ajoutees = 0;
+      for (const [i, fichier] of fichiers.entries()) {
+        const envoi = envois[i];
+        if (!envoi) {
+          refus.push({ nom: fichier.nom, message: 'envoi non préparé. Réessaie.' });
+          continue;
+        }
+        try {
+          await api.deposerPhoto(envoi.url, 'image/jpeg', fichier.contenu);
+          await api.ajouterPhotoGalerie(groupeId, { cle: envoi.cle });
+          ajoutees += 1;
+        } catch (err) {
+          refus.push({ nom: fichier.nom, message: messageDe(err) });
+        }
+      }
+      return { ajoutees, refus };
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.galerie(groupeId) }),
+  });
 }

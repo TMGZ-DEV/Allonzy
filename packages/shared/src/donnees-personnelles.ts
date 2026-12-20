@@ -15,7 +15,7 @@ export interface SectionPolitique {
  * Changer le texte : changer aussi `version` et `misAJourLe`.
  */
 export const POLITIQUE_CONFIDENTIALITE = {
-  version: 2,
+  version: 3,
   misAJourLe: '2026-12-20',
   sections: [
     {
@@ -28,14 +28,14 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Les données que nous gardons',
       paragraphes: [
         'Ton compte : ton adresse e-mail, ton mot de passe (seulement sous forme chiffrée irréversible) ou l’identifiant de ton compte Google ou Apple, ton pseudo, et si tu les donnes ton prénom et ta bio.',
-        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité et, plus tard, tes photos.',
+        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité et les photos que tu ajoutes aux galeries.',
         'Technique : des sessions de connexion (jetons à durée limitée) et des journaux d’erreurs sans contenu personnel, pour corriger les plantages.',
       ],
     },
     {
       titre: 'Pourquoi',
       paragraphes: [
-        'Uniquement pour faire fonctionner l’app : te connecter, partager tes voyages avec les membres de tes groupes et calculer qui doit quoi. Les membres d’un groupe voient ton pseudo, ton prénom, ta bio, tes dépenses et tes messages dans ce groupe.',
+        'Uniquement pour faire fonctionner l’app : te connecter, partager tes voyages avec les membres de tes groupes et calculer qui doit quoi. Les membres d’un groupe voient ton pseudo, ton prénom, ta bio, tes dépenses, tes messages et tes photos dans ce groupe.',
       ],
     },
     {
@@ -142,4 +142,6 @@ export interface ExportDonnees {
     lieu: string | null;
     creeLe: string;
   }[];
+  /** Les photos que j'ai ajoutées aux galeries (T07.1), sans le fichier lui-même. */
+  photos: { id: string; groupeId: string; creeLe: string }[];
 }

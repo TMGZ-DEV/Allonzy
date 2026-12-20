@@ -186,6 +186,24 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       await prisma.propositionActivite.create({
         data: { groupeId: g.id, auteurId: autre.id, titre: 'Karaoké' },
       });
+      const photo = await prisma.photo.create({
+        data: {
+          groupeId: g.id,
+          auteurId: moi.id,
+          cle: `groupes/${g.id}/${randomUUID()}.jpg`,
+          type: 'image/jpeg',
+          taille: 10,
+        },
+      });
+      await prisma.photo.create({
+        data: {
+          groupeId: g.id,
+          auteurId: autre.id,
+          cle: `groupes/${g.id}/${randomUUID()}.jpg`,
+          type: 'image/jpeg',
+          taille: 10,
+        },
+      });
       const sondage = await prisma.message.create({
         data: {
           groupeId: g.id,
@@ -252,6 +270,9 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
           lieu: 'Hakone',
           description: null,
         }),
+      ]);
+      expect(donnees.photos).toEqual([
+        { id: photo.id, groupeId: g.id, creeLe: photo.creeLe.toISOString() },
       ]);
       expect(
         donnees.votes.map(({ modifieLe, ...v }) => ({ ...v, date: typeof modifieLe })),

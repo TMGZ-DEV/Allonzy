@@ -6,6 +6,11 @@ import type {
   EnvoiMessage,
   ListeDepenses,
   ListeCommune,
+  Galerie,
+  DemandeEnvoisGalerie,
+  EnvoisGalerie,
+  AjoutPhotoGalerie,
+  PhotoGalerie,
   ListeMessages,
   ListePropositions,
   Message,
@@ -286,6 +291,51 @@ export class ClientApi {
   /** Liste commune du groupe, la même pour tous ses membres (T06.3). Réservé aux membres. */
   listeCommune(groupeId: string): Promise<ListeCommune> {
     return this.requete<ListeCommune>(`/groupes/${encodeURIComponent(groupeId)}/liste`, {
+      authentifie: true,
+    });
+  }
+
+  /** Photos de la galerie du groupe, les plus récentes d'abord (T07.1). Réservé aux membres. */
+  galerie(groupeId: string): Promise<Galerie> {
+    return this.requete<Galerie>(`/groupes/${encodeURIComponent(groupeId)}/photos`, {
+      authentifie: true,
+    });
+  }
+
+  /** URL d'envoi présignées, une par photo annoncée (10 au plus, T07.1). */
+  preparerEnvoisGalerie(groupeId: string, demande: DemandeEnvoisGalerie): Promise<EnvoisGalerie> {
+    return this.requete<EnvoisGalerie>(`/groupes/${encodeURIComponent(groupeId)}/photos/envois`, {
+      methode: 'POST',
+      corps: demande,
+      authentifie: true,
+    });
+  }
+
+  /**
+   * Dépose le fichier sur l'URL présignée (stockage, pas l'API) : ni jeton, ni en-tête de version.
+   * Le type et la taille doivent être ceux annoncés à `preparerEnvoisGalerie`.
+   */
+  async deposerPhoto(url: string, type: string, fichier: Blob): Promise<void> {
+    let reponse: Response;
+    try {
+      reponse = await this.fetchFn(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': type },
+        body: fichier,
+      });
+    } catch {
+      throw erreurReseau();
+    }
+    if (!reponse.ok) {
+      throw new ErreurClientApi(reponse.status, 'ENVOI_ECHOUE', 'L’envoi de la photo a échoué.');
+    }
+  }
+
+  /** Valide une photo déposée et l'ajoute à la galerie du groupe (T07.1). */
+  ajouterPhotoGalerie(groupeId: string, ajout: AjoutPhotoGalerie): Promise<PhotoGalerie> {
+    return this.requete<PhotoGalerie>(`/groupes/${encodeURIComponent(groupeId)}/photos`, {
+      methode: 'POST',
+      corps: ajout,
       authentifie: true,
     });
   }

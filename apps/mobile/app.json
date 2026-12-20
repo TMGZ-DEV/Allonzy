@@ -28,6 +28,18 @@
       "favicon": "./assets/favicon.png"
     },
     "scheme": "allonzy",
-    "plugins": ["expo-router", "expo-secure-store", "expo-apple-authentication"]
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-apple-authentication",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allonzy accède à tes photos pour que tu les partages dans la galerie de ton groupe.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }

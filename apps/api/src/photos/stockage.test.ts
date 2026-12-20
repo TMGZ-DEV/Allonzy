@@ -112,8 +112,8 @@ describe('StockagePhotos sans réseau', () => {
     ).rejects.toThrow();
   });
 
-  it('la demande partagée refuse plus de 5 Mo, un type non accepté et les champs inconnus', () => {
-    expect(PHOTO_TAILLE_MAX).toBe(5 * 1024 * 1024);
+  it('la demande partagée refuse plus de 10 Mo, un type non accepté et les champs inconnus', () => {
+    expect(PHOTO_TAILLE_MAX).toBe(10 * 1024 * 1024);
     const valide = { type: 'image/jpeg', taille: PHOTO_TAILLE_MAX };
     expect(schemaDemandeEnvoiPhoto.safeParse(valide).success).toBe(true);
     for (const mauvaise of [
@@ -307,7 +307,7 @@ describe.skipIf(!garage)('StockagePhotos sur Garage', () => {
     expect(await codeErreur(stockage.validerEnvoi(GROUPE, envoi.cle))).toBe('400 PHOTO_INVALIDE');
   });
 
-  it("refuse et efface un fichier de plus de 5 Mo déposé sous une clé d'envoi", async () => {
+  it("refuse et efface un fichier de plus de 10 Mo déposé sous une clé d'envoi", async () => {
     const cle = `envois/${GROUPE}/${randomUUID()}.jpg`;
     const gros = new Uint8Array(PHOTO_TAILLE_MAX + 1);
     gros.set(JPEG);
