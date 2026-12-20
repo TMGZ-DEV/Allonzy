@@ -428,6 +428,15 @@ export function useCocherElementPersonnel() {
   });
 }
 
+/** Carte des activités et propositions du groupe (T10.1) : les lieux sont localisés par l'API. */
+export function useCarte(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.carte(groupeId),
+    queryFn: () => api.carte(groupeId),
+  });
+}
+
 /** Activités du calendrier commun du groupe, dans l'ordre chronologique (T08.1). */
 export function useActivites(groupeId: string) {
   const { client: api } = useSession();
