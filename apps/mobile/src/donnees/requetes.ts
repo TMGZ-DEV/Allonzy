@@ -1,6 +1,7 @@
 import {
   ajouterMessage,
   CODE_REVOCATION_APPLE_REQUISE,
+  type AjoutDisponibilite,
   type AjoutElement,
   type AjoutMembre,
   type CreationDepense,
@@ -344,6 +345,26 @@ export function useSupprimerActivite(groupeId: string) {
   return useMutation({
     mutationFn: (activiteId: string) => api.supprimerActivite(groupeId, activiteId),
     onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.activites(groupeId) }),
+  });
+}
+
+/** Disponibilités des membres actifs du groupe, dans l'ordre chronologique (T09.1). */
+export function useDisponibilites(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.disponibilites(groupeId),
+    queryFn: () => api.disponibilites(groupeId),
+  });
+}
+
+/** Nouvelle disponibilité du membre connecté : la liste du groupe est à relire. */
+export function useAjouterDisponibilite(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (disponibilite: AjoutDisponibilite) =>
+      api.ajouterDisponibilite(groupeId, disponibilite),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.disponibilites(groupeId) }),
   });
 }
 

@@ -25,6 +25,9 @@ export const cles = {
     propositions: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'propositions'] as const,
     /** Sous le détail : calendrier commun (T08.1), relu après l'ajout ou le retrait d'une activité. */
     activites: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'activites'] as const,
+    /** Sous le détail : disponibilités des membres (T09.1), relues après un ajout. */
+    disponibilites: (idGroupe: string) =>
+      [...cles.groupes.detail(idGroupe), 'disponibilites'] as const,
     /** Sous le détail : liste commune du groupe (T06.3). */
     listeCommune: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'listeCommune'] as const,
     /** Sous le détail : galerie photo du groupe (T07.1), relue après un ajout. */

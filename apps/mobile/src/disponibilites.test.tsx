@@ -1,0 +1,124 @@
+// Disponibilités des membres (T09.1), ouvertes depuis l'onglet Plus : vraies routes, API simulée.
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import * as SecureStore from 'expo-secure-store';
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import path from 'node:path';
+
+import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+
+const SAM = '00000000-0000-4000-8000-00000000000a';
+
+jest.mock('expo-secure-store', () => {
+  const valeurs = new Map<string, string>();
+  return {
+    getItemAsync: (cle: string) => Promise.resolve(valeurs.get(cle) ?? null),
+    setItemAsync: (cle: string, valeur: string) => {
+      valeurs.set(cle, valeur);
+      return Promise.resolve();
+    },
+    deleteItemAsync: (cle: string) => {
+      valeurs.delete(cle);
+      return Promise.resolve();
+    },
+  };
+});
+
+const routes = path.join(__dirname, 'app');
+let api: ApiSimulee;
+
+beforeEach(async () => {
+  api = simulerApi();
+  global.fetch = api.fetch;
+  await SecureStore.setItemAsync('allonzy.jetonRafraichissement', 'rafraichissement-0');
+  api.jetonsValides.add('rafraichissement-0');
+  api.membres.set('groupe-1', [
+    { utilisateurId: ID_MOI, pseudo: 'lea', role: 'ADMIN' },
+    { utilisateurId: SAM, pseudo: 'sam', role: 'MEMBRE' },
+  ]);
+});
+
+const ouvrir = () => renderRouter(routes, { initialUrl: '/disponibilites/groupe-1' });
+
+describe('Disponibilités', () => {
+  it('s’ouvre depuis l’onglet Plus', async () => {
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+    await fireEvent.press(await screen.findByText('Disponibilités'));
+    expect(await screen.findByText('Aucune disponibilité')).toBeTruthy();
+  });
+
+  it('montre les disponibilités de chaque membre, les miennes d’abord', async () => {
+    const dispo = (
+      id: string,
+      debut: string,
+      fin: string,
+      utilisateurId: string,
+      pseudo: string,
+    ) => ({
+      id,
+      debut,
+      fin,
+      membre: { utilisateurId, pseudo },
+      creeLe: '2026-12-01T10:00:00.000Z',
+    });
+    api.disponibilites.set('groupe-1', [
+      dispo('d-1', '2027-04-01', '2027-04-03', SAM, 'sam'),
+      dispo('d-2', '2027-04-05', '2027-04-05', ID_MOI, 'lea'),
+      dispo('d-3', '2027-04-28', '2027-05-02', SAM, 'sam'),
+    ]);
+    await ouvrir();
+    expect(await screen.findByText('Toi')).toBeTruthy();
+    expect(screen.getByText('5 avr. 2027')).toBeTruthy();
+    expect(screen.getByText('sam')).toBeTruthy();
+    expect(screen.getByText('1 – 3 avr. 2027')).toBeTruthy();
+    expect(screen.getByText('28 avr. – 2 mai 2027')).toBeTruthy();
+    const titres = screen.getAllByText(/^(Toi|sam)$/).map((t) => t.props.children as string);
+    expect(titres).toEqual(['Toi', 'sam']);
+  });
+
+  it('ajoute une plage de jours, visible ensuite, et vide les champs', async () => {
+    await ouvrir();
+    await fireEvent.changeText(await screen.findByLabelText('Du'), '3/4/2027');
+    await fireEvent.changeText(screen.getByLabelText('Au (facultatif)'), '06/04/2027');
+    await fireEvent.press(screen.getByText('Ajouter mes disponibilités'));
+    expect(await screen.findByText('3 – 6 avr. 2027')).toBeTruthy();
+    expect(api.disponibilitesRecues).toEqual([
+      ['groupe-1', { debut: '2027-04-03', fin: '2027-04-06' }],
+    ]);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Du').props.value).toBe('');
+    });
+    expect(screen.getByLabelText('Au (facultatif)').props.value).toBe('');
+  });
+
+  it('ajoute un seul jour quand « Au » est vide', async () => {
+    await ouvrir();
+    await fireEvent.changeText(await screen.findByLabelText('Du'), '10/04/2027');
+    await fireEvent.press(screen.getByText('Ajouter mes disponibilités'));
+    expect(await screen.findByText('10 avr. 2027')).toBeTruthy();
+    expect(api.disponibilitesRecues).toEqual([
+      ['groupe-1', { debut: '2027-04-10', fin: '2027-04-10' }],
+    ]);
+  });
+
+  it('refuse une date de fin antérieure au début, sans envoyer', async () => {
+    await ouvrir();
+    await fireEvent.changeText(await screen.findByLabelText('Du'), '10/04/2027');
+    await fireEvent.changeText(screen.getByLabelText('Au (facultatif)'), '09/04/2027');
+    await fireEvent.press(screen.getByText('Ajouter mes disponibilités'));
+    expect(
+      await screen.findByText('La fin doit être le même jour que le début ou après'),
+    ).toBeTruthy();
+    expect(api.disponibilitesRecues).toEqual([]);
+  });
+
+  it('signale une date mal saisie sur le bon champ', async () => {
+    await ouvrir();
+    await fireEvent.press(await screen.findByText('Ajouter mes disponibilités'));
+    expect(await screen.findAllByText('Date au format JJ/MM/AAAA')).toHaveLength(1);
+    await fireEvent.changeText(screen.getByLabelText('Du'), '01/04/2027');
+    await fireEvent.changeText(screen.getByLabelText('Au (facultatif)'), '31/02/2027');
+    await fireEvent.press(screen.getByText('Ajouter mes disponibilités'));
+    expect(await screen.findAllByText('Date au format JJ/MM/AAAA')).toHaveLength(1);
+    expect(api.disponibilitesRecues).toEqual([]);
+  });
+});

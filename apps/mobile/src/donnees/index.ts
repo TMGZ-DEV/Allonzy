@@ -16,6 +16,8 @@ export {
   useActivites,
   useCreerActivite,
   useSupprimerActivite,
+  useAjouterDisponibilite,
+  useDisponibilites,
   useCreerProposition,
   useModifierDepense,
   useModifierProfil,
