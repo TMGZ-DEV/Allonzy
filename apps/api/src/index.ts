@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { Router } from 'express';
 
 import { creerApplication } from './application';
-import { VerificateurApple } from './auth/apple';
+import { creerRevocateurApple, VerificateurApple } from './auth/apple';
 import { VerificateurGoogle } from './auth/google';
 import { JetonsAcces } from './auth/jetons';
 import { controleSession, ServiceLiensEmail } from './auth/liens-email';
@@ -20,7 +20,10 @@ import { routesInvitations } from './invitations/routes';
 import { ServiceInvitations } from './invitations/service';
 import { routesMessages } from './messages/routes';
 import { ServiceMessages } from './messages/service';
+import { pageConfidentialite } from './profil/page-confidentialite';
+import { revocationApple } from './profil/revocation-apple';
 import { ServiceProfil } from './profil/service';
+import { configStockage, StockagePhotos } from './photos/stockage';
 import { routesProfil } from './profil/routes';
 import { chargerConfig, ErreurConfiguration } from './config';
 import { creerExpediteur } from './emails/expediteur';
@@ -71,6 +74,7 @@ try {
       empreintesAndroid: config.ANDROID_EMPREINTES_SHA256,
     }),
   );
+  pages.use(pageConfidentialite());
   if (liensEmail) pages.use(pagesCompte(liensEmail, LIMITES_PAR_DEFAUT.liensParIp));
   const app = creerApplication(
     logger,
@@ -87,11 +91,27 @@ try {
         '/auth',
         routesAuth(serviceAuth, jetonsAcces, LIMITES_PAR_DEFAUT, google, apple, liensEmail),
       );
+      const revocateurApple = creerRevocateurApple(config);
+      if (apple && !revocateurApple) {
+        logger.warn('clé Apple absente : la suppression d’un compte Apple ne révoque pas l’accès');
+      }
+      const cfgStockage = configStockage(config);
+      const stockage = cfgStockage ? new StockagePhotos(cfgStockage) : undefined;
       const profil = new ServiceProfil(prisma, {
         // Couper les connexions fait aussi quitter tous les salons de groupe.
         surCompteSupprime: (id) => {
           if (tempsReel.io) fermerConnexions(tempsReel.io, id);
         },
+        revoquerApple:
+          apple && revocateurApple
+            ? revocationApple(apple, serviceAuth, revocateurApple)
+            : undefined,
+        effacerPhoto: stockage
+          ? (id, cle) =>
+              stockage.supprimerPhotoProfil(id, cle).catch((err: unknown) => {
+                logger.error({ err, utilisateurId: id }, 'photo de profil non effacée');
+              })
+          : undefined,
       });
       api.use('/profil', routesProfil(profil, jetonsAcces));
       const groupes = new ServiceGroupes(prisma, {

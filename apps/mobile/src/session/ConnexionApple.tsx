@@ -2,7 +2,7 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { PRENOM_MAX } from '@allonzy/shared';
+import { PRENOM_MAX, type SuppressionCompte } from '@allonzy/shared';
 
 import { ErreurClientApi } from '../api';
 import { Texte } from '../composants';
@@ -12,10 +12,32 @@ import { useSession } from './session';
 const ERREUR_GENERIQUE = 'Connexion Apple impossible. Réessaie.';
 
 /** Fenêtre d'Apple fermée par l'utilisateur : pas un échec à signaler. */
-function estAnnulation(err: unknown): boolean {
+export function estAnnulationApple(err: unknown): boolean {
   return (
     typeof err === 'object' && err !== null && 'code' in err && err.code === 'ERR_REQUEST_CANCELED'
   );
+}
+
+/**
+ * Corps de la suppression d'un compte relié à Apple (T15.7). Sur iOS, une connexion Apple fraîche
+ * donne le jeton et le code qui permettent à l'API de révoquer l'accès chez Apple. Ailleurs
+ * (Android), aucune connexion Apple n'est possible : le compte est supprimé sans révocation, que
+ * l'utilisateur peut faire dans les réglages de son identifiant Apple (politique de confidentialité).
+ * Une annulation de la fenêtre d'Apple est rejetée (voir `estAnnulationApple`).
+ */
+export async function corpsSuppressionApple(
+  plateforme: typeof Platform.OS = Platform.OS,
+): Promise<SuppressionCompte> {
+  if (plateforme !== 'ios' || !(await AppleAuthentication.isAvailableAsync())) {
+    return { sansRevocationApple: true };
+  }
+  const reponse = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+  if (!reponse.identityToken || !reponse.authorizationCode) {
+    throw new Error('jeton ou code Apple absent');
+  }
+  return {
+    apple: { jetonIdentite: reponse.identityToken, codeAutorisation: reponse.authorizationCode },
+  };
 }
 
 /**
@@ -71,7 +93,7 @@ function BoutonApple() {
       // Succès : la session ouverte, la navigation quitte cet écran.
       await connecterApple(reponse.identityToken, prenomRecu.current);
     } catch (err) {
-      if (!estAnnulation(err)) {
+      if (!estAnnulationApple(err)) {
         setErreur(err instanceof ErreurClientApi ? err.message : ERREUR_GENERIQUE);
       }
       setEnvoi(false);

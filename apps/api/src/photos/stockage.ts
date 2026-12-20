@@ -68,8 +68,8 @@ export function typeReel(octets: Uint8Array): TypePhoto | undefined {
 // Envoi déposé sous `envois/`, photo validée copiée sous `groupes/` : l'URL d'envoi, encore valable
 // quelques minutes, ne peut donc jamais écraser une photo déjà vérifiée.
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const FORMAT_CLE = new RegExp(`^(envois|groupes)/(${UUID})/(${UUID}\\.(?:jpg|png))$`);
-type Dossier = 'envois' | 'groupes';
+const FORMAT_CLE = new RegExp(`^(envois|groupes|profils)/(${UUID})/(${UUID}\\.(?:jpg|png))$`);
+type Dossier = 'envois' | 'groupes' | 'profils';
 
 const photoInvalide = (message: string) => new ErreurApi(400, 'PHOTO_INVALIDE', message);
 const photoIntrouvable = () => new ErreurApi(404, 'NON_TROUVE', 'Photo introuvable.');
@@ -199,14 +199,23 @@ export class StockagePhotos {
     await this.effacer(cle);
   }
 
+  /**
+   * Supprime la photo de profil d'un utilisateur (suppression du compte, T15.7). Les photos de
+   * profil sont rangées sous `profils/<utilisateurId>/` : une clé d'un autre compte est refusée.
+   */
+  async supprimerPhotoProfil(utilisateurId: string, cle: string): Promise<void> {
+    this.verifierCle(utilisateurId, cle, 'profils');
+    await this.effacer(cle);
+  }
+
   private async effacer(cle: string): Promise<void> {
     await this.interne.send(new DeleteObjectCommand({ Bucket: this.cfg.bucket, Key: cle }));
   }
 
-  /** Vérifie que la clé est du bon dossier et du groupe donné ; renvoie le nom du fichier. */
-  private verifierCle(groupeId: string, cle: string, dossier: Dossier): string {
+  /** Vérifie que la clé est du bon dossier et du groupe (ou compte) donné ; renvoie le nom du fichier. */
+  private verifierCle(proprietaire: string, cle: string, dossier: Dossier): string {
     const morceaux = FORMAT_CLE.exec(cle);
-    if (morceaux?.[1] !== dossier || morceaux[2] !== groupeId || !morceaux[3]) {
+    if (morceaux?.[1] !== dossier || morceaux[2] !== proprietaire || !morceaux[3]) {
       throw photoIntrouvable();
     }
     return morceaux[3];

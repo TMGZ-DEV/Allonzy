@@ -18,6 +18,7 @@ export {
   useDepense,
   useDepenses,
   useEnvoyerMessage,
+  useExporterDonnees,
   useGenererInvitation,
   useMembres,
   useMesGroupes,
