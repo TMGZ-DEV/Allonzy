@@ -1,4 +1,12 @@
-import { NOM_APPLICATION, decrireApplication, type InfosApplication } from '@allonzy/shared';
+import {
+  CODE_MISE_A_JOUR_REQUISE,
+  comparerVersions,
+  decrireApplication,
+  ENTETE_VERSION_APP,
+  type InfosApplication,
+  NOM_APPLICATION,
+  schemaVersionApp,
+} from '@allonzy/shared';
 import cors from 'cors';
 import express, { Router, type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
@@ -32,6 +40,30 @@ export interface OptionsApplication {
   pages?: Router;
   /** Suivi des plantages : reçoit chaque erreur 500 (absent : coupé, cas du local et des tests). */
   signalerPlantage?: SignalerPlantage;
+  /** Version minimale de l'app mobile (absente : pas de mise à jour obligatoire). */
+  versionAppMinimale?: string;
+}
+
+/**
+ * Mise à jour obligatoire : refuse en 426 une app plus ancienne que `minimale`. Sans en-tête de
+ * version (navigateur, Uptime Kuma, app d'avant T16.3) ou avec une valeur illisible, la requête
+ * passe : seule une version annoncée et trop ancienne est bloquée.
+ */
+export function exigerVersionApp(minimale: string): RequestHandler {
+  return (req, _res, next) => {
+    const version = schemaVersionApp.safeParse(req.get(ENTETE_VERSION_APP));
+    if (version.success && comparerVersions(version.data, minimale) < 0) {
+      next(
+        new ErreurApi(
+          426,
+          CODE_MISE_A_JOUR_REQUISE,
+          'Une nouvelle version d’Allonzy est nécessaire. Mets l’app à jour pour continuer.',
+        ),
+      );
+      return;
+    }
+    next();
+  };
 }
 
 /**
@@ -53,7 +85,7 @@ function origineAdmise(origines: ReadonlySet<string>): RequestHandler {
 export function creerApplication(
   logger: Logger,
   monter?: (api: Router) => void,
-  { originesCors = [], pages, signalerPlantage }: OptionsApplication = {},
+  { originesCors = [], pages, signalerPlantage, versionAppMinimale }: OptionsApplication = {},
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -68,6 +100,7 @@ export function creerApplication(
   app.use(express.json({ limit: TAILLE_MAX_CORPS }));
 
   const api = Router();
+  if (versionAppMinimale) api.use(exigerVersionApp(versionAppMinimale));
   // Santé de l'API seulement (Uptime Kuma) ; la base sera ajoutée par #80.
   api.get('/health', (_req, res) => {
     res.json({ statut: 'ok' });

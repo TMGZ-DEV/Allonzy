@@ -150,6 +150,7 @@ try {
       originesCors: config.CORS_ORIGINES,
       signalerPlantage: suiviPlantages?.signaler,
       pages,
+      versionAppMinimale: config.APP_VERSION_MINIMALE,
     },
   );
   app.set('trust proxy', config.TRUST_PROXY);
