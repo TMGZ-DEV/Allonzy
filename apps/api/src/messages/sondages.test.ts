@@ -197,7 +197,7 @@ describe.skipIf(!url)('sondages de la messagerie (allonzy_test)', () => {
     expect(await prisma.message.count({ where: { groupeId: g } })).toBe(0);
   });
 
-  it('un nouvel essai du même sondage ne le double pas ; le même id pour un message, si', async () => {
+  it('un nouvel essai du même sondage ne le double pas ; un envoi différent au même id est refusé', async () => {
     const a = await utilisateur();
     const g = await groupe([a]);
     const id = randomUUID();
@@ -210,6 +210,9 @@ describe.skipIf(!url)('sondages de la messagerie (allonzy_test)', () => {
     expect(second.status).toBe(201);
     expect(second.body).toEqual(premier.body);
     expect(texte.status).toBe(409);
+    const autresOptions = await envoyer(a.jeton, g, { ...corps, options: ['Pizza', 'Tapas'] });
+    expect(autresOptions.status).toBe(409);
+    expect(code(autresOptions)).toBe('IDENTIFIANT_PRIS');
     expect(await prisma.optionSondage.count({ where: { messageId: id } })).toBe(2);
   });
 

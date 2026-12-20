@@ -98,11 +98,14 @@ export class ServiceMessages {
         where: { id: envoi.id },
         select: SELECTION,
       });
-      // Même message renvoyé : même groupe, même auteur et même nature (sondage ou non).
+      // Même message renvoyé : même groupe, même auteur, même texte et mêmes options. Un envoi
+      // différent sous le même identifiant est refusé plutôt que de rendre l'ancien en silence.
+      const options = existant?.optionsSondage.map((o) => o.libelle) ?? [];
       if (
         existant?.groupeId === groupeId &&
         existant.auteur.id === auteurId &&
-        existant.optionsSondage.length > 0 === Boolean(envoi.options)
+        existant.contenu === envoi.contenu &&
+        JSON.stringify(options) === JSON.stringify(envoi.options ?? [])
       ) {
         return versMessage(existant);
       }

@@ -101,6 +101,23 @@ describe('sondages de la messagerie', () => {
     expect(screen.getByText('0 vote · Touche une option pour voter')).toBeTruthy();
   });
 
+  it('republie sans doublon un sondage dont la réponse s’est perdue', async () => {
+    await ouvrir();
+    await screen.findByText('Aucun message');
+    await fireEvent.press(screen.getByText('Sondage'));
+    await fireEvent.changeText(screen.getByLabelText('Question'), 'On part quand ?');
+    await fireEvent.changeText(screen.getByLabelText('Option 1'), 'Vendredi');
+    await fireEvent.changeText(screen.getByLabelText('Option 2'), 'Samedi');
+    api.messagerieEnPanne = 'reponsePerdue';
+    await fireEvent.press(screen.getByText('Publier le sondage'));
+    expect(await screen.findByText('Erreur interne.')).toBeTruthy();
+
+    api.messagerieEnPanne = false;
+    await fireEvent.press(screen.getByText('Publier le sondage'));
+    expect(await screen.findByText('On part quand ?')).toBeTruthy();
+    expect(api.messages.get(GROUPE)).toHaveLength(1);
+  });
+
   it('limite le sondage à 6 options et en garde au moins 2', async () => {
     await ouvrir();
     await screen.findByText('Aucun message');

@@ -1,7 +1,7 @@
 import { MESSAGE_MAX, type Message, schemaEnvoiMessage } from '@allonzy/shared';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -73,7 +73,12 @@ export default function OngletMessages() {
   const { mutateAsync: envoyerMessage } = useEnvoyerMessage(id);
   const { mutate: voterSondage } = useVoterSondage(id);
   const [saisie, setSaisie] = useState('');
-  const [creationSondage, setCreationSondage] = useState<string | null>(null);
+  const [creationSondage, setCreationSondage] = useState(false);
+  /**
+   * Dernier essai de publication du sondage : un nouvel essai identique reprend son identifiant
+   * (pas de double si la réponse s'est perdue) ; un sondage corrigé en prend un nouveau.
+   */
+  const essaiSondage = useRef<{ id: string; signature: string } | null>(null);
   const [vote, setVote] = useState<EtatVote | null>(null);
   const [enAttente, setEnAttente] = useState<EnAttente[]>([]);
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = messages;
@@ -147,15 +152,18 @@ export default function OngletMessages() {
     [voterSondage],
   );
 
-  /** Publie le sondage ; son identifiant, tiré à l'ouverture du formulaire, sert aux nouveaux essais. */
   const publierSondage = async (sondage: { contenu: string; options: string[] }) => {
-    if (!creationSondage) return;
+    const signature = JSON.stringify(sondage);
+    if (essaiSondage.current?.signature !== signature) {
+      essaiSondage.current = { id: randomUUID(), signature };
+    }
     try {
-      await envoyerMessage({ id: creationSondage, ...sondage });
+      await envoyerMessage({ id: essaiSondage.current.id, ...sondage });
     } catch (err) {
       throw new Error(messageErreur(err));
     }
-    setCreationSondage(null);
+    essaiSondage.current = null;
+    setCreationSondage(false);
   };
 
   if (creationSondage) {
@@ -167,7 +175,8 @@ export default function OngletMessages() {
         <FormulaireSondage
           onPublier={publierSondage}
           onAnnuler={() => {
-            setCreationSondage(null);
+            essaiSondage.current = null;
+            setCreationSondage(false);
           }}
         />
       </KeyboardAvoidingView>
@@ -257,7 +266,7 @@ export default function OngletMessages() {
           libelle="Sondage"
           variante="contour"
           onPress={() => {
-            setCreationSondage(randomUUID());
+            setCreationSondage(true);
           }}
         />
         <Bouton libelle="Envoyer" onPress={soumettre} desactive={!lu.success} />
