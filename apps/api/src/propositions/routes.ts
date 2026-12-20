@@ -41,9 +41,7 @@ export function routesPropositions(
     exigerMembre(prisma),
     async (req, res) => {
       const { corps } = entrees(req, { params, corps: schemaCreationProposition });
-      res
-        .status(201)
-        .json(await service.creer(membreCourant(res).groupeId, lecteur(res), corps));
+      res.status(201).json(await service.creer(membreCourant(res).groupeId, lecteur(res), corps));
     },
   );
 

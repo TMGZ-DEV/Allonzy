@@ -31,6 +31,7 @@ export {
   useRemboursements,
   useSoldes,
   useSupprimerDepense,
+  useSupprimerProposition,
   useTirerPourRafraichir,
   useTransfererAdmin,
 } from './requetes';

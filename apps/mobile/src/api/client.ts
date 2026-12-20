@@ -297,6 +297,14 @@ export class ClientApi {
     });
   }
 
+  /** Supprime une proposition d'activité. Réservé à son auteur et à l'administrateur du groupe. */
+  supprimerProposition(groupeId: string, propositionId: string): Promise<void> {
+    return this.requete<undefined>(
+      `/groupes/${encodeURIComponent(groupeId)}/propositions/${encodeURIComponent(propositionId)}`,
+      { methode: 'DELETE', authentifie: true },
+    );
+  }
+
   /** Enregistre une dépense du groupe, répartie à parts égales. Réservé aux membres. */
   creerDepense(groupeId: string, depense: CreationDepense): Promise<Depense> {
     return this.requete<Depense>(`/groupes/${encodeURIComponent(groupeId)}/depenses`, {
