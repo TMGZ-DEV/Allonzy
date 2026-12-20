@@ -30,6 +30,8 @@ export interface RappelsTempsReel {
   messageModifie: (message: Message) => void;
   /** La liste commune d'un groupe dont le salon est rejoint a changé (T06.1). */
   listeModifiee: (groupeId: string) => void;
+  /** Une photo a été ajoutée à la galerie d'un groupe dont le salon est rejoint (T07.1). */
+  galerieModifiee: (groupeId: string) => void;
 }
 
 /** Délai avant un nouvel essai quand le serveur refuse même un jeton tout juste renouvelé. */
@@ -198,6 +200,12 @@ export class ConnexionTempsReel {
       const lu = schemaSalonGroupe.safeParse(corps);
       if (lu.success && this.groupes.has(lu.data.groupeId)) {
         this.rappels.listeModifiee(lu.data.groupeId);
+      }
+    });
+    this.socket.on('galerie:modifiee', (corps) => {
+      const lu = schemaSalonGroupe.safeParse(corps);
+      if (lu.success && this.groupes.has(lu.data.groupeId)) {
+        this.rappels.galerieModifiee(lu.data.groupeId);
       }
     });
   }

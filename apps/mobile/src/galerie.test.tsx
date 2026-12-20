@@ -1,0 +1,209 @@
+// Galerie photo du groupe (T07.1), ouverte depuis l'onglet Plus : vraies routes, API et photothèque simulées.
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import type { ImagePickerAsset, ImagePickerResult } from 'expo-image-picker';
+import * as SecureStore from 'expo-secure-store';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import path from 'node:path';
+
+import type * as Preparation from './galerie/preparation';
+import { trierSelection } from './galerie/preparation';
+import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { ServeurTempsReelSimule } from './test/serveurTempsReelSimule';
+
+const SAM = '00000000-0000-4000-8000-00000000000a';
+const GROUPE = '00000000-0000-4000-8000-0000000000b1';
+
+jest.mock('expo-secure-store', () => {
+  const valeurs = new Map<string, string>();
+  return {
+    getItemAsync: (cle: string) => Promise.resolve(valeurs.get(cle) ?? null),
+    setItemAsync: (cle: string, valeur: string) => {
+      valeurs.set(cle, valeur);
+      return Promise.resolve();
+    },
+    deleteItemAsync: (cle: string) => {
+      valeurs.delete(cle);
+      return Promise.resolve();
+    },
+  };
+});
+
+let mockServeur: ServeurTempsReelSimule;
+jest.mock('socket.io-client', () => ({
+  io: (...args: Parameters<ServeurTempsReelSimule['fabrique']>) => mockServeur.fabrique(...args),
+}));
+
+// Photothèque simulée : chaque test choisit la sélection rendue (préfixe `mock` exigé par jest.mock).
+let mockSelection: ImagePickerResult = { canceled: true, assets: null };
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: () => Promise.resolve(mockSelection),
+  UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
+}));
+
+// Conversion et lecture du fichier simulées : le JPEG converti pèse 1 234 octets.
+const mockConversions: string[] = [];
+jest.mock('./galerie/preparation', () => {
+  const vrai = jest.requireActual<typeof Preparation>('./galerie/preparation');
+  return {
+    ...vrai,
+    convertirEnJpeg: (uri: string) => {
+      mockConversions.push(uri);
+      return Promise.resolve(`${uri}.converti.jpg`);
+    },
+    lireFichier: () => Promise.resolve({ size: 1234 } as Blob),
+  };
+});
+
+const routes = path.join(__dirname, 'app');
+let api: ApiSimulee;
+
+function photo(nom: string, autres: Partial<ImagePickerAsset> = {}): ImagePickerAsset {
+  return {
+    uri: `file:///photos/${nom}`,
+    width: 100,
+    height: 100,
+    type: 'image',
+    fileName: nom,
+    fileSize: 2_000_000,
+    mimeType: nom.endsWith('.png')
+      ? 'image/png'
+      : nom.endsWith('.heic')
+        ? 'image/heic'
+        : 'image/jpeg',
+    ...autres,
+  };
+}
+
+beforeEach(async () => {
+  api = simulerApi();
+  global.fetch = api.fetch;
+  mockConversions.length = 0;
+  mockSelection = { canceled: true, assets: null };
+  await SecureStore.setItemAsync('allonzy.jetonRafraichissement', 'rafraichissement-0');
+  api.jetonsValides.add('rafraichissement-0');
+  const membres = [
+    { utilisateurId: SAM, pseudo: 'sam', role: 'ADMIN' as const },
+    { utilisateurId: ID_MOI, pseudo: 'lea', role: 'MEMBRE' as const },
+  ];
+  api.membres.set('groupe-1', membres);
+  api.membres.set(GROUPE, membres);
+  mockServeur = new ServeurTempsReelSimule();
+  mockServeur.accepter = (jeton) => api.accesValides.has(jeton);
+  mockServeur.groupesAutorises.add(GROUPE);
+});
+
+describe('Galerie photo', () => {
+  it('s’ouvre depuis l’onglet Plus, vide au départ', async () => {
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
+    await fireEvent.press(await screen.findByText('Galerie photo'));
+    expect(await screen.findByText('Aucune photo')).toBeTruthy();
+    expect(api.appels().some((c) => c.endsWith('/groupes/groupe-1/photos'))).toBe(true);
+  });
+
+  it('refuse la galerie d’un groupe dont on n’est pas membre', async () => {
+    await renderRouter(routes, { initialUrl: '/galerie/groupe-inconnu' });
+    expect(await screen.findByText(/pas accès à ce groupe/)).toBeTruthy();
+  });
+
+  it('ajoute JPG, PNG et HEIC convertis en JPEG, puis les affiche', async () => {
+    mockSelection = {
+      canceled: false,
+      assets: [photo('plage.jpg'), photo('carte.png'), photo('temple.heic')],
+    };
+    await renderRouter(routes, { initialUrl: '/galerie/groupe-1' });
+    await fireEvent.press(await screen.findByText('Ajouter des photos'));
+
+    expect(await screen.findByText('3 photos ajoutées.')).toBeTruthy();
+    expect(mockConversions).toEqual([
+      'file:///photos/plage.jpg',
+      'file:///photos/carte.png',
+      'file:///photos/temple.heic',
+    ]);
+    // Tout part en JPEG, avec la taille du fichier converti.
+    expect(api.depotsPhotos.map((d) => [d.type, d.taille])).toEqual([
+      ['image/jpeg', 1234],
+      ['image/jpeg', 1234],
+      ['image/jpeg', 1234],
+    ]);
+    expect(await screen.findByLabelText('Photo 1 sur 3')).toBeTruthy();
+  });
+
+  it('refuse un format non autorisé et une photo de plus de 10 Mo, avec un message clair', async () => {
+    mockSelection = {
+      canceled: false,
+      assets: [
+        photo('anim.gif', { mimeType: 'image/gif' }),
+        photo('enorme.jpg', { fileSize: 10 * 1024 * 1024 + 1 }),
+        photo('ok.jpg'),
+      ],
+    };
+    await renderRouter(routes, { initialUrl: '/galerie/groupe-1' });
+    await fireEvent.press(await screen.findByText('Ajouter des photos'));
+
+    expect(
+      await screen.findByText('anim.gif : format non accepté (JPG, PNG ou HEIC seulement).'),
+    ).toBeTruthy();
+    expect(screen.getByText('enorme.jpg : photo de plus de 10 Mo.')).toBeTruthy();
+    expect(await screen.findByText('1 photo ajoutée.')).toBeTruthy();
+    expect(mockConversions).toEqual(['file:///photos/ok.jpg']);
+  });
+
+  it('refuse plus de 10 photos par envoi, sans rien envoyer', async () => {
+    mockSelection = {
+      canceled: false,
+      assets: Array.from({ length: 11 }, (_, i) => photo(`p${String(i)}.jpg`)),
+    };
+    await renderRouter(routes, { initialUrl: '/galerie/groupe-1' });
+    await fireEvent.press(await screen.findByText('Ajouter des photos'));
+    expect(await screen.findByText('Choisis 10 photos au plus par envoi.')).toBeTruthy();
+    expect(api.appels().some((c) => c.endsWith('/photos/envois'))).toBe(false);
+  });
+
+  it('montre le refus de l’API pour un fichier non autorisé', async () => {
+    api.refusAjoutPhoto = {
+      statut: 400,
+      code: 'PHOTO_INVALIDE',
+      message: 'La photo doit être un JPEG ou un PNG de 10 Mo au plus.',
+    };
+    mockSelection = { canceled: false, assets: [photo('faux.jpg')] };
+    await renderRouter(routes, { initialUrl: '/galerie/groupe-1' });
+    await fireEvent.press(await screen.findByText('Ajouter des photos'));
+    expect(
+      await screen.findByText('faux.jpg : La photo doit être un JPEG ou un PNG de 10 Mo au plus.'),
+    ).toBeTruthy();
+    expect(await screen.findByText('Aucune photo')).toBeTruthy();
+  });
+
+  it('montre les photos ajoutées par un autre membre (temps réel)', async () => {
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    expect(await screen.findByText('Aucune photo')).toBeTruthy();
+    await waitFor(() => {
+      expect(mockServeur.socket.salons()).toEqual([GROUPE]);
+    });
+    api.photosGalerie.set(GROUPE, [
+      {
+        id: 'photo-sam',
+        creeLe: '2026-04-01T10:00:00.000Z',
+        url: 'https://stockage.test/lecture-sam',
+        expireLe: '2030-01-01T00:00:00.000Z',
+      },
+    ]);
+    await act(() => {
+      mockServeur.socket.recevoir('galerie:modifiee', { groupeId: GROUPE });
+    });
+    expect(await screen.findByLabelText('Photo 1 sur 1')).toBeTruthy();
+  });
+});
+
+describe('trierSelection', () => {
+  it('reconnaît le format par l’extension quand le type manque', () => {
+    const tri = trierSelection([
+      photo('a.HEIC', { mimeType: undefined }),
+      photo('b.webp', { mimeType: undefined }),
+      photo('c', { mimeType: undefined, fileName: null, uri: 'file:///x/c.png' }),
+      photo('video.mp4', { type: 'video', mimeType: 'video/mp4' }),
+    ]);
+    expect(tri.acceptees.map((a) => a.nom)).toEqual(['a.HEIC', 'Photo 3']);
+    expect(tri.refus.map((r) => r.nom)).toEqual(['b.webp', 'video.mp4']);
+  });
+});
