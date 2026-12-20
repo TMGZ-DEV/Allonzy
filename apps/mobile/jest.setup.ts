@@ -50,6 +50,16 @@ jest.mock('expo-sharing', () => ({
   shareAsync: () => Promise.resolve(),
 }));
 
+// Notifications (T11.0) : module natif absent sous Jest ; refusées par défaut. Les tests de
+// src/notifications/ remplacent ces fonctions pour simuler l'autorisation et le jeton.
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: { DEFAULT: 3 },
+  getPermissionsAsync: jest.fn(() => Promise.resolve({ granted: false, canAskAgain: false })),
+  requestPermissionsAsync: jest.fn(() => Promise.resolve({ granted: false, canAskAgain: false })),
+  setNotificationChannelAsync: jest.fn(() => Promise.resolve(null)),
+  getExpoPushTokenAsync: jest.fn(() => Promise.reject(new Error('pas de jeton sous Jest'))),
+}));
+
 // Socket.IO jamais branché sur le réseau : les tests du temps réel injectent leur serveur simulé.
 jest.mock('socket.io-client', () => {
   const { fabriqueInerte } = jest.requireActual<typeof ServeurSimule>(

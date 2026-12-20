@@ -363,6 +363,25 @@ export function useCocherElement(groupeId: string) {
 }
 
 /** Liste personnelle de l'utilisateur connecté (T06.4), la même depuis chaque groupe et le profil. */
+/** Réglage « couper les notifications de ce groupe » du membre connecté (T11.0). */
+export function useReglageNotifications(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.notifications(groupeId),
+    queryFn: () => api.reglageNotifications(groupeId),
+  });
+}
+
+/** Coupe ou rallume les notifications du groupe ; le réglage rendu par l'API remplace le cache. */
+export function useReglerNotifications(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (coupees: boolean) => api.reglerNotifications(groupeId, { coupees }),
+    onSuccess: (reglage) => client.setQueryData(cles.groupes.notifications(groupeId), reglage),
+  });
+}
+
 export function useListePersonnelle() {
   const { client: api } = useSession();
   return useQuery({ queryKey: cles.listePersonnelle, queryFn: () => api.listePersonnelle() });

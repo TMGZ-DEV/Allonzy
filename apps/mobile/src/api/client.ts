@@ -16,6 +16,7 @@ import type {
   ListeDepenses,
   ListeCommune,
   ListePersonnelle,
+  ReglageNotifications,
   ElementPersonnel,
   Galerie,
   DemandeEnvoisGalerie,
@@ -40,6 +41,8 @@ import type {
   ElementListe,
   Connexion,
   ConnexionApple,
+  Deconnexion,
+  EnregistrementAppareil,
   ConnexionGoogle,
   CreationGroupe,
   CreationProfil,
@@ -103,6 +106,8 @@ export class ClientApi {
   private surMiseAJourRequise: () => void = () => undefined;
   /** Change à chaque déconnexion : un renouvellement commencé avant ne rouvre pas la session. */
   private generation = 0;
+  /** Jeton push du téléphone (T11.0), envoyé à la déconnexion pour qu'il soit retiré du compte. */
+  private jetonAppareil: string | null = null;
 
   constructor(
     private readonly urlBase: string,
@@ -170,15 +175,15 @@ export class ClientApi {
   /** Révoque la session côté serveur ; les jetons locaux sont effacés même hors ligne. */
   async deconnecter(): Promise<void> {
     const jeton = await this.stockage.lire();
+    const jetonAppareil = this.jetonAppareil ?? undefined;
     this.generation += 1;
     this.jetonAcces = null;
+    this.jetonAppareil = null;
     await this.stockage.effacer();
     if (!jeton) return;
     try {
-      await this.requete('/auth/deconnexion', {
-        methode: 'POST',
-        corps: { jetonRafraichissement: jeton },
-      });
+      const corps: Deconnexion = { jetonRafraichissement: jeton, jetonAppareil };
+      await this.requete('/auth/deconnexion', { methode: 'POST', corps });
     } catch {
       // shortcut: hors ligne, le jeton expirera seul côté serveur (30 jours).
     }
@@ -434,6 +439,34 @@ export class ClientApi {
       corps: element,
       authentifie: true,
     });
+  }
+
+  /** Relie ce téléphone au compte connecté pour recevoir ses notifications (T11.0). */
+  async enregistrerAppareil(jeton: string): Promise<void> {
+    const generation = this.generation;
+    const corps: EnregistrementAppareil = { jeton };
+    await this.requete<undefined>('/notifications/appareil', {
+      methode: 'PUT',
+      corps,
+      authentifie: true,
+    });
+    // Déconnecté pendant la requête : le jeton ne doit pas resservir au compte suivant.
+    if (generation === this.generation) this.jetonAppareil = jeton;
+  }
+
+  /** Réglage « couper les notifications de ce groupe » du membre connecté (T11.0). */
+  reglageNotifications(groupeId: string): Promise<ReglageNotifications> {
+    return this.requete<ReglageNotifications>(
+      `/groupes/${encodeURIComponent(groupeId)}/notifications`,
+      { authentifie: true },
+    );
+  }
+
+  reglerNotifications(groupeId: string, reglage: ReglageNotifications): Promise<ReglageNotifications> {
+    return this.requete<ReglageNotifications>(
+      `/groupes/${encodeURIComponent(groupeId)}/notifications`,
+      { methode: 'PUT', corps: reglage, authentifie: true },
+    );
   }
 
   /** Liste personnelle de l'utilisateur connecté (T06.4), visible par lui seul. */

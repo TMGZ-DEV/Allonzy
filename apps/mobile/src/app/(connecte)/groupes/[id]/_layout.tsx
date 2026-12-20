@@ -1,5 +1,6 @@
 import { Tabs, useLocalSearchParams } from 'expo-router';
 
+import { useDemanderNotifications } from '../../../../notifications/demande';
 import { useSalonGroupe } from '../../../../temps-reel';
 import { useTheme } from '../../../../theme';
 
@@ -15,6 +16,8 @@ export default function OngletsGroupe() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   useSalonGroupe(id);
+  // Ouvrir un groupe est le bon moment pour demander les notifications (T11.0).
+  useDemanderNotifications();
 
   return (
     <Tabs

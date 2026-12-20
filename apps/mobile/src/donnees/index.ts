@@ -44,6 +44,8 @@ export {
   type PhotoAEnvoyer,
   useListeCommune,
   useListePersonnelle,
+  useReglageNotifications,
+  useReglerNotifications,
   useAjouterElementPersonnel,
   useRetirerElementPersonnel,
   useCocherElementPersonnel,

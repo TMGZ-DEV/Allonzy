@@ -38,6 +38,9 @@ export const cles = {
     listeCommune: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'listeCommune'] as const,
     /** Sous le détail : galerie photo du groupe (T07.1), relue après un ajout. */
     galerie: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'galerie'] as const,
+    /** Sous le détail : réglage « couper les notifications de ce groupe » (T11.0). */
+    notifications: (idGroupe: string) =>
+      [...cles.groupes.detail(idGroupe), 'notifications'] as const,
     /** Sous la liste des dépenses : relue avec elle. */
     depense: (idGroupe: string, idDepense: string) =>
       [...cles.groupes.depenses(idGroupe), idDepense] as const,

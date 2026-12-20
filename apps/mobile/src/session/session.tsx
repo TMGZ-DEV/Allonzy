@@ -14,6 +14,7 @@ import { type ClientApi, clientApi } from '../api';
 import { effacerTelechargements } from '../galerie/telechargement';
 import { oublierTriGalerie } from '../galerie/tri';
 import { invitationEnAttente } from '../invitation/attente';
+import { enregistrerAppareil } from '../notifications/appareil';
 
 export interface Session {
   /** Client de l'API de la session : les requêtes de `donnees/` passent par lui. */
@@ -96,6 +97,12 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
       actif = false;
     };
   }, [client]);
+
+  // Session ouverte (connexion ou démarrage) : ce téléphone reçoit les notifications du compte,
+  // s'il les a déjà autorisées. La question elle-même attend l'ouverture d'un groupe (T11.0).
+  useEffect(() => {
+    if (connecte) void enregistrerAppareil(client);
+  }, [connecte, client]);
 
   const session = useMemo<Session>(
     () => ({
