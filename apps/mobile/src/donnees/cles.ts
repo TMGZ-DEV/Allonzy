@@ -23,6 +23,8 @@ export const cles = {
     messages: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'messages'] as const,
     /** Sous le détail : relue après la création d'une proposition d'activité. */
     propositions: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'propositions'] as const,
+    /** Sous le détail : calendrier commun (T08.1), relu après l'ajout d'une activité. */
+    activites: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'activites'] as const,
     /** Sous le détail : liste commune du groupe (T06.3). */
     listeCommune: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'listeCommune'] as const,
     /** Sous le détail : galerie photo du groupe (T07.1), relue après un ajout. */

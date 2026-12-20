@@ -1,0 +1,149 @@
+import {
+  type CreationActivite,
+  DESCRIPTION_ACTIVITE_MAX,
+  LIEU_ACTIVITE_MAX,
+  schemaCreationActivite,
+  TITRE_ACTIVITE_MAX,
+} from '@allonzy/shared';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+
+import { ErreurClientApi } from '../api';
+import { Bouton, ChampSaisie, Ecran, Texte } from '../composants';
+import { versHeure, versJour } from '../dates';
+
+type Champ = keyof CreationActivite;
+type Erreurs = Partial<Record<Champ | 'general', string>>;
+
+const MESSAGE_DATE = 'Date au format JJ/MM/AAAA';
+const MESSAGE_HEURE = 'Heure au format HH:MM';
+
+/** Champs repris d'une proposition d'activité (T05.1) pour l'ajouter au calendrier. */
+export interface ActiviteInitiale {
+  titre: string;
+  lieu: string | null;
+  description: string | null;
+}
+
+export interface FormulaireActiviteProps {
+  /** Envoie l'activité validée à l'API ; une erreur levée s'affiche sous le formulaire. */
+  envoyer: (activite: CreationActivite) => Promise<unknown>;
+  /** Proposition reprise : titre, lieu et description préremplis, modifiables. */
+  initiale?: ActiviteInitiale;
+}
+
+/**
+ * Formulaire d'une activité du calendrier commun (T08.1) : titre, date (JJ/MM/AAAA) et heure
+ * (HH:MM) obligatoires, lieu et description facultatifs. Revient à l'écran précédent une fois
+ * enregistrée.
+ */
+export function FormulaireActivite({ envoyer, initiale }: FormulaireActiviteProps) {
+  const router = useRouter();
+  const [titre, setTitre] = useState(initiale?.titre ?? '');
+  const [date, setDate] = useState('');
+  const [heure, setHeure] = useState('');
+  const [lieu, setLieu] = useState(initiale?.lieu ?? '');
+  const [description, setDescription] = useState(initiale?.description ?? '');
+  const [erreurs, setErreurs] = useState<Erreurs>({});
+  const [envoi, setEnvoi] = useState(false);
+
+  async function valider() {
+    const resultat = schemaCreationActivite.safeParse({
+      titre,
+      date: versJour(date) ?? '',
+      heure: versHeure(heure) ?? '',
+      lieu,
+      description,
+    });
+    if (!resultat.success) {
+      const parChamp: Erreurs = {};
+      for (const probleme of resultat.error.issues) {
+        const champ = probleme.path[0] as Champ;
+        // Messages de format de Zod (en anglais) remplacés par les nôtres.
+        if (champ === 'date') parChamp.date ??= MESSAGE_DATE;
+        else if (champ === 'heure') parChamp.heure ??= MESSAGE_HEURE;
+        else parChamp[champ] ??= probleme.message;
+      }
+      setErreurs(parChamp);
+      return;
+    }
+    setErreurs({});
+    setEnvoi(true);
+    try {
+      await envoyer(resultat.data);
+      router.back();
+    } catch (err) {
+      setErreurs({
+        general:
+          err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
+      });
+      setEnvoi(false);
+    }
+  }
+
+  return (
+    <Ecran>
+      <Bouton
+        libelle="‹ Agenda"
+        variante="contour"
+        onPress={() => {
+          router.back();
+        }}
+      />
+      <Texte variante="titreEcran">Nouvelle activité</Texte>
+      <ChampSaisie
+        libelle="Titre"
+        value={titre}
+        onChangeText={setTitre}
+        placeholder="Randonnée, musée, restaurant…"
+        erreur={erreurs.titre}
+        maxLength={TITRE_ACTIVITE_MAX}
+      />
+      <ChampSaisie
+        libelle="Date"
+        value={date}
+        onChangeText={setDate}
+        placeholder="JJ/MM/AAAA"
+        erreur={erreurs.date}
+        keyboardType="numbers-and-punctuation"
+        maxLength={10}
+      />
+      <ChampSaisie
+        libelle="Heure"
+        value={heure}
+        onChangeText={setHeure}
+        placeholder="HH:MM"
+        erreur={erreurs.heure}
+        keyboardType="numbers-and-punctuation"
+        maxLength={5}
+      />
+      <ChampSaisie
+        libelle="Lieu (facultatif)"
+        value={lieu}
+        onChangeText={setLieu}
+        erreur={erreurs.lieu}
+        maxLength={LIEU_ACTIVITE_MAX}
+      />
+      <ChampSaisie
+        libelle="Description (facultative)"
+        value={description}
+        onChangeText={setDescription}
+        erreur={erreurs.description}
+        maxLength={DESCRIPTION_ACTIVITE_MAX}
+        multiline
+      />
+      {erreurs.general ? (
+        <Texte couleur="erreur" accessibilityRole="alert">
+          {erreurs.general}
+        </Texte>
+      ) : null}
+      <Bouton
+        libelle="Ajouter au calendrier"
+        chargement={envoi}
+        onPress={() => {
+          void valider();
+        }}
+      />
+    </Ecran>
+  );
+}

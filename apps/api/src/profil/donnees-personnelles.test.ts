@@ -186,6 +186,24 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       await prisma.propositionActivite.create({
         data: { groupeId: g.id, auteurId: autre.id, titre: 'Karaoké' },
       });
+      await prisma.activiteCalendrier.create({
+        data: {
+          groupeId: g.id,
+          auteurId: moi.id,
+          titre: 'Musée',
+          date: new Date('2027-04-03'),
+          heure: '14:30',
+        },
+      });
+      await prisma.activiteCalendrier.create({
+        data: {
+          groupeId: g.id,
+          auteurId: autre.id,
+          titre: 'Bar',
+          date: new Date('2027-04-03'),
+          heure: '21:00',
+        },
+      });
       const photo = await prisma.photo.create({
         data: {
           groupeId: g.id,
@@ -269,6 +287,15 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
           titre: 'Onsen',
           lieu: 'Hakone',
           description: null,
+        }),
+      ]);
+      expect(donnees.activites).toEqual([
+        expect.objectContaining({
+          groupeId: g.id,
+          titre: 'Musée',
+          date: '2027-04-03',
+          heure: '14:30',
+          lieu: null,
         }),
       ]);
       expect(donnees.photos).toEqual([

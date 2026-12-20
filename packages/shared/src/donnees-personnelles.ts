@@ -142,6 +142,17 @@ export interface ExportDonnees {
     lieu: string | null;
     creeLe: string;
   }[];
+  /** Les activités que j'ai ajoutées aux calendriers (T08.1). */
+  activites: {
+    id: string;
+    groupeId: string;
+    titre: string;
+    date: string;
+    heure: string;
+    lieu: string | null;
+    description: string | null;
+    creeLe: string;
+  }[];
   /** Les photos que j'ai ajoutées aux galeries (T07.1), sans le fichier lui-même. */
   photos: { id: string; groupeId: string; creeLe: string }[];
 }

@@ -35,7 +35,8 @@ describe('schemaCreationActivite', () => {
 
 describe('schemaHeure', () => {
   it('accepte HH:MM sur 24 heures et rien d’autre', () => {
-    for (const ok of ['00:00', '09:05', '23:59']) expect(schemaHeure.safeParse(ok).success).toBe(true);
+    for (const ok of ['00:00', '09:05', '23:59'])
+      expect(schemaHeure.safeParse(ok).success).toBe(true);
     for (const ko of ['9:05', '24:00', '12:60', '12h30', '12:30:00', ''])
       expect(schemaHeure.safeParse(ko).success).toBe(false);
   });

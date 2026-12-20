@@ -86,3 +86,22 @@ export function dateAjoutAffichee(instant: string, maintenant = new Date()): str
     date.getFullYear() === maintenant.getFullYear() ? '' : ` ${String(date.getFullYear())}`;
   return `Ajoutée le ${String(date.getDate())} ${MOIS[date.getMonth()] ?? ''}${annee} à ${heure}`;
 }
+
+/** « 9:30 », « 09:30 » ou « 9h30 » → « 09:30 » ; null si ce n'est pas une heure de la journée. */
+export function versHeure(saisie: string): string | null {
+  const morceaux = /^(\d{1,2})\s*[:hH]\s*(\d{2})$/.exec(saisie.trim());
+  if (!morceaux) return null;
+  const [, heures = '', minutes = ''] = morceaux;
+  if (Number(heures) > 23 || Number(minutes) > 59) return null;
+  return `${heures.padStart(2, '0')}:${minutes}`;
+}
+
+const JOURS_SEMAINE = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] as const;
+
+/** En-tête d'un jour du calendrier : « 2027-04-03 » → « sam. 3 avr. 2027 ». */
+export function jourCalendrier(jour: string): string {
+  const [annee = 0, mois = 0, j = 0] = jour.split('-').map(Number);
+  // Jour de la semaine calculé en UTC : le fuseau de l'appareil ne décale pas le jour.
+  const semaine = JOURS_SEMAINE[new Date(Date.UTC(annee, mois - 1, j)).getUTCDay()] ?? '';
+  return `${semaine} ${String(j)} ${MOIS[mois - 1] ?? ''} ${String(annee)}`;
+}
