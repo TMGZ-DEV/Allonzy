@@ -76,6 +76,10 @@ export const tailles = {
   // shortcut: identite.md ne fixe pas la taille d'une photo de la messagerie (T03.5) ; carré de
   // 200 pt, qui tient dans une bulle de 80 % sur le plus petit écran (320 pt).
   photoMessage: 200,
+  // shortcut: identite.md ne fixe pas la carte (T10.1) ; hauteur qui laisse voir le détail du lieu
+  // touché sous la carte sur un petit écran, marqueur lisible agrandi au toucher par hitSlop.
+  hauteurCarte: 320,
+  marqueurCarte: 28,
 } as const;
 
 /** Opacités des états d'une commande (appuyée, désactivée). */

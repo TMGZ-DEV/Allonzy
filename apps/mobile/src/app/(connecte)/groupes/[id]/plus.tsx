@@ -17,10 +17,10 @@ import {
 
 /**
  * Onglet Plus du groupe : inviter des membres, ouvrir la liste commune (T06.3), la galerie
- * photo (T07.1) et les disponibilités (T09.1), et voir les membres actifs. L'administrateur peut
- * retirer un autre membre, après confirmation (T02.3). Chacun peut quitter le groupe, après
- * confirmation (T02.6) ; l'administrateur seulement s'il est le dernier membre. Sinon, il choisit
- * d'abord dans la liste le membre à qui donner son rôle, avec confirmation (T02.7).
+ * photo (T07.1), la carte des activités (T10.1) et les disponibilités (T09.1), et voir les
+ * membres actifs. L'administrateur peut retirer un autre membre, après confirmation (T02.3).
+ * Chacun peut quitter le groupe, après confirmation (T02.6) ; l'administrateur seulement s'il est
+ * le dernier membre. Sinon, il choisit d'abord dans la liste le membre à qui donner son rôle, avec confirmation (T02.7).
  */
 export default function OngletPlus() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -114,6 +114,13 @@ export default function OngletPlus() {
         variante="contour"
         onPress={() => {
           router.push(`/galerie/${id}`);
+        }}
+      />
+      <Bouton
+        libelle="Carte des activités"
+        variante="contour"
+        onPress={() => {
+          router.push(`/carte/${id}`);
         }}
       />
       <Bouton

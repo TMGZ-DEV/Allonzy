@@ -18,7 +18,7 @@ describe('GeocodeurNominatim', () => {
       longitude: 135.7292,
     });
     const [url, init] = fetch.mock.calls[0] ?? [];
-    const lue = new URL(String(url));
+    const lue = url as URL;
     expect(lue.origin + lue.pathname).toBe('https://exemple.test/search');
     expect(Object.fromEntries(lue.searchParams)).toEqual({
       q: 'Kinkaku-ji, Kyoto',

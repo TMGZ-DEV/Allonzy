@@ -1,6 +1,7 @@
 // API d'authentification simulée en mémoire pour les tests (aucun appel réseau).
 import {
   type CreationDepense,
+  type CarteGroupe,
   type Activite,
   type AjoutDisponibilite,
   type Disponibilite,
@@ -121,6 +122,8 @@ export interface ApiSimulee {
   activites: Map<string, Activite[]>;
   /** Corps reçus par POST /groupes/:id/activites : [groupeId, corps]. */
   activitesRecues: [string, CreationActivite][];
+  /** Carte de chaque groupe (T10.1) ; absente : carte vide. */
+  cartes: Map<string, CarteGroupe>;
   /** Disponibilités des membres de chaque groupe, dans l'ordre chronologique (T09.1). */
   disponibilites: Map<string, Disponibilite[]>;
   /** Corps reçus par POST /groupes/:id/disponibilites : [groupeId, corps]. */
@@ -236,6 +239,7 @@ export function simulerApi(): ApiSimulee {
   const propositionsRecues: ApiSimulee['propositionsRecues'] = [];
   const activites: ApiSimulee['activites'] = new Map();
   const activitesRecues: ApiSimulee['activitesRecues'] = [];
+  const cartes: ApiSimulee['cartes'] = new Map();
   const disponibilites: ApiSimulee['disponibilites'] = new Map();
   const disponibilitesRecues: ApiSimulee['disponibilitesRecues'] = [];
   const disponibilitesRetirees: ApiSimulee['disponibilitesRetirees'] = [];
@@ -955,6 +959,16 @@ export function simulerApi(): ApiSimulee {
           activites.set(groupeId, triees);
           return Promise.resolve(reponse(201, creee));
         }
+        const demandeCarte = /^\/groupes\/([^/]+)\/carte$/.exec(chemin);
+        if (demandeCarte && (init?.method ?? 'GET') === 'GET') {
+          const groupeId = demandeCarte[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          return Promise.resolve(
+            reponse(200, cartes.get(groupeId) ?? { points: [], sansPosition: [] }),
+          );
+        }
         const demandeCreneaux = /^\/groupes\/([^/]+)\/disponibilites\/creneaux$/.exec(chemin);
         if (demandeCreneaux && (init?.method ?? 'GET') === 'GET') {
           const groupeId = demandeCreneaux[1] ?? '';
@@ -1364,6 +1378,7 @@ export function simulerApi(): ApiSimulee {
     propositionsRecues,
     activites,
     activitesRecues,
+    cartes,
     disponibilites,
     disponibilitesRecues,
     disponibilitesRetirees,

@@ -14,6 +14,7 @@ export {
   useCreerGroupe,
   useCreerProfil,
   useActivites,
+  useCarte,
   useCreerActivite,
   useModifierActivite,
   useSupprimerActivite,

@@ -1,5 +1,6 @@
 import { CODE_MISE_A_JOUR_REQUISE, ENTETE_VERSION_APP } from '@allonzy/shared';
 import type {
+  CarteGroupe,
   Activite,
   AjoutDisponibilite,
   CreationActivite,
@@ -462,6 +463,13 @@ export class ClientApi {
       `/liste-personnelle/elements/${encodeURIComponent(elementId)}`,
       { methode: 'PATCH', corps: coche, authentifie: true },
     );
+  }
+
+  /** Carte des activités et propositions du groupe (T10.1). Réservé aux membres. */
+  carte(groupeId: string): Promise<CarteGroupe> {
+    return this.requete<CarteGroupe>(`/groupes/${encodeURIComponent(groupeId)}/carte`, {
+      authentifie: true,
+    });
   }
 
   /** Activités du calendrier commun, dans l'ordre chronologique. Réservé aux membres. */
