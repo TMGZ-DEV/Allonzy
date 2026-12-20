@@ -25,6 +25,7 @@ export {
   useGenererInvitation,
   useAjouterElement,
   useListeCommune,
+  useRetirerElement,
   useMembres,
   useMesGroupes,
   useMessages,

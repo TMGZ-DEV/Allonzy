@@ -248,6 +248,61 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
     expect(await prisma.elementListe.count({ where: { listeId: id } })).toBe(ELEMENTS_LISTE_MAX);
   });
 
+  const retirer = (jeton: string, groupeId: string, elementId: string) =>
+    request(app)
+      .delete(`/api/v1/groupes/${groupeId}/liste/elements/${elementId}`)
+      .set('Authorization', `Bearer ${jeton}`);
+
+  it('retire un élément, aussitôt absent pour tous les membres', async () => {
+    const [admin, membre] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, membre]);
+    const pain = (await ajouter(admin.jeton, g, { libelle: 'Pain' })).body as ElementListe;
+    await ajouter(admin.jeton, g, { libelle: 'Lait' });
+    surListeModifiee.mockClear();
+
+    // Un simple membre retire un élément ajouté par l'administrateur.
+    const res = await retirer(membre.jeton, g, pain.id);
+    expect(res.status).toBe(204);
+    expect(surListeModifiee).toHaveBeenCalledWith(g);
+    for (const lecteur of [admin, membre]) {
+      const liste = (await lire(lecteur.jeton, g)).body as ListeCommune;
+      expect(liste.elements.map((e) => e.libelle)).toEqual(['Lait']);
+    }
+
+    // Déjà retiré : 404, sans nouvel événement.
+    const encore = await retirer(admin.jeton, g, pain.id);
+    expect(encore.status).toBe(404);
+    expect(code(encore)).toBe('ELEMENT_INTROUVABLE');
+    expect(surListeModifiee).toHaveBeenCalledTimes(1);
+  });
+
+  it('réserve le retrait aux membres actifs et à la liste du groupe', async () => {
+    const [a, b, etranger, parti] = [
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+    ];
+    const g = await groupe([a], [parti]);
+    const autre = await groupe([b]);
+    const element = (await ajouter(a.jeton, g, { libelle: 'Pain' })).body as ElementListe;
+
+    for (const intrus of [etranger, parti]) {
+      const res = await retirer(intrus.jeton, g, element.id);
+      expect(res.status).toBe(403);
+      expect(code(res)).toBe('ACCES_REFUSE');
+    }
+    // Membre d'un autre groupe qui vise l'élément par son propre groupe.
+    const detour = await retirer(b.jeton, autre, element.id);
+    expect(detour.status).toBe(404);
+    expect(code(detour)).toBe('ELEMENT_INTROUVABLE');
+    expect(
+      (await request(app).delete(`/api/v1/groupes/${g}/liste/elements/${element.id}`)).status,
+    ).toBe(401);
+    expect(code(await retirer(a.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+    expect(await prisma.elementListe.count({ where: { id: element.id } })).toBe(1);
+  });
+
   it('limite le nombre d’ajouts par IP', async () => {
     const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
       api.use(routesListes(new ServiceListes(prisma), prisma, jetonsAcces, 1));
@@ -261,6 +316,25 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
         .send({ libelle: 'Pain' });
     await envoi().expect(201);
     expect(code(await envoi().expect(429))).toBe('TROP_DE_TENTATIVES');
+  });
+
+  it('limite le nombre de retraits par IP', async () => {
+    const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(routesListes(new ServiceListes(prisma), prisma, jetonsAcces, 1));
+    });
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const [pain, lait] = [
+      (await ajouter(a.jeton, g, { libelle: 'Pain' })).body as ElementListe,
+      (await ajouter(a.jeton, g, { libelle: 'Lait' })).body as ElementListe,
+    ];
+    const envoi = (elementId: string) =>
+      request(limitee)
+        .delete(`/api/v1/groupes/${g}/liste/elements/${elementId}`)
+        .set('Authorization', `Bearer ${a.jeton}`);
+    await envoi(pain.id).expect(204);
+    expect(code(await envoi(lait.id).expect(429))).toBe('TROP_DE_TENTATIVES');
+    expect(await prisma.elementListe.count({ where: { id: lait.id } })).toBe(1);
   });
 
   it('supprime les éléments avec la liste de leur groupe', async () => {

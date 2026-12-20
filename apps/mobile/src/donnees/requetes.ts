@@ -285,6 +285,31 @@ export function useAjouterElement(groupeId: string) {
   });
 }
 
+/**
+ * Retrait d'un élément de la liste commune (T06.2) : il disparaît aussitôt de la liste en cache,
+ * puis la liste est relue. Un élément déjà retiré par un autre membre compte comme retiré.
+ */
+export function useRetirerElement(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  const cle = cles.groupes.listeCommune(groupeId);
+  return useMutation({
+    mutationFn: async (elementId: string) => {
+      try {
+        await api.retirerElement(groupeId, elementId);
+      } catch (err) {
+        if (!(err instanceof ErreurClientApi) || err.code !== 'ELEMENT_INTROUVABLE') throw err;
+      }
+    },
+    onSuccess: (_, elementId) => {
+      client.setQueryData<ListeCommune>(cle, (liste) =>
+        liste ? { ...liste, elements: liste.elements.filter((e) => e.id !== elementId) } : liste,
+      );
+      void client.invalidateQueries({ queryKey: cle });
+    },
+  });
+}
+
 /** Propositions d'activité du groupe, la plus récente d'abord (T05.1). */
 export function usePropositions(groupeId: string) {
   const { client: api } = useSession();

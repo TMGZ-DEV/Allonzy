@@ -23,7 +23,7 @@ function versElement(e: { id: string; libelle: string; creeLe: Date }): ElementL
   return { ...e, creeLe: e.creeLe.toISOString() };
 }
 
-/** Liste commune d'un groupe (T06.3) et ses éléments (T06.1). L'appartenance au groupe est vérifiée par la route. */
+/** Liste commune d'un groupe (T06.3) et ses éléments (T06.1, T06.2). L'appartenance au groupe est vérifiée par la route. */
 export class ServiceListes {
   constructor(
     private readonly prisma: PrismaClient,
@@ -86,5 +86,19 @@ export class ServiceListes {
     });
     this.evenements.surListeModifiee?.(groupeId);
     return versElement(element);
+  }
+
+  /**
+   * Retire un élément de la liste commune du groupe (T06.2) ; 404 s'il n'y est pas (élément
+   * d'un autre groupe, ou déjà retiré). Le filtre sur le groupe empêche de viser une autre liste.
+   */
+  async retirer(groupeId: string, elementId: string): Promise<void> {
+    const { count } = await this.prisma.elementListe.deleteMany({
+      where: { id: elementId, liste: { groupeId } },
+    });
+    if (count === 0) {
+      throw new ErreurApi(404, 'ELEMENT_INTROUVABLE', 'Cet élément n’est plus dans la liste.');
+    }
+    this.evenements.surListeModifiee?.(groupeId);
   }
 }

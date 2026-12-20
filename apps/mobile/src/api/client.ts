@@ -290,6 +290,14 @@ export class ClientApi {
     });
   }
 
+  /** Retire un élément de la liste commune du groupe (T06.2). Réservé aux membres. */
+  retirerElement(groupeId: string, elementId: string): Promise<void> {
+    return this.requete<undefined>(
+      `/groupes/${encodeURIComponent(groupeId)}/liste/elements/${encodeURIComponent(elementId)}`,
+      { methode: 'DELETE', authentifie: true },
+    );
+  }
+
   /** Ajoute un élément à la liste commune du groupe (T06.1). Réservé aux membres. */
   ajouterElement(groupeId: string, element: AjoutElement): Promise<ElementListe> {
     return this.requete<ElementListe>(`/groupes/${encodeURIComponent(groupeId)}/liste/elements`, {

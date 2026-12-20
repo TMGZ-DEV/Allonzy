@@ -103,6 +103,8 @@ export interface ApiSimulee {
   elementsListe: Map<string, ElementListe[]>;
   /** Réponse imposée à POST /groupes/:id/liste/elements (ex. 409 LISTE_PLEINE) ; sinon 201. */
   refusAjoutElement?: { statut: number; code: string; message: string };
+  /** Refus imposé au prochain retrait d'élément de liste (sinon 204, ou 404 s'il n'existe pas). */
+  refusRetraitElement?: { statut: number; code: string; message: string };
   /** Suppressions reçues par DELETE /groupes/:id/propositions/:propositionId : [groupeId, propositionId]. */
   propositionsSupprimees: [string, string][];
   /**
@@ -148,6 +150,7 @@ export function simulerApi(): ApiSimulee {
     compteApple: false,
     messagerieEnPanne: false as ApiSimulee['messagerieEnPanne'],
     refusAjoutElement: undefined as ApiSimulee['refusAjoutElement'],
+    refusRetraitElement: undefined as ApiSimulee['refusRetraitElement'],
   };
   const corpsSuppression: unknown[] = [];
   const messages: ApiSimulee['messages'] = new Map();
@@ -576,6 +579,24 @@ export function simulerApi(): ApiSimulee {
           elementsListe.set(groupeId, [...existants, element]);
           return Promise.resolve(reponse(201, element));
         }
+        const retraitElement = /^\/groupes\/([^/]+)\/liste\/elements\/([^/]+)$/.exec(chemin);
+        if (retraitElement && init?.method === 'DELETE') {
+          const groupeId = retraitElement[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const refus = etat.refusRetraitElement;
+          if (refus) return Promise.resolve(erreur(refus.statut, refus.code, refus.message));
+          const existants = elementsListe.get(groupeId) ?? [];
+          const restants = existants.filter((e) => e.id !== retraitElement[2]);
+          if (restants.length === existants.length) {
+            return Promise.resolve(
+              erreur(404, 'ELEMENT_INTROUVABLE', 'Cet élément n’est plus dans la liste.'),
+            );
+          }
+          elementsListe.set(groupeId, restants);
+          return Promise.resolve(reponse(204));
+        }
         const demandePropositions = /^\/groupes\/([^/]+)\/propositions$/.exec(chemin);
         if (demandePropositions) {
           const groupeId = demandePropositions[1] ?? '';
@@ -844,6 +865,12 @@ export function simulerApi(): ApiSimulee {
     },
     set refusAjoutElement(valeur) {
       etat.refusAjoutElement = valeur;
+    },
+    get refusRetraitElement() {
+      return etat.refusRetraitElement;
+    },
+    set refusRetraitElement(valeur) {
+      etat.refusRetraitElement = valeur;
     },
     propositionsSupprimees,
     get messagerieEnPanne() {
