@@ -49,6 +49,7 @@ describe('ConnexionTempsReel', () => {
     groupeRetire: jest.Mock<(id: string) => void>;
     groupeAjoute: jest.Mock<(id: string) => void>;
     messageRecu: jest.Mock<(message: Message) => void>;
+    messageModifie: jest.Mock<(message: Message) => void>;
   };
 
   beforeEach(() => {
@@ -62,6 +63,7 @@ describe('ConnexionTempsReel', () => {
       groupeRetire: jest.fn(),
       groupeAjoute: jest.fn(),
       messageRecu: jest.fn(),
+      messageModifie: jest.fn(),
     };
   });
 
@@ -269,9 +271,17 @@ describe('ConnexionTempsReel', () => {
     serveur.socket.recevoir('message:nouveau', message);
     expect(rappels.messageRecu).toHaveBeenCalledWith(message);
 
+    // Sondage voté (T03.4) : même contrôle du salon et du format.
+    serveur.socket.recevoir('message:modifie', { ...message, groupeId: G2 });
+    expect(rappels.messageModifie).not.toHaveBeenCalled();
+    serveur.socket.recevoir('message:modifie', message);
+    expect(rappels.messageModifie).toHaveBeenCalledWith(message);
+
     quitter();
     serveur.socket.recevoir('message:nouveau', message);
+    serveur.socket.recevoir('message:modifie', message);
     expect(rappels.messageRecu).toHaveBeenCalledTimes(1);
+    expect(rappels.messageModifie).toHaveBeenCalledTimes(1);
   });
 
   it('salon refusé (plus membre) : traité comme un retrait', async () => {

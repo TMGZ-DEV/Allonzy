@@ -131,4 +131,6 @@ export interface ExportDonnees {
     creeLe: string;
   }[];
   messages: { id: string; groupeId: string; contenu: string; creeLe: string }[];
+  /** Mes votes aux sondages (T03.4) : le sondage, l'option choisie et la date du dernier choix. */
+  votes: { messageId: string; groupeId: string; option: string; modifieLe: string }[];
 }

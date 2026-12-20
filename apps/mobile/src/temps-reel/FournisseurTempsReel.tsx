@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 
 import { URL_API } from '../config';
 import { cles } from '../donnees/cles';
-import { ajouterMessageAuCache } from '../donnees/requetes';
+import { ajouterMessageAuCache, remplacerMessageAuCache } from '../donnees/requetes';
 import { useSession } from '../session/session';
 import { ConnexionTempsReel, type FabriqueSocket, type RappelsTempsReel } from './connexion';
 
@@ -32,6 +32,10 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
     // Nouveau message : il s'ajoute à la conversation affichée, sans relecture.
     messageRecu: (message) => {
       ajouterMessageAuCache(cache, message);
+    },
+    // Sondage voté : ses résultats se mettent à jour dans la conversation affichée.
+    messageModifie: (message) => {
+      remplacerMessageAuCache(cache, message);
     },
   };
 }

@@ -1,4 +1,9 @@
-import { schemaEnvoiMessage, schemaIdentifiant, schemaLectureMessages } from '@allonzy/shared';
+import {
+  schemaEnvoiMessage,
+  schemaIdentifiant,
+  schemaLectureMessages,
+  schemaVoteSondage,
+} from '@allonzy/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -15,6 +20,7 @@ export const MESSAGES_PAR_IP = 600;
 export const LECTURES_PAR_IP = 1800;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
+const paramsVote = z.strictObject({ groupeId: schemaIdentifiant, messageId: schemaIdentifiant });
 
 /** Messagerie d'un groupe, réservée à ses membres actifs (montée à la racine de l'API). */
 export function routesMessages(
@@ -47,6 +53,25 @@ export function routesMessages(
     async (req, res) => {
       const { requete } = entrees(req, { params, requete: schemaLectureMessages });
       res.json(await service.lister(membreCourant(res).groupeId, requete.avant));
+    },
+  );
+
+  // Vote à un sondage (T03.4) : compté avec les envois, un vote est une écriture.
+  routes.put(
+    `${chemin}/:messageId/vote`,
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, messagesParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p, corps } = entrees(req, { params: paramsVote, corps: schemaVoteSondage });
+      res.json(
+        await service.voter(
+          membreCourant(res).groupeId,
+          utilisateurId(res),
+          p.messageId,
+          corps.optionId,
+        ),
+      );
     },
   );
 

@@ -90,6 +90,8 @@ export interface ApiSimulee {
   messages: Map<string, Message[]>;
   /** Contenus reçus par POST /groupes/:id/messages : [groupeId, contenu]. */
   messagesRecus: [string, string][];
+  /** Votes reçus par PUT /groupes/:id/messages/:messageId/vote : [messageId, optionId]. */
+  votesRecus: [string, string][];
   /**
    * Envoi de message en panne : POST /groupes/:id/messages répond 500, sans rien enregistrer
    * (`true`) ou après avoir enregistré le message (`'reponsePerdue'`) ; `'refus'` : 403, comme
@@ -136,6 +138,7 @@ export function simulerApi(): ApiSimulee {
   const corpsSuppression: unknown[] = [];
   const messages: ApiSimulee['messages'] = new Map();
   const messagesRecus: ApiSimulee['messagesRecus'] = [];
+  const votesRecus: ApiSimulee['votesRecus'] = [];
   const pseudosExistants = new Set<string>();
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
   const membres: ApiSimulee['membres'] = new Map();
@@ -437,9 +440,10 @@ export function simulerApi(): ApiSimulee {
           if (etat.messagerieEnPanne === 'refus') {
             return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
-          const { id, contenu } = JSON.parse(init?.body as string) as {
+          const { id, contenu, options } = JSON.parse(init?.body as string) as {
             id?: string;
             contenu: string;
+            options?: string[];
           };
           // Comme l'API : un nouvel essai avec le même identifiant renvoie le message enregistré.
           const deja = messages.get(groupeId)?.find((m) => m.id === id);
@@ -452,11 +456,51 @@ export function simulerApi(): ApiSimulee {
             creeLe: new Date().toISOString(),
             auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
           };
+          if (options) {
+            message.sondage = {
+              options: options.map((libelle, i) => ({
+                id: `00000000-0000-4000-a000-${String(messagesRecus.length * 10 + i).padStart(12, '0')}`,
+                libelle,
+                votants: [],
+              })),
+            };
+          }
           messages.set(groupeId, [...(messages.get(groupeId) ?? []), message]);
           if (etat.messagerieEnPanne === 'reponsePerdue') {
             return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Erreur interne.'));
           }
           return Promise.resolve(reponse(201, message));
+        }
+        const vote = /^\/groupes\/([^/]+)\/messages\/([^/]+)\/vote$/.exec(chemin);
+        if (vote && init?.method === 'PUT') {
+          const [, groupeId = '', messageId] = vote;
+          if (etat.messagerieEnPanne === true) {
+            return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Erreur interne.'));
+          }
+          const { optionId } = JSON.parse(init.body as string) as { optionId: string };
+          const sondage = messages.get(groupeId)?.find((m) => m.id === messageId);
+          if (!sondage?.sondage?.options.some((o) => o.id === optionId)) {
+            return Promise.resolve(erreur(404, 'SONDAGE_INTROUVABLE', 'Sondage introuvable.'));
+          }
+          votesRecus.push([messageId ?? '', optionId]);
+          // Comme l'API : un seul vote par membre, le nouveau remplace l'ancien.
+          const modifie: Message = {
+            ...sondage,
+            sondage: {
+              options: sondage.sondage.options.map((o) => ({
+                ...o,
+                votants: [
+                  ...o.votants.filter((v) => v !== ID_MOI),
+                  ...(o.id === optionId ? [ID_MOI] : []),
+                ],
+              })),
+            },
+          };
+          messages.set(
+            groupeId,
+            (messages.get(groupeId) ?? []).map((m) => (m.id === messageId ? modifie : m)),
+          );
+          return Promise.resolve(reponse(200, modifie));
         }
         const depense = /^\/groupes\/([^/]+)\/depenses$/.exec(chemin);
         if (depense) {
@@ -688,6 +732,7 @@ export function simulerApi(): ApiSimulee {
     },
     messages,
     messagesRecus,
+    votesRecus,
     get messagerieEnPanne() {
       return etat.messagerieEnPanne;
     },

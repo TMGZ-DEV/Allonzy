@@ -102,9 +102,17 @@ export {
   type Message,
   MESSAGE_MAX,
   MESSAGES_PAR_PAGE,
+  OPTION_SONDAGE_MAX,
+  remplacerMessage,
   schemaEnvoiMessage,
   schemaLectureMessages,
   schemaMessage,
+  schemaVoteSondage,
+  type Sondage,
+  SONDAGE_OPTIONS_MAX,
+  SONDAGE_OPTIONS_MIN,
+  voteDe,
+  type VoteSondage,
 } from './messages';
 export { PAYS } from './pays';
 export {

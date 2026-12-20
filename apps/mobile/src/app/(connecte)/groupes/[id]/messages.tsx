@@ -1,7 +1,7 @@
 import { MESSAGE_MAX, type Message, schemaEnvoiMessage } from '@allonzy/shared';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -14,8 +14,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ErreurClientApi } from '../../../../api';
 import { Bouton, EtatVide, Lien, Texte } from '../../../../composants';
-import { EtatRequete, useEnvoyerMessage, useMessages, useMoi } from '../../../../donnees';
+import {
+  EtatRequete,
+  messageErreur,
+  useEnvoyerMessage,
+  useMessages,
+  useMoi,
+  useVoterSondage,
+} from '../../../../donnees';
 import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
+import { CarteSondage } from '../../../../messages/CarteSondage';
+import { FormulaireSondage } from '../../../../messages/FormulaireSondage';
 import { useTheme } from '../../../../theme';
 
 /**
@@ -32,6 +41,13 @@ interface EnAttente {
 type ElementConversation =
   { type: 'message'; message: Message } | { type: 'attente'; attente: EnAttente };
 
+/** Vote en cours ou refusé, sur un seul sondage à la fois. */
+interface EtatVote {
+  messageId: string;
+  enCours: boolean;
+  erreur?: string;
+}
+
 /** Chargement des messages plus anciens, déclenché en remontant la conversation (T03.2). */
 interface Historique {
   /** D'autres messages précèdent ceux affichés. */
@@ -45,6 +61,8 @@ interface Historique {
  * Onglet Messages du groupe (T03.1, T03.2) : la conversation, les nouveaux messages en bas et
  * en direct (salon du groupe rejoint par les onglets), les plus anciens chargés en remontant,
  * puis la zone de saisie. Un message qui n'a pas pu partir reste affiché avec « Réessayer ».
+ * « Sondage » (T03.4) remplace la conversation par le formulaire de création ; les sondages s'y
+ * affichent en cartes où chacun vote, et leurs résultats se mettent à jour en direct.
  */
 export default function OngletMessages() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -53,7 +71,15 @@ export default function OngletMessages() {
   const messages = useMessages(id);
   const moiId = useMoi().data?.id;
   const { mutateAsync: envoyerMessage } = useEnvoyerMessage(id);
+  const { mutate: voterSondage } = useVoterSondage(id);
   const [saisie, setSaisie] = useState('');
+  const [creationSondage, setCreationSondage] = useState(false);
+  /**
+   * Dernier essai de publication du sondage : un nouvel essai identique reprend son identifiant
+   * (pas de double si la réponse s'est perdue) ; un sondage corrigé en prend un nouveau.
+   */
+  const essaiSondage = useRef<{ id: string; signature: string } | null>(null);
+  const [vote, setVote] = useState<EtatVote | null>(null);
   const [enAttente, setEnAttente] = useState<EnAttente[]>([]);
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = messages;
   const historique: Historique = {
@@ -108,6 +134,55 @@ export default function OngletMessages() {
     envoyer(attente.contenu, attente.cle);
   };
 
+  const voter = useCallback(
+    (messageId: string, optionId: string) => {
+      setVote({ messageId, enCours: true });
+      voterSondage(
+        { messageId, optionId },
+        {
+          onSuccess: () => {
+            setVote(null);
+          },
+          onError: (err) => {
+            setVote({ messageId, enCours: false, erreur: messageErreur(err) });
+          },
+        },
+      );
+    },
+    [voterSondage],
+  );
+
+  const publierSondage = async (sondage: { contenu: string; options: string[] }) => {
+    const signature = JSON.stringify(sondage);
+    if (essaiSondage.current?.signature !== signature) {
+      essaiSondage.current = { id: randomUUID(), signature };
+    }
+    try {
+      await envoyerMessage({ id: essaiSondage.current.id, ...sondage });
+    } catch (err) {
+      throw new Error(messageErreur(err));
+    }
+    essaiSondage.current = null;
+    setCreationSondage(false);
+  };
+
+  if (creationSondage) {
+    return (
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1, backgroundColor: theme.couleurs.fond, paddingTop: zones.top }}
+      >
+        <FormulaireSondage
+          onPublier={publierSondage}
+          onAnnuler={() => {
+            essaiSondage.current = null;
+            setCreationSondage(false);
+          }}
+        />
+      </KeyboardAvoidingView>
+    );
+  }
+
   /** Abandonne un message refusé ; son texte revient dans la zone de saisie si elle est vide. */
   const retirer = (attente: EnAttente) => {
     changerEtat(attente.cle, null);
@@ -141,6 +216,8 @@ export default function OngletMessages() {
                 enAttente={enAttente}
                 historique={historique}
                 moiId={moiId}
+                vote={vote}
+                onVoter={voter}
                 onReessayer={reessayer}
                 onRetirer={retirer}
               />
@@ -184,7 +261,14 @@ export default function OngletMessages() {
             },
           ]}
         />
-        {/* shortcut: libellé « Envoyer » en attendant l'icône Lucide de la maquette. */}
+        {/* shortcut: libellés en attendant les icônes Lucide de la maquette. */}
+        <Bouton
+          libelle="Sondage"
+          variante="contour"
+          onPress={() => {
+            setCreationSondage(true);
+          }}
+        />
         <Bouton libelle="Envoyer" onPress={soumettre} desactive={!lu.success} />
       </View>
     </KeyboardAvoidingView>
@@ -196,6 +280,8 @@ interface ConversationProps {
   enAttente: EnAttente[];
   historique: Historique;
   moiId: string | undefined;
+  vote: EtatVote | null;
+  onVoter: (messageId: string, optionId: string) => void;
   onReessayer: (attente: EnAttente) => void;
   onRetirer: (attente: EnAttente) => void;
 }
@@ -209,6 +295,8 @@ function Conversation({
   enAttente,
   historique,
   moiId,
+  vote,
+  onVoter,
   onReessayer,
   onRetirer,
 }: ConversationProps) {
@@ -235,8 +323,20 @@ function Conversation({
       onEndReachedThreshold={0.5}
       // Liste inversée : le pied s'affiche en haut, au-dessus du plus ancien message.
       ListFooterComponent={<DebutConversation historique={historique} />}
+      // Un vote change l'état affiché des cartes : la liste doit se redessiner.
+      extraData={vote}
       renderItem={({ item }) =>
-        item.type === 'message' ? (
+        item.type === 'message' && item.message.sondage ? (
+          <CarteSondage
+            message={{ ...item.message, sondage: item.message.sondage }}
+            moiId={moiId}
+            enCours={vote?.messageId === item.message.id && vote.enCours}
+            erreur={vote?.messageId === item.message.id ? vote.erreur : undefined}
+            onVoter={(optionId) => {
+              onVoter(item.message.id, optionId);
+            }}
+          />
+        ) : item.type === 'message' ? (
           <Bulle
             contenu={item.message.contenu}
             creeLe={item.message.creeLe}

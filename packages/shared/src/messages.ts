@@ -7,11 +7,28 @@ import { schemaIdentifiant, schemaInstantUtc } from './formats';
 export const MESSAGE_MAX = 2000;
 /** Messages renvoyés par page de GET /groupes/:groupeId/messages. */
 export const MESSAGES_PAR_PAGE = 50;
+/** Nombre d'options d'un sondage (T03.4). */
+export const SONDAGE_OPTIONS_MIN = 2;
+export const SONDAGE_OPTIONS_MAX = 6;
+/** Longueur maximale d'une option de sondage. */
+export const OPTION_SONDAGE_MAX = 100;
+
+/** Refuse le caractère nul, que PostgreSQL n'accepte pas dans un texte : 400 plutôt que 500. */
+const sansCaractereNul = (texte: string) => !texte.includes('\u0000');
+
+const schemaLibelleOption = z
+  .string('Écris une option')
+  .trim()
+  .min(1, 'Écris une option')
+  .max(OPTION_SONDAGE_MAX, `${String(OPTION_SONDAGE_MAX)} caractères au plus`)
+  .refine(sansCaractereNul, 'Caractère non autorisé');
 
 /**
  * Corps de POST /groupes/:groupeId/messages. Un message vide (ou fait d'espaces) est refusé.
  * `id` : UUID choisi par le client et repris au nouvel essai, pour qu'un envoi arrivé dont la
  * réponse s'est perdue ne soit pas enregistré deux fois. Absent : l'API en choisit un.
+ * `options` (T03.4) : le message devient un sondage, `contenu` en est la question ; de 2 à 6
+ * options, sans doublon (casse ignorée).
  */
 export const schemaEnvoiMessage = z.strictObject({
   id: schemaIdentifiant.optional(),
@@ -20,8 +37,16 @@ export const schemaEnvoiMessage = z.strictObject({
     .trim()
     .min(1, 'Écris un message')
     .max(MESSAGE_MAX, `${String(MESSAGE_MAX)} caractères au plus`)
-    // PostgreSQL refuse le caractère nul dans un texte : 400 plutôt qu'une erreur serveur.
-    .refine((texte) => !texte.includes('\u0000'), 'Caractère non autorisé'),
+    .refine(sansCaractereNul, 'Caractère non autorisé'),
+  options: z
+    .array(schemaLibelleOption, 'Liste d’options attendue')
+    .min(SONDAGE_OPTIONS_MIN, `${String(SONDAGE_OPTIONS_MIN)} options au moins`)
+    .max(SONDAGE_OPTIONS_MAX, `${String(SONDAGE_OPTIONS_MAX)} options au plus`)
+    .refine(
+      (options) => new Set(options.map((o) => o.toLocaleLowerCase('fr'))).size === options.length,
+      'Deux options sont identiques',
+    )
+    .optional(),
 });
 export type EnvoiMessage = z.input<typeof schemaEnvoiMessage>;
 
@@ -35,8 +60,40 @@ export const schemaMessage = z.object({
   contenu: z.string().min(1).max(MESSAGE_MAX),
   creeLe: schemaInstantUtc,
   auteur: z.object({ utilisateurId: schemaIdentifiant, pseudo: z.string() }),
+  /**
+   * Présent si le message est un sondage (T03.4) : ses options dans l'ordre, chacune avec les
+   * membres qui l'ont choisie. Mêmes données pour tous : `votants` dit aussi qui a voté quoi.
+   */
+  sondage: z
+    .object({
+      options: z
+        .array(
+          z.object({
+            id: schemaIdentifiant,
+            libelle: z.string().min(1).max(OPTION_SONDAGE_MAX),
+            votants: z.array(schemaIdentifiant),
+          }),
+        )
+        .min(SONDAGE_OPTIONS_MIN)
+        .max(SONDAGE_OPTIONS_MAX),
+    })
+    .optional(),
 });
 export type Message = z.infer<typeof schemaMessage>;
+export type Sondage = NonNullable<Message['sondage']>;
+
+/**
+ * Corps de PUT /groupes/:groupeId/messages/:messageId/vote (T03.4) : l'option choisie. Un nouveau
+ * vote remplace le précédent ; la réponse est le sondage à jour, diffusé par `message:modifie`.
+ */
+export const schemaVoteSondage = z.strictObject({ optionId: schemaIdentifiant });
+export type VoteSondage = z.infer<typeof schemaVoteSondage>;
+
+/** Option choisie par un utilisateur dans un sondage, ou `null` s'il n'a pas voté. */
+export function voteDe(sondage: Sondage, utilisateurId: string | undefined): string | null {
+  if (!utilisateurId) return null;
+  return sondage.options.find((o) => o.votants.includes(utilisateurId))?.id ?? null;
+}
 
 /**
  * Paramètres de requête de GET /groupes/:groupeId/messages (T03.2). `avant` : identifiant d'un
@@ -65,4 +122,9 @@ export function ajouterMessage(messages: readonly Message[], message: Message): 
   return liste.sort((a, b) =>
     a.creeLe === b.creeLe ? a.id.localeCompare(b.id) : a.creeLe < b.creeLe ? -1 : 1,
   );
+}
+
+/** Remplace un message déjà présent (sondage voté, T03.4) ; absent, la liste est rendue telle quelle. */
+export function remplacerMessage(messages: readonly Message[], message: Message): Message[] {
+  return messages.map((m) => (m.id === message.id ? message : m));
 }

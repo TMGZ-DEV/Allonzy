@@ -202,6 +202,11 @@ export function diffuserMessage(io: ServeurTempsReel, message: Message) {
   io.to(salonGroupe(message.groupeId)).emit('message:nouveau', message);
 }
 
+/** Diffuse un message modifié (sondage voté, T03.4) au salon de son groupe, comme un nouveau. */
+export function diffuserModification(io: ServeurTempsReel, message: Message) {
+  io.to(salonGroupe(message.groupeId)).emit('message:modifie', message);
+}
+
 /** Coupe toutes les connexions d'un utilisateur (sessions fermées par un nouveau mot de passe). */
 export function fermerConnexions(io: ServeurTempsReel, utilisateurId: string) {
   io.in(salonUtilisateur(utilisateurId)).disconnectSockets(true);

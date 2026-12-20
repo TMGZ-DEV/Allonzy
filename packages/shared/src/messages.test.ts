@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { ajouterMessage, type Message, MESSAGE_MAX, schemaEnvoiMessage } from './messages';
+import {
+  ajouterMessage,
+  type Message,
+  type Sondage,
+  MESSAGE_MAX,
+  OPTION_SONDAGE_MAX,
+  remplacerMessage,
+  schemaEnvoiMessage,
+  schemaMessage,
+  schemaVoteSondage,
+  voteDe,
+} from './messages';
 
 const message = (id: string, creeLe: string): Message => ({
   id,
@@ -56,5 +67,69 @@ describe('ajouterMessage', () => {
 
   it('ne double pas un message déjà présent', () => {
     expect(ajouterMessage([a, b], a)).toHaveLength(2);
+  });
+});
+
+describe('sondage (T03.4)', () => {
+  const sondage = (options: unknown) =>
+    schemaEnvoiMessage.safeParse({ contenu: 'Resto ?', options });
+
+  it('accepte une question et 2 à 6 options, espaces retirés', () => {
+    expect(schemaEnvoiMessage.parse({ contenu: 'Resto ?', options: [' Pizza ', 'Sushi'] })).toEqual(
+      {
+        contenu: 'Resto ?',
+        options: ['Pizza', 'Sushi'],
+      },
+    );
+    expect(sondage(['a', 'b', 'c', 'd', 'e', 'f']).success).toBe(true);
+  });
+
+  it('refuse moins de 2 ou plus de 6 options', () => {
+    expect(sondage(['Pizza']).success).toBe(false);
+    expect(sondage([]).success).toBe(false);
+    expect(sondage(['a', 'b', 'c', 'd', 'e', 'f', 'g']).success).toBe(false);
+  });
+
+  it('refuse une option vide, trop longue, en double ou avec un caractère nul', () => {
+    expect(sondage(['Pizza', '  ']).success).toBe(false);
+    expect(sondage(['Pizza', 'a'.repeat(OPTION_SONDAGE_MAX + 1)]).success).toBe(false);
+    expect(sondage(['Pizza', 'pizza ']).success).toBe(false);
+    expect(sondage(['Pizza', 'Su\u0000shi']).success).toBe(false);
+  });
+
+  it('le vote ne porte qu’une option, et rien d’autre', () => {
+    const optionId = '00000000-0000-4000-8000-0000000000c1';
+    expect(schemaVoteSondage.parse({ optionId })).toEqual({ optionId });
+    expect(schemaVoteSondage.safeParse({ optionId: 'x' }).success).toBe(false);
+    expect(schemaVoteSondage.safeParse({ optionId, utilisateurId: optionId }).success).toBe(false);
+  });
+
+  const moi = '00000000-0000-4000-8000-000000000001';
+  const resultats: Sondage = {
+    options: [
+      { id: '00000000-0000-4000-8000-0000000000c1', libelle: 'Pizza', votants: [] },
+      { id: '00000000-0000-4000-8000-0000000000c2', libelle: 'Sushi', votants: [moi] },
+    ],
+  };
+  const avecSondage: Message = {
+    ...message('00000000-0000-4000-8000-00000000000a', '2026-12-19T10:00:00.000Z'),
+    sondage: resultats,
+  };
+
+  it('voteDe rend l’option choisie, ou null', () => {
+    expect(schemaMessage.parse(avecSondage)).toEqual(avecSondage);
+    expect(voteDe(resultats, moi)).toBe('00000000-0000-4000-8000-0000000000c2');
+    expect(voteDe(resultats, '00000000-0000-4000-8000-000000000002')).toBeNull();
+    expect(voteDe(resultats, undefined)).toBeNull();
+  });
+
+  it('remplacerMessage met à jour le sondage sans toucher aux autres', () => {
+    const autre = message('00000000-0000-4000-8000-00000000000b', '2026-12-19T10:01:00.000Z');
+    const ancien = {
+      ...avecSondage,
+      sondage: { options: resultats.options.map((o) => ({ ...o, votants: [] })) },
+    };
+    expect(remplacerMessage([ancien, autre], avecSondage)).toEqual([avecSondage, autre]);
+    expect(remplacerMessage([autre], avecSondage)).toEqual([autre]);
   });
 });
