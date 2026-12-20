@@ -5,7 +5,7 @@ import { EtatRequete, useListeCommune, useTirerPourRafraichir } from '../../../d
 
 /**
  * Liste commune du groupe (T06.3) : la même pour tous ses membres, ouverte depuis l'onglet Plus.
- * shortcut: vide tant que l'ajout d'éléments (T06.1) n'existe pas.
+ * shortcut: vide tant que l'ajout d'éléments (T06.1, #28) n'existe pas.
  */
 export default function EcranListeCommune() {
   const { id } = useLocalSearchParams<{ id: string }>();
