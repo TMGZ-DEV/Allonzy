@@ -138,6 +138,8 @@ export interface ApiSimulee {
   ajoutsPhotos: AjoutPhotoGalerie[];
   /** Refus imposé à chaque POST /groupes/:id/photos (ex. 400 PHOTO_INVALIDE) ; sinon 201. */
   refusAjoutPhoto?: { statut: number; code: string; message: string };
+  /** Corps reçus par PUT /groupes/:id/activites/:activiteId : [groupeId, activiteId, corps]. */
+  activitesModifiees: [string, string, CreationActivite][];
   /** Retraits reçus par DELETE /groupes/:id/activites/:activiteId : [groupeId, activiteId]. */
   activitesSupprimees: [string, string][];
   /** Suppressions reçues par DELETE /groupes/:id/propositions/:propositionId : [groupeId, propositionId]. */
@@ -215,6 +217,7 @@ export function simulerApi(): ApiSimulee {
   const disponibilitesRecues: ApiSimulee['disponibilitesRecues'] = [];
   const disponibilitesRetirees: ApiSimulee['disponibilitesRetirees'] = [];
   const propositionsSupprimees: ApiSimulee['propositionsSupprimees'] = [];
+  const activitesModifiees: ApiSimulee['activitesModifiees'] = [];
   const activitesSupprimees: ApiSimulee['activitesSupprimees'] = [];
   const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
   const suppressions: string[] = [];
@@ -799,6 +802,7 @@ export function simulerApi(): ApiSimulee {
             auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
             creeLe: new Date().toISOString(),
             peutSupprimer: true,
+            peutModifier: true,
           };
           const triees = [...(activites.get(groupeId) ?? []), creee].sort((x, y) =>
             `${x.date} ${x.heure}`.localeCompare(`${y.date} ${y.heure}`),
@@ -877,6 +881,44 @@ export function simulerApi(): ApiSimulee {
             liste.filter((d) => d.id !== disponibiliteId),
           );
           return Promise.resolve(reponse(204));
+        }
+        const modificationActivite = /^\/groupes\/([^/]+)\/activites\/([^/]+)$/.exec(chemin);
+        if (modificationActivite && init?.method === 'PUT') {
+          const groupeId = modificationActivite[1] ?? '';
+          const activiteId = modificationActivite[2] ?? '';
+          const liste = activites.get(groupeId) ?? [];
+          const visee = liste.find((a) => a.id === activiteId);
+          if (!visee) {
+            return Promise.resolve(
+              erreur(404, 'ACTIVITE_INTROUVABLE', 'Cette activité n’est plus au calendrier.'),
+            );
+          }
+          if (!visee.peutModifier) {
+            return Promise.resolve(
+              erreur(
+                403,
+                'ACTIVITE_NON_MODIFIABLE',
+                'Seul l’auteur de l’activité ou l’administrateur peut la modifier.',
+              ),
+            );
+          }
+          const recu = JSON.parse(init.body as string) as CreationActivite;
+          activitesModifiees.push([groupeId, activiteId, recu]);
+          const modifiee: Activite = {
+            ...visee,
+            titre: recu.titre,
+            date: recu.date,
+            heure: recu.heure,
+            lieu: recu.lieu ?? null,
+            description: recu.description ?? null,
+          };
+          activites.set(
+            groupeId,
+            liste
+              .map((a) => (a.id === activiteId ? modifiee : a))
+              .sort((x, y) => `${x.date} ${x.heure}`.localeCompare(`${y.date} ${y.heure}`)),
+          );
+          return Promise.resolve(reponse(200, modifiee));
         }
         const retraitActivite = /^\/groupes\/([^/]+)\/activites\/([^/]+)$/.exec(chemin);
         if (retraitActivite && init?.method === 'DELETE') {
@@ -1193,6 +1235,7 @@ export function simulerApi(): ApiSimulee {
       etat.refusRetraitElement = valeur;
     },
     propositionsSupprimees,
+    activitesModifiees,
     activitesSupprimees,
     photosGalerie,
     depotsPhotos,

@@ -415,9 +415,7 @@ describe.skipIf(!url)('calendrier commun d’un groupe (allonzy_test)', () => {
       (await request(app).put(`/api/v1/groupes/${g}/activites/${id}`).send(corps)).status,
     ).toBe(401);
     expect(code(await modifier(auteur.jeton, g, 'pas-un-uuid', corps))).toBe('ENTREE_INVALIDE');
-    expect(code(await modifier(auteur.jeton, g, randomUUID(), corps))).toBe(
-      'ACTIVITE_INTROUVABLE',
-    );
+    expect(code(await modifier(auteur.jeton, g, randomUUID(), corps))).toBe('ACTIVITE_INTROUVABLE');
     const enBase = await prisma.activiteCalendrier.findUnique({ where: { id } });
     expect(enBase?.titre).toBe(BASE.titre);
   });

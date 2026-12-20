@@ -117,6 +117,7 @@ function JourCalendrier({
   jour: string;
   activites: Activite[];
 }) {
+  const router = useRouter();
   const moiId = useMoi().data?.id;
   const retrait = useSupprimerActivite(groupeId);
   return (
@@ -134,6 +135,15 @@ function JourCalendrier({
           <Texte variante="legende" couleur="texteSecondaire">
             {`Ajoutée par ${a.auteur.utilisateurId === moiId ? 'toi' : a.auteur.pseudo}`}
           </Texte>
+          {a.peutModifier ? (
+            <Bouton
+              libelle="Modifier"
+              variante="secondaire"
+              onPress={() => {
+                router.push(`/modifier-activite/${groupeId}/${a.id}`);
+              }}
+            />
+          ) : null}
           <SuppressionConfirmee
             autorisee={a.peutSupprimer}
             libelle="Retirer"

@@ -19,6 +19,7 @@ import {
   type Message,
   remplacerMessage,
   type VoteSondage,
+  type ModificationActivite,
   type ModificationDepense,
   type ModificationProfil,
   type NouveauRemboursement,
@@ -363,6 +364,20 @@ export function useCreerActivite(groupeId: string) {
   return useMutation({
     mutationFn: (activite: CreationActivite) => api.creerActivite(groupeId, activite),
     onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.activites(groupeId) }),
+  });
+}
+
+/**
+ * Modification d'une activité (T08.3) : le calendrier est relu, même en cas d'échec (une activité
+ * retirée entre-temps par un autre membre disparaît alors de l'écran).
+ */
+export function useModifierActivite(groupeId: string, activiteId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (activite: ModificationActivite) =>
+      api.modifierActivite(groupeId, activiteId, activite),
+    onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.activites(groupeId) }),
   });
 }
 

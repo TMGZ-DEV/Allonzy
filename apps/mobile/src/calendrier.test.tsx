@@ -1,4 +1,4 @@
-// Calendrier commun (T08.1, T08.2) dans l'onglet Agenda du groupe : vraies routes, API simulée.
+// Calendrier commun (T08.1, T08.2, T08.3) dans l'onglet Agenda du groupe : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -55,6 +55,7 @@ describe('Calendrier commun', () => {
       auteur: { utilisateurId: SAM, pseudo: 'sam' },
       creeLe: '2026-12-01T10:00:00.000Z',
       peutSupprimer: true,
+      peutModifier: true,
     });
     api.activites.set('groupe-1', [
       activite('a-1', '2027-04-03', '10:00', 'Musée Ghibli'),
@@ -169,6 +170,7 @@ describe('Calendrier commun', () => {
       auteur: { utilisateurId: SAM, pseudo: 'sam' },
       creeLe: '2026-12-01T10:00:00.000Z',
       peutSupprimer,
+      peutModifier: peutSupprimer,
     });
 
     it('demande une confirmation, puis retire l’activité du calendrier', async () => {
@@ -218,6 +220,95 @@ describe('Calendrier commun', () => {
       ).toBeTruthy();
       expect(screen.getByText('10:00 · Onsen')).toBeTruthy();
       expect(api.activitesSupprimees).toEqual([]);
+    });
+  });
+
+  describe('modification d’une activité', () => {
+    const activite = (peutModifier: boolean) => ({
+      id: 'a-1',
+      titre: 'Musée Ghibli',
+      date: '2027-04-03',
+      heure: '10:00',
+      lieu: 'Mitaka',
+      description: 'Billets achetés',
+      auteur: { utilisateurId: SAM, pseudo: 'sam' },
+      creeLe: '2026-12-01T10:00:00.000Z',
+      peutSupprimer: peutModifier,
+      peutModifier,
+    });
+
+    it('ouvre le formulaire prérempli, puis affiche l’activité modifiée à sa nouvelle date', async () => {
+      api.activites.set('groupe-1', [activite(true)]);
+      await ouvrirCalendrier();
+      await fireEvent.press(await screen.findByText('Modifier'));
+      expect(await screen.findByText('Modifier l’activité')).toBeTruthy();
+      expect(screen.getByLabelText('Titre').props.value).toBe('Musée Ghibli');
+      expect(screen.getByLabelText('Date').props.value).toBe('03/04/2027');
+      expect(screen.getByLabelText('Heure').props.value).toBe('10:00');
+      expect(screen.getByLabelText('Lieu (facultatif)').props.value).toBe('Mitaka');
+
+      await fireEvent.changeText(screen.getByLabelText('Titre'), 'Musée national');
+      await fireEvent.changeText(screen.getByLabelText('Date'), '4/4/2027');
+      await fireEvent.changeText(screen.getByLabelText('Heure'), '15h30');
+      await fireEvent.changeText(screen.getByLabelText('Lieu (facultatif)'), 'Ueno');
+      await fireEvent.press(screen.getByText('Enregistrer les modifications'));
+
+      expect(await screen.findByText('15:30 · Musée national')).toBeTruthy();
+      expect(screen.getByText('dim. 4 avr. 2027')).toBeTruthy();
+      expect(screen.getByText('Ueno')).toBeTruthy();
+      expect(screen.queryByText('10:00 · Musée Ghibli')).toBeNull();
+      expect(api.activitesModifiees).toEqual([
+        [
+          'groupe-1',
+          'a-1',
+          {
+            titre: 'Musée national',
+            date: '2027-04-04',
+            heure: '15:30',
+            lieu: 'Ueno',
+            description: 'Billets achetés',
+          },
+        ],
+      ]);
+    });
+
+    it('applique les règles de la création avant d’envoyer', async () => {
+      api.activites.set('groupe-1', [activite(true)]);
+      await renderRouter(routes, { initialUrl: '/modifier-activite/groupe-1/a-1' });
+      await fireEvent.changeText(await screen.findByLabelText('Titre'), '  ');
+      await fireEvent.changeText(screen.getByLabelText('Date'), '31/02/2027');
+      await fireEvent.changeText(screen.getByLabelText('Heure'), '25:00');
+      await fireEvent.press(screen.getByText('Enregistrer les modifications'));
+      expect(await screen.findByText('Donne un titre à l’activité')).toBeTruthy();
+      expect(screen.getByText('Date au format JJ/MM/AAAA')).toBeTruthy();
+      expect(screen.getByText('Heure au format HH:MM')).toBeTruthy();
+      expect(api.activitesModifiees).toEqual([]);
+    });
+
+    it('ne propose la modification qu’à qui en a le droit', async () => {
+      api.activites.set('groupe-1', [activite(false)]);
+      await ouvrirCalendrier();
+      expect(await screen.findByText('10:00 · Musée Ghibli')).toBeTruthy();
+      expect(screen.queryByText('Modifier')).toBeNull();
+    });
+
+    it('affiche le refus de l’API sans quitter le formulaire', async () => {
+      api.activites.set('groupe-1', [activite(true)]);
+      await renderRouter(routes, { initialUrl: '/modifier-activite/groupe-1/a-1' });
+      await screen.findByLabelText('Titre');
+      api.activites.set('groupe-1', [activite(false)]);
+      await fireEvent.press(screen.getByText('Enregistrer les modifications'));
+      expect(
+        await screen.findByText(
+          'Seul l’auteur de l’activité ou l’administrateur peut la modifier.',
+        ),
+      ).toBeTruthy();
+      expect(api.activitesModifiees).toEqual([]);
+    });
+
+    it('signale une activité qui n’est plus au calendrier', async () => {
+      await renderRouter(routes, { initialUrl: '/modifier-activite/groupe-1/a-9' });
+      expect(await screen.findByText('Activité introuvable')).toBeTruthy();
     });
   });
 });

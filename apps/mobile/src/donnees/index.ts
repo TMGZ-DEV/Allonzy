@@ -15,6 +15,7 @@ export {
   useCreerProfil,
   useActivites,
   useCreerActivite,
+  useModifierActivite,
   useSupprimerActivite,
   useAjouterDisponibilite,
   useCreneaux,
