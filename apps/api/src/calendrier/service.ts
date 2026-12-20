@@ -105,9 +105,14 @@ export class ServiceCalendrier {
         'Seul l’auteur de l’activité ou l’administrateur peut la modifier.',
       );
     }
-    // updateMany filtré par le groupe : une activité retirée entre-temps donne 404, pas 500.
+    // updateMany filtré par le groupe (et l'auteur, hors administrateur) : une activité retirée
+    // entre-temps donne 404, pas 500, et le droit vérifié plus haut tient au moment de l'écriture.
     const { count } = await this.prisma.activiteCalendrier.updateMany({
-      where: { id: activiteId, groupeId },
+      where: {
+        id: activiteId,
+        groupeId,
+        ...(lecteur.admin ? {} : { auteurId: lecteur.utilisateurId }),
+      },
       data: { titre, date: new Date(`${date}T00:00:00Z`), heure, lieu, description },
     });
     const modifiee =
