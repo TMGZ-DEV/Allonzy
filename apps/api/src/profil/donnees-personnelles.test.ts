@@ -180,7 +180,30 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       ]);
       await depense(autre.id, [[autre.id, 500]]); // sans moi : absente de l'export
       await prisma.message.create({ data: { groupeId: g.id, auteurId: moi.id, contenu: 'Salut' } });
-      await prisma.message.create({ data: { groupeId: g.id, auteurId: autre.id, contenu: 'Yo' } });
+      const sondage = await prisma.message.create({
+        data: {
+          groupeId: g.id,
+          auteurId: autre.id,
+          contenu: 'Resto ?',
+          optionsSondage: {
+            create: [
+              { libelle: 'Pizza', position: 0 },
+              { libelle: 'Sushi', position: 1 },
+            ],
+          },
+        },
+        select: {
+          id: true,
+          optionsSondage: { select: { id: true }, orderBy: { position: 'asc' } },
+        },
+      });
+      await prisma.voteSondage.create({
+        data: {
+          messageId: sondage.id,
+          utilisateurId: moi.id,
+          optionId: sondage.optionsSondage[1]!.id,
+        },
+      });
 
       const res = await request(app)
         .get('/api/v1/profil/export')
@@ -216,6 +239,9 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       );
       expect(donnees.depenses).toHaveLength(2);
       expect(donnees.messages).toEqual([expect.objectContaining({ contenu: 'Salut' })]);
+      expect(donnees.votes).toEqual([
+        { messageId: sondage.id, groupeId: g.id, option: 'Sushi', modifieLe: expect.any(String) },
+      ]);
     });
 
     it('exige d’être connecté, refuse les paramètres et un compte supprimé', async () => {

@@ -45,4 +45,6 @@ export interface EvenementsServeur {
   'groupe:ajoute': (corps: SalonGroupe) => void;
   /** Nouveau message dans un groupe dont le client a rejoint le salon (T03.1). */
   'message:nouveau': (message: Message) => void;
+  /** Message modifié dans un groupe dont le client a rejoint le salon : vote à un sondage (T03.4). */
+  'message:modifie': (message: Message) => void;
 }

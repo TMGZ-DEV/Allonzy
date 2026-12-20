@@ -67,6 +67,7 @@ model Utilisateur {
   depensesCreees Depense[]               @relation("DepensesCreees")
   participations Participation[]
   messages       Message[]
+  votesSondage   VoteSondage[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -231,6 +232,41 @@ model Message {
   groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
   auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
 
+  /// Sondage (T03.4) : un message qui a des options est un sondage, sa question est `contenu`.
+  optionsSondage OptionSondage[]
+  votesSondage   VoteSondage[]
+
   @@index([groupeId, creeLe])
   @@index([auteurId])
+}
+
+/// Option de réponse d'un sondage (T03.4) : de 2 à 6 par sondage, dans l'ordre `position`.
+model OptionSondage {
+  id        String @id @default(uuid()) @db.Uuid
+  messageId String @db.Uuid
+  libelle   String @db.VarChar(100)
+  position  Int    @db.SmallInt
+
+  message Message       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  votes   VoteSondage[]
+
+  @@unique([messageId, position])
+  /// Cible de la clé étrangère composée des votes : un vote ne vise qu'une option de son sondage.
+  @@unique([id, messageId])
+}
+
+/// Vote d'un membre à un sondage (T03.4) : un seul par personne, modifiable.
+model VoteSondage {
+  messageId     String   @db.Uuid
+  utilisateurId String   @db.Uuid
+  optionId      String   @db.Uuid
+  modifieLe     DateTime @updatedAt @db.Timestamptz(3)
+
+  message     Message       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  option      OptionSondage @relation(fields: [optionId, messageId], references: [id, messageId], onDelete: Cascade)
+  utilisateur Utilisateur   @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, utilisateurId])
+  @@index([optionId])
+  @@index([utilisateurId])
 }

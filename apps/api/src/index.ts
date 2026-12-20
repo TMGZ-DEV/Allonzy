@@ -33,6 +33,7 @@ import { creerSuiviPlantages, surveillerProcessus } from './plantages';
 import {
   creerTempsReel,
   diffuserMessage,
+  diffuserModification,
   fermerConnexions,
   retirerDuGroupe,
   type ServeurTempsReel,
@@ -134,6 +135,14 @@ try {
             if (tempsReel.io) diffuserMessage(tempsReel.io, message);
           } catch (err) {
             logger.error({ err, messageId: message.id }, 'diffusion du message en échec');
+          }
+        },
+        surModification: (message) => {
+          // Le vote est déjà enregistré : même règle que pour un nouveau message.
+          try {
+            if (tempsReel.io) diffuserModification(tempsReel.io, message);
+          } catch (err) {
+            logger.error({ err, messageId: message.id }, 'diffusion du sondage en échec');
           }
         },
       });

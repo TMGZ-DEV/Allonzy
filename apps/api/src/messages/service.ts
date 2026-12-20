@@ -10,6 +10,15 @@ const SELECTION = {
   contenu: true,
   creeLe: true,
   auteur: { select: { id: true, pseudo: true } },
+  // Sondage (T03.4) : des votes, seulement qui a choisi quelle option.
+  optionsSondage: {
+    select: {
+      id: true,
+      libelle: true,
+      votes: { select: { utilisateurId: true }, orderBy: { modifieLe: 'asc' } },
+    },
+    orderBy: { position: 'asc' },
+  },
 } as const;
 
 interface MessageLu {
@@ -18,21 +27,34 @@ interface MessageLu {
   contenu: string;
   creeLe: Date;
   auteur: { id: string; pseudo: string };
+  optionsSondage: { id: string; libelle: string; votes: { utilisateurId: string }[] }[];
 }
 
 function versMessage(m: MessageLu): Message {
-  return {
+  const message: Message = {
     id: m.id,
     groupeId: m.groupeId,
     contenu: m.contenu,
     creeLe: m.creeLe.toISOString(),
     auteur: { utilisateurId: m.auteur.id, pseudo: m.auteur.pseudo },
   };
+  if (m.optionsSondage.length > 0) {
+    message.sondage = {
+      options: m.optionsSondage.map((o) => ({
+        id: o.id,
+        libelle: o.libelle,
+        votants: o.votes.map((v) => v.utilisateurId),
+      })),
+    };
+  }
+  return message;
 }
 
 export interface OptionsMessages {
   /** Diffuse un message envoyé aux membres connectés du groupe (salon Socket.IO). */
   surMessage?: (message: Message) => void;
+  /** Diffuse un message modifié (vote à un sondage, T03.4) aux membres connectés du groupe. */
+  surModification?: (message: Message) => void;
 }
 
 /**
@@ -52,12 +74,20 @@ export class ServiceMessages {
   async envoyer(
     groupeId: string,
     auteurId: string,
-    envoi: { id?: string; contenu: string },
+    envoi: { id?: string; contenu: string; options?: string[] },
   ): Promise<Message> {
     let cree: MessageLu;
     try {
       cree = await this.prisma.message.create({
-        data: { id: envoi.id, groupeId, auteurId, contenu: envoi.contenu },
+        data: {
+          id: envoi.id,
+          groupeId,
+          auteurId,
+          contenu: envoi.contenu,
+          optionsSondage: envoi.options && {
+            create: envoi.options.map((libelle, position) => ({ libelle, position })),
+          },
+        },
         select: SELECTION,
       });
     } catch (err) {
@@ -68,13 +98,59 @@ export class ServiceMessages {
         where: { id: envoi.id },
         select: SELECTION,
       });
-      if (existant?.groupeId === groupeId && existant.auteur.id === auteurId) {
+      // Même message renvoyé : même groupe, même auteur et même nature (sondage ou non).
+      if (
+        existant?.groupeId === groupeId &&
+        existant.auteur.id === auteurId &&
+        existant.optionsSondage.length > 0 === Boolean(envoi.options)
+      ) {
         return versMessage(existant);
       }
       throw new ErreurApi(409, 'IDENTIFIANT_PRIS', 'Cet identifiant de message est déjà pris.');
     }
     const message = versMessage(cree);
     this.options.surMessage?.(message);
+    return message;
+  }
+
+  /**
+   * Vote d'un membre à un sondage du groupe (T03.4) : un seul vote par personne, un nouveau vote
+   * remplace le précédent. Rend puis diffuse le sondage à jour. Sondage ou option inconnus dans
+   * ce groupe : 404, sans dire s'ils existent ailleurs.
+   */
+  async voter(
+    groupeId: string,
+    utilisateurId: string,
+    messageId: string,
+    optionId: string,
+  ): Promise<Message> {
+    const option = await this.prisma.optionSondage.findFirst({
+      where: { id: optionId, messageId, message: { groupeId } },
+      select: { id: true },
+    });
+    if (!option) {
+      throw new ErreurApi(404, 'SONDAGE_INTROUVABLE', 'Sondage ou option introuvable.');
+    }
+    const vote = {
+      where: { messageId_utilisateurId: { messageId, utilisateurId } },
+      create: { messageId, utilisateurId, optionId },
+      update: { optionId },
+    };
+    try {
+      await this.prisma.voteSondage.upsert(vote);
+    } catch (err) {
+      // Deux premiers votes simultanés du même membre : le second devient une modification.
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
+        throw err;
+      }
+      await this.prisma.voteSondage.upsert(vote);
+    }
+    const lu = await this.prisma.message.findUniqueOrThrow({
+      where: { id: messageId },
+      select: SELECTION,
+    });
+    const message = versMessage(lu);
+    this.options.surModification?.(message);
     return message;
   }
 
