@@ -93,6 +93,16 @@ describe('chargerConfig', () => {
     );
   });
 
+  it('valide la version minimale de l’app', () => {
+    expect(chargerConfig(BASE).APP_VERSION_MINIMALE).toBeUndefined();
+    expect(chargerConfig({ ...BASE, APP_VERSION_MINIMALE: '0.2.0' }).APP_VERSION_MINIMALE).toBe(
+      '0.2.0',
+    );
+    expect(() => chargerConfig({ ...BASE, APP_VERSION_MINIMALE: 'v1' })).toThrow(
+      'APP_VERSION_MINIMALE',
+    );
+  });
+
   it('lit la liste des origines CORS et refuse un joker ou un chemin', () => {
     expect(
       chargerConfig({

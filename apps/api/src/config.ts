@@ -1,4 +1,4 @@
-import { analyserDsn } from '@allonzy/shared';
+import { analyserDsn, schemaVersionApp } from '@allonzy/shared';
 import { z } from 'zod';
 
 /** Origine exacte (schéma http(s), hôte, port éventuel), sans chemin ni joker « * ». */
@@ -45,6 +45,8 @@ const schemaConfig = z.object({
   S3_BUCKET: z.string().min(3).optional(),
   S3_ACCESS_KEY_ID: z.string().min(1).optional(),
   S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  // Version minimale de l'app (mise à jour obligatoire, T16.3) : absente, toutes les versions passent.
+  APP_VERSION_MINIMALE: schemaVersionApp.optional(),
   // Adresse web des liens d'invitation (`<URL_LIENS>/invitation/<code>`), servie par cette API.
   // Absente : liens directs vers l'app (allonzy://), sans page de repli.
   // Origine seule : les fichiers d'association (/.well-known) ne valent qu'à la racine du domaine.

@@ -60,6 +60,29 @@ async function seConnecter(ecranAttendu = 'Mes groupes') {
 }
 
 describe('Navigation', () => {
+  it('bloque l’app sur « Mise à jour nécessaire » quand l’API refuse sa version', async () => {
+    const versionEnvoyee: (string | undefined)[] = [];
+    global.fetch = jest.fn<typeof fetch>((_entree, init) => {
+      versionEnvoyee.push((init?.headers as Record<string, string>)['X-Allonzy-Version']);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            erreur: { code: 'MISE_A_JOUR_REQUISE', message: 'Mets l’app à jour.' },
+          }),
+          { status: 426 },
+        ),
+      );
+    });
+    await renderRouter(routes, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByText('Continuer avec un e-mail'));
+    await remplir('lea@exemple.fr', MOT_DE_PASSE);
+    await fireEvent.press(screen.getByText('Se connecter'));
+
+    expect(await screen.findByText('Mise à jour nécessaire')).toBeTruthy();
+    expect(screen.queryByText('Se connecter')).toBeNull();
+    expect(versionEnvoyee).toEqual(['0.1.0']);
+  });
+
   it('renvoie à l’accueil sans session, avec le nom et la version', async () => {
     await renderRouter(routes, { initialUrl: '/' });
 

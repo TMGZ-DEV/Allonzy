@@ -165,4 +165,38 @@ describe('ClientApi', () => {
     await expect(echec).rejects.toBeInstanceOf(ErreurClientApi);
     await expect(echec).rejects.toMatchObject({ code: 'RESEAU' });
   });
+
+  it('envoie sa version et prévient quand l’API exige une mise à jour', async () => {
+    const fetchFn = jest.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            erreur: { code: 'MISE_A_JOUR_REQUISE', message: 'Mets l’app à jour.' },
+          }),
+          { status: 426 },
+        ),
+      ),
+    );
+    const client = new ClientApi(URL, stockageMemoire(), fetchFn, '0.1.0');
+    const requise = jest.fn();
+    client.quandMiseAJourRequise(requise);
+
+    await expect(client.connecter({ email: 'a@b.fr', motDePasse: 'x' })).rejects.toMatchObject({
+      statut: 426,
+      code: 'MISE_A_JOUR_REQUISE',
+    });
+    expect(requise).toHaveBeenCalledTimes(1);
+    const entetes = fetchFn.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    expect(entetes['X-Allonzy-Version']).toBe('0.1.0');
+  });
+
+  it('autre erreur : pas de demande de mise à jour', async () => {
+    const { client } = await clientConnecte();
+    const requise = jest.fn();
+    client.quandMiseAJourRequise(requise);
+    await expect(client.connecter({ email: 'a@b.fr', motDePasse: 'faux' })).rejects.toBeInstanceOf(
+      ErreurClientApi,
+    );
+    expect(requise).not.toHaveBeenCalled();
+  });
 });

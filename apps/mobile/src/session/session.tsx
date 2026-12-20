@@ -16,6 +16,8 @@ import { invitationEnAttente } from '../invitation/attente';
 export interface Session {
   /** Client de l'API de la session : les requêtes de `donnees/` passent par lui. */
   client: ClientApi;
+  /** Vrai quand l'API a refusé cette version de l'app (T16.3) : l'app doit être mise à jour. */
+  miseAJourRequise: boolean;
   /** Vrai tant que la session stockée n'a pas été vérifiée au démarrage. */
   chargement: boolean;
   connecte: boolean;
@@ -63,11 +65,15 @@ export interface FournisseurSessionProps {
 /** État de connexion partagé par la navigation, adossé aux jetons du client API. */
 export function FournisseurSession({ children, client = clientApi }: FournisseurSessionProps) {
   const [chargement, setChargement] = useState(true);
+  const [miseAJourRequise, setMiseAJourRequise] = useState(false);
   const [connecte, setConnecte] = useState(false);
   const [utilisateur, setUtilisateur] = useState<UtilisateurConnecte | null>(null);
 
   useEffect(() => {
     let actif = true;
+    client.quandMiseAJourRequise(() => {
+      if (actif) setMiseAJourRequise(true);
+    });
     client.quandSessionPerdue(() => {
       // Comme à la déconnexion : l'invitation gardée ne doit pas servir au compte suivant.
       void invitationEnAttente.oublier().catch(() => undefined);
@@ -91,6 +97,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
   const session = useMemo<Session>(
     () => ({
       client,
+      miseAJourRequise,
       chargement,
       connecte,
       utilisateur,
@@ -149,7 +156,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
         setUtilisateur(null);
       },
     }),
-    [chargement, connecte, utilisateur, client],
+    [chargement, connecte, utilisateur, client, miseAJourRequise],
   );
   return <ContexteSession.Provider value={session}>{children}</ContexteSession.Provider>;
 }

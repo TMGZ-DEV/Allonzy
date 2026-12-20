@@ -3,6 +3,9 @@
     "name": "Allonzy",
     "slug": "allonzy",
     "version": "0.1.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",

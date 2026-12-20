@@ -1,7 +1,7 @@
 import { type ErrorBoundaryProps, Stack } from 'expo-router';
 import { useEffect } from 'react';
 
-import { Chargement, Ecran, EtatErreur } from '../composants';
+import { Chargement, Ecran, EtatErreur, EtatVide } from '../composants';
 import { FournisseurDonnees } from '../donnees';
 import { FournisseurSession, useSession } from '../session/session';
 import { FournisseurTempsReel } from '../temps-reel';
@@ -52,7 +52,18 @@ export default function Racine() {
 
 /** Attend la vérification de la session stockée avant de choisir la pile. */
 function Navigation() {
-  const { chargement } = useSession();
+  const { chargement, miseAJourRequise } = useSession();
+  // Mise à jour obligatoire (T16.3) : l'API refuse cette version, rien d'autre n'est utilisable.
+  if (miseAJourRequise) {
+    return (
+      <Ecran>
+        <EtatVide
+          titre="Mise à jour nécessaire"
+          message="Cette version d’Allonzy n’est plus prise en charge. Installe la dernière version depuis l’App Store ou Google Play pour continuer."
+        />
+      </Ecran>
+    );
+  }
   if (chargement) {
     return (
       <Ecran>

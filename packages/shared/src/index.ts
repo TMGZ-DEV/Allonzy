@@ -156,3 +156,9 @@ export {
   envoyerPlantage,
   nettoyerTexte,
 } from './plantages';
+export {
+  CODE_MISE_A_JOUR_REQUISE,
+  comparerVersions,
+  ENTETE_VERSION_APP,
+  schemaVersionApp,
+} from './version-app';
