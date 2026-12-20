@@ -284,4 +284,24 @@ describe.skipIf(!url)('propositions d’activité d’un groupe (allonzy_test)',
     expect(code(await supprimer(a.jeton, g, id).expect(404))).toBe('PROPOSITION_INTROUVABLE');
     expect(code(await supprimer(a.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
   });
+
+  it('limite les suppressions par IP, avec un compteur distinct de celui des créations', async () => {
+    const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(routesPropositions(new ServicePropositions(prisma), prisma, jetonsAcces, 1));
+    });
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const [id1, id2] = [await proposer(a, g, 'Un'), await proposer(a, g, 'Deux')];
+    const supprimerLimite = (id: string) =>
+      request(limitee)
+        .delete(`/api/v1/groupes/${g}/propositions/${id}`)
+        .set('Authorization', `Bearer ${a.jeton}`);
+    const creation = await request(limitee)
+      .post(`/api/v1/groupes/${g}/propositions`)
+      .set('Authorization', `Bearer ${a.jeton}`)
+      .send({ titre: 'Trois' });
+    expect(creation.status).toBe(201);
+    expect((await supprimerLimite(id1)).status).toBe(204);
+    expect(code(await supprimerLimite(id2).expect(429))).toBe('TROP_DE_TENTATIVES');
+  });
 });

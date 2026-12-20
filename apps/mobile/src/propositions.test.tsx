@@ -138,7 +138,7 @@ describe('Propositions d’activité', () => {
       expect(screen.queryByText('Supprimer')).toBeNull();
     });
 
-    it('affiche l’erreur de l’API et relit la liste si la proposition n’existe plus', async () => {
+    it('relit la liste si la proposition a déjà été supprimée par un autre membre', async () => {
       api.propositions.set('groupe-1', [proposition('p-1', 'Onsen', true)]);
       await renderRouter(routes, { initialUrl: '/groupes/groupe-1/agenda' });
       await fireEvent.press(await screen.findByText('Supprimer'));
@@ -146,6 +146,22 @@ describe('Propositions d’activité', () => {
       api.propositions.set('groupe-1', []);
       await fireEvent.press(screen.getByText('Oui, supprimer'));
       expect(await screen.findByText('Aucune proposition')).toBeTruthy();
+      expect(api.propositionsSupprimees).toEqual([]);
+    });
+
+    it('affiche le refus de l’API et garde la proposition', async () => {
+      api.propositions.set('groupe-1', [proposition('p-1', 'Onsen', true)]);
+      await renderRouter(routes, { initialUrl: '/groupes/groupe-1/agenda' });
+      await fireEvent.press(await screen.findByText('Supprimer'));
+      // Droits retirés entre-temps (l'API simulée refuse alors la suppression).
+      api.propositions.set('groupe-1', [proposition('p-1', 'Onsen', false)]);
+      await fireEvent.press(screen.getByText('Oui, supprimer'));
+      expect(
+        await screen.findByText(
+          'Seul l’auteur de la proposition ou l’administrateur peut la supprimer.',
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText('Onsen')).toBeTruthy();
       expect(api.propositionsSupprimees).toEqual([]);
     });
   });
