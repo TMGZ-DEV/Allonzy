@@ -13,6 +13,10 @@ import type { ServiceListes } from './service';
 export const ECRITURES_LISTE_PAR_IP = 120;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
+const paramsElement = z.strictObject({
+  groupeId: schemaIdentifiant,
+  elementId: schemaIdentifiant,
+});
 
 /** Liste commune d'un groupe et ses éléments, réservés à ses membres actifs (montés à la racine de l'API). */
 export function routesListes(
@@ -41,6 +45,19 @@ export function routesListes(
     async (req, res) => {
       const { corps } = entrees(req, { params, corps: schemaAjoutElement });
       res.status(201).json(await service.ajouter(membreCourant(res).groupeId, corps));
+    },
+  );
+
+  // Tout membre actif peut retirer un élément, comme il peut en ajouter (T06.2).
+  routes.delete(
+    '/groupes/:groupeId/liste/elements/:elementId',
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p } = entrees(req, { params: paramsElement });
+      await service.retirer(membreCourant(res).groupeId, p.elementId);
+      res.status(204).end();
     },
   );
 
