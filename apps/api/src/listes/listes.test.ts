@@ -318,6 +318,25 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
     expect(code(await envoi().expect(429))).toBe('TROP_DE_TENTATIVES');
   });
 
+  it('limite le nombre de retraits par IP', async () => {
+    const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(routesListes(new ServiceListes(prisma), prisma, jetonsAcces, 1));
+    });
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const [pain, lait] = [
+      (await ajouter(a.jeton, g, { libelle: 'Pain' })).body as ElementListe,
+      (await ajouter(a.jeton, g, { libelle: 'Lait' })).body as ElementListe,
+    ];
+    const envoi = (elementId: string) =>
+      request(limitee)
+        .delete(`/api/v1/groupes/${g}/liste/elements/${elementId}`)
+        .set('Authorization', `Bearer ${a.jeton}`);
+    await envoi(pain.id).expect(204);
+    expect(code(await envoi(lait.id).expect(429))).toBe('TROP_DE_TENTATIVES');
+    expect(await prisma.elementListe.count({ where: { id: lait.id } })).toBe(1);
+  });
+
   it('supprime les éléments avec la liste de leur groupe', async () => {
     const a = await utilisateur();
     const g = await groupe([a]);

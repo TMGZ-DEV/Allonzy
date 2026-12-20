@@ -23,7 +23,7 @@ function versElement(e: { id: string; libelle: string; creeLe: Date }): ElementL
   return { ...e, creeLe: e.creeLe.toISOString() };
 }
 
-/** Liste commune d’un groupe (T06.3) et ses éléments (T06.1, T06.2). L'appartenance au groupe est vérifiée par la route. */
+/** Liste commune d'un groupe (T06.3) et ses éléments (T06.1, T06.2). L'appartenance au groupe est vérifiée par la route. */
 export class ServiceListes {
   constructor(
     private readonly prisma: PrismaClient,

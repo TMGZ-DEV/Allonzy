@@ -85,7 +85,8 @@ function Elements({ groupeId, elements }: { groupeId: string; elements: ElementD
         </Texte>
       ) : null}
       {elements.map((e) => {
-        const enCours = retrait.isPending && retrait.variables === e.id;
+        // Un retrait à la fois : `variables` ne garde que le dernier élément visé.
+        const enCours = retrait.isPending;
         return (
           <ElementListe
             key={e.id}
