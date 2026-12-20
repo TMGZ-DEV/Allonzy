@@ -5,6 +5,7 @@ import type {
   Depense,
   EnvoiMessage,
   ListeDepenses,
+  ListeCommune,
   ListeMessages,
   ListePropositions,
   Message,
@@ -278,6 +279,13 @@ export class ClientApi {
       `/groupes/${encodeURIComponent(groupeId)}/messages/${encodeURIComponent(messageId)}/vote`,
       { methode: 'PUT', corps: vote, authentifie: true },
     );
+  }
+
+  /** Liste commune du groupe, la même pour tous ses membres (T06.3). Réservé aux membres. */
+  listeCommune(groupeId: string): Promise<ListeCommune> {
+    return this.requete<ListeCommune>(`/groupes/${encodeURIComponent(groupeId)}/liste`, {
+      authentifie: true,
+    });
   }
 
   /** Propositions d'activité du groupe, la plus récente d'abord. Réservé aux membres. */

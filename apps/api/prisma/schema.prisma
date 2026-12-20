@@ -105,6 +105,7 @@ model Groupe {
   depenses     Depense[]
   messages     Message[]
   propositions PropositionActivite[]
+  liste        ListeCommune?
 }
 
 model Membre {
@@ -290,4 +291,13 @@ model PropositionActivite {
 
   @@index([groupeId, creeLe])
   @@index([auteurId])
+}
+
+/// Liste commune d'un groupe (T06.3) : une seule par groupe, créée à sa première lecture.
+model ListeCommune {
+  id       String   @id @default(uuid()) @db.Uuid
+  groupeId String   @unique @db.Uuid
+  creeLe   DateTime @default(now()) @db.Timestamptz(3)
+
+  groupe Groupe @relation(fields: [groupeId], references: [id], onDelete: Cascade)
 }

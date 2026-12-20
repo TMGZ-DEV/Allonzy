@@ -536,6 +536,16 @@ export function simulerApi(): ApiSimulee {
           depenses.set(groupeId, [creee, ...(depenses.get(groupeId) ?? [])]);
           return Promise.resolve(reponse(201, creee));
         }
+        const demandeListe = /^\/groupes\/([^/]+)\/liste$/.exec(chemin);
+        if (demandeListe && (init?.method ?? 'GET') === 'GET') {
+          const groupeId = demandeListe[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          return Promise.resolve(
+            reponse(200, { id: `liste-${groupeId}`, groupeId, creeLe: '2026-04-01T08:00:00.000Z' }),
+          );
+        }
         const demandePropositions = /^\/groupes\/([^/]+)\/propositions$/.exec(chemin);
         if (demandePropositions) {
           const groupeId = demandePropositions[1] ?? '';

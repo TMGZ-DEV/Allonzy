@@ -23,6 +23,7 @@ export {
   useVoterSondage,
   useExporterDonnees,
   useGenererInvitation,
+  useListeCommune,
   useMembres,
   useMesGroupes,
   useMessages,
