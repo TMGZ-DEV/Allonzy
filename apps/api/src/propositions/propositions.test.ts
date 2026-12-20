@@ -190,4 +190,19 @@ describe.skipIf(!url)('propositions d’activité d’un groupe (allonzy_test)',
     expect(code(await lister(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
     expect(await prisma.propositionActivite.count({ where: { groupeId: g } })).toBe(0);
   });
+
+  it('limite le nombre de créations par IP', async () => {
+    const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(routesPropositions(new ServicePropositions(prisma), prisma, jetonsAcces, 1));
+    });
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const envoi = () =>
+      request(limitee)
+        .post(`/api/v1/groupes/${g}/propositions`)
+        .set('Authorization', `Bearer ${a.jeton}`)
+        .send({ titre: 'Bowling' });
+    expect((await envoi()).status).toBe(201);
+    expect(code(await envoi().expect(429))).toBe('TROP_DE_TENTATIVES');
+  });
 });
