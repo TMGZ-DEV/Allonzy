@@ -1,6 +1,7 @@
-import type { PointCarte } from '@allonzy/shared';
+import type { PointCarte, PointTrace } from '@allonzy/shared';
 import { useMemo, useState } from 'react';
 import { Image, Linking, PanResponder, Pressable, View } from 'react-native';
+import Svg, { Polyline } from 'react-native-svg';
 
 import { Texte } from '../composants';
 import { useTheme } from '../theme';
@@ -36,14 +37,17 @@ export interface CarteTuilesProps {
   /** Clé du point touché (`cleDuPoint`), mis en avant. */
   selection: string | null;
   onSelection: (point: PointCarte) => void;
+  /** Tracés des trajets entre activités (T10.2), dessinés sous les marqueurs. */
+  traces?: PointTrace[][];
 }
 
 /**
  * Carte OpenStreetMap des activités (T10.1), sans dépendance : tuiles en images, un marqueur par
- * point (activité du calendrier en couleur primaire, proposition en secondaire). Cadrée d'abord
- * sur tous les points ; se déplace au doigt, se zoome par les boutons « + » et « − ».
+ * point (activité du calendrier en couleur primaire, proposition en secondaire), tracés des
+ * trajets (T10.2) en SVG sous les marqueurs. Cadrée d'abord sur tous les points ; se déplace au
+ * doigt, se zoome par les boutons « + » et « − ».
  */
-export function CarteTuiles({ points, selection, onSelection }: CarteTuilesProps) {
+export function CarteTuiles({ points, selection, onSelection, traces = [] }: CarteTuilesProps) {
   const theme = useTheme();
   const hauteur = theme.tailles.hauteurCarte;
   const [largeur, setLargeur] = useState(0);
@@ -137,6 +141,38 @@ export function CarteTuiles({ points, selection, onSelection }: CarteTuilesProps
             />
           ))
         : null}
+      {vue && centre && traces.length > 0 ? (
+        <Svg
+          testID="carte-trajets"
+          width={largeur}
+          height={hauteur}
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, top: 0 }}
+        >
+          {traces.map((trace, i) => (
+            <Polyline
+              key={String(i)}
+              points={trace
+                .map(([latitude, longitude]) => {
+                  const p = positionDansVue(
+                    { latitude, longitude },
+                    centre,
+                    vue.zoom,
+                    largeur,
+                    hauteur,
+                  );
+                  return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+                })
+                .join(' ')}
+              fill="none"
+              stroke={theme.couleurs.primaire}
+              strokeWidth={theme.tailles.traitEpais * 2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
+        </Svg>
+      ) : null}
       {vue && centre
         ? points.map((point, i) => {
             const p = positionDansVue(point, centre, vue.zoom, largeur, hauteur);

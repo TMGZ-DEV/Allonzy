@@ -150,8 +150,12 @@ export {
   type CarteGroupe,
   type ElementSansPosition,
   type PointCarte,
+  type PointTrace,
   type RaisonSansPosition,
+  type RaisonTrajetIncalcule,
   type SourceCarte,
+  type Trajet,
+  type TrajetsGroupe,
 } from './carte';
 export {
   type AjoutDisponibilite,

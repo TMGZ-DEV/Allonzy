@@ -1,4 +1,10 @@
-import type { CarteGroupe, ElementSansPosition, PointCarte, SourceCarte } from '@allonzy/shared';
+import type {
+  CarteGroupe,
+  ElementSansPosition,
+  PointCarte,
+  RaisonSansPosition,
+  SourceCarte,
+} from '@allonzy/shared';
 
 import type { PrismaClient } from '../base';
 import { ErreurGeocodage, type Geocodeur, type Position } from './geocodeur';
@@ -28,6 +34,10 @@ interface Element {
   description: string | null;
 }
 
+/** Élément avec sa position, ou la raison pour laquelle il n'en a pas. */
+export type ElementLocalise = Element &
+  ({ position: Position; raison: null } | { position: null; raison: RaisonSansPosition });
+
 /** Résultat du géocodage d'une clé : position, introuvable (null) ou pas encore connu (absent). */
 type Resolutions = Map<string, Position | null>;
 
@@ -43,6 +53,35 @@ export class ServiceCarte {
   ) {}
 
   async carte(groupeId: string): Promise<CarteGroupe> {
+    const points: PointCarte[] = [];
+    const sansPosition: ElementSansPosition[] = [];
+    for (const e of await this.localiser(groupeId, true)) {
+      const { position, raison, lieu, ...reste } = e;
+      if (position !== null && lieu !== null) {
+        points.push({ ...reste, lieu, ...position });
+      } else {
+        sansPosition.push({
+          source: e.source,
+          id: e.id,
+          titre: e.titre,
+          lieu,
+          raison: raison ?? 'en-attente',
+        });
+      }
+    }
+    return { points, sansPosition };
+  }
+
+  /**
+   * Activités du calendrier dans l'ordre chronologique, avec leur position ou la raison de son
+   * absence (trajets, T10.2). Géocode au passage, comme la carte, les lieux pas encore connus.
+   */
+  activitesLocalisees(groupeId: string): Promise<ElementLocalise[]> {
+    return this.localiser(groupeId, false);
+  }
+
+  /** Activités (ordre chronologique) puis, si demandé, propositions (plus récentes d'abord). */
+  private async localiser(groupeId: string, avecPropositions: boolean): Promise<ElementLocalise[]> {
     // Le groupe existe : la route vient de vérifier l'adhésion.
     const groupe = await this.prisma.groupe.findUniqueOrThrow({
       where: { id: groupeId },
@@ -54,11 +93,13 @@ export class ServiceCarte {
         orderBy: [{ date: 'asc' }, { heure: 'asc' }, { creeLe: 'asc' }, { id: 'asc' }],
         select: { id: true, titre: true, date: true, heure: true, lieu: true, description: true },
       }),
-      this.prisma.propositionActivite.findMany({
-        where: { groupeId },
-        orderBy: [{ creeLe: 'desc' }, { id: 'desc' }],
-        select: { id: true, titre: true, lieu: true, description: true },
-      }),
+      avecPropositions
+        ? this.prisma.propositionActivite.findMany({
+            where: { groupeId },
+            orderBy: [{ creeLe: 'desc' }, { id: 'desc' }],
+            select: { id: true, titre: true, lieu: true, description: true },
+          })
+        : [],
     ]);
     const elements: Element[] = [
       ...activites.map((a) => ({
@@ -82,23 +123,15 @@ export class ServiceCarte {
     }
     const resolutions = await this.resoudre(cles, groupe.paysCode);
 
-    const points: PointCarte[] = [];
-    const sansPosition: ElementSansPosition[] = [];
-    for (const { lieu, ...e } of elements) {
-      const resolution = lieu === null ? null : resolutions.get(cleLieu(groupe.paysCode, lieu));
-      if (lieu !== null && resolution) {
-        points.push({ ...e, lieu, ...resolution });
-      } else {
-        sansPosition.push({
-          source: e.source,
-          id: e.id,
-          titre: e.titre,
-          lieu,
-          raison: lieu === null ? 'sans-lieu' : resolution === null ? 'introuvable' : 'en-attente',
-        });
-      }
-    }
-    return { points, sansPosition };
+    return elements.map((e) => {
+      const resolution = e.lieu === null ? null : resolutions.get(cleLieu(groupe.paysCode, e.lieu));
+      if (e.lieu !== null && resolution) return { ...e, position: resolution, raison: null };
+      return {
+        ...e,
+        position: null,
+        raison: e.lieu === null ? 'sans-lieu' : resolution === null ? 'introuvable' : 'en-attente',
+      };
+    });
   }
 
   /** Lit le cache, puis géocode quelques lieux inconnus ; s'arrête à la première panne du service. */

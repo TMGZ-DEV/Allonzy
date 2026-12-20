@@ -60,5 +60,6 @@ export {
   useSupprimerDepense,
   useSupprimerProposition,
   useTirerPourRafraichir,
+  useTrajets,
   useTransfererAdmin,
 } from './requetes';

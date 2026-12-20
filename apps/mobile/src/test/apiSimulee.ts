@@ -2,6 +2,7 @@
 import {
   type CreationDepense,
   type CarteGroupe,
+  type TrajetsGroupe,
   type Activite,
   type AjoutDisponibilite,
   type Disponibilite,
@@ -124,6 +125,8 @@ export interface ApiSimulee {
   activitesRecues: [string, CreationActivite][];
   /** Carte de chaque groupe (T10.1) ; absente : carte vide. */
   cartes: Map<string, CarteGroupe>;
+  /** Trajets de chaque groupe (T10.2) ; absents : aucun trajet. */
+  trajets: Map<string, TrajetsGroupe>;
   /** Disponibilités des membres de chaque groupe, dans l'ordre chronologique (T09.1). */
   disponibilites: Map<string, Disponibilite[]>;
   /** Corps reçus par POST /groupes/:id/disponibilites : [groupeId, corps]. */
@@ -240,6 +243,7 @@ export function simulerApi(): ApiSimulee {
   const activites: ApiSimulee['activites'] = new Map();
   const activitesRecues: ApiSimulee['activitesRecues'] = [];
   const cartes: ApiSimulee['cartes'] = new Map();
+  const trajets: ApiSimulee['trajets'] = new Map();
   const disponibilites: ApiSimulee['disponibilites'] = new Map();
   const disponibilitesRecues: ApiSimulee['disponibilitesRecues'] = [];
   const disponibilitesRetirees: ApiSimulee['disponibilitesRetirees'] = [];
@@ -969,6 +973,14 @@ export function simulerApi(): ApiSimulee {
             reponse(200, cartes.get(groupeId) ?? { points: [], sansPosition: [] }),
           );
         }
+        const demandeTrajets = /^\/groupes\/([^/]+)\/trajets$/.exec(chemin);
+        if (demandeTrajets && (init?.method ?? 'GET') === 'GET') {
+          const groupeId = demandeTrajets[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          return Promise.resolve(reponse(200, trajets.get(groupeId) ?? { trajets: [] }));
+        }
         const demandeCreneaux = /^\/groupes\/([^/]+)\/disponibilites\/creneaux$/.exec(chemin);
         if (demandeCreneaux && (init?.method ?? 'GET') === 'GET') {
           const groupeId = demandeCreneaux[1] ?? '';
@@ -1379,6 +1391,7 @@ export function simulerApi(): ApiSimulee {
     activites,
     activitesRecues,
     cartes,
+    trajets,
     disponibilites,
     disponibilitesRecues,
     disponibilitesRetirees,

@@ -1,7 +1,7 @@
 // Carte des activités du groupe (T10.1), ouverte depuis l'onglet Plus : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
-import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
 import type { LayoutChangeEvent } from 'react-native';
 
@@ -156,5 +156,89 @@ describe('Carte des activités', () => {
     await ouvrir();
     expect(await screen.findByText('Aucun lieu sur la carte')).toBeTruthy();
     expect(screen.getByText('Repas')).toBeTruthy();
+  });
+  it('trace les trajets entre activités et affiche distance, durée ou la raison d’un échec', async () => {
+    const activite = (id: string, titre: string, latitude: number, longitude: number) => ({
+      source: 'activite' as const,
+      id,
+      titre,
+      lieu: titre,
+      date: '2027-04-03',
+      heure: '10:00',
+      description: null,
+      latitude,
+      longitude,
+    });
+    api.cartes.set('groupe-1', {
+      points: [
+        activite('a-1', 'Kyoto', 35.01, 135.76),
+        activite('a-2', 'Nara', 34.68, 135.8),
+        activite('a-3', 'Okinawa', 26.21, 127.68),
+      ],
+      sansPosition: [
+        { source: 'activite', id: 'a-4', titre: 'Repas', lieu: null, raison: 'sans-lieu' },
+      ],
+    });
+    api.trajets.set('groupe-1', {
+      trajets: [
+        {
+          depuisId: 'a-1',
+          versId: 'a-2',
+          calcule: true,
+          distanceMetres: 45_600,
+          dureeSecondes: 3_900,
+          trace: [
+            [35.01, 135.76],
+            [34.68, 135.8],
+          ],
+        },
+        { depuisId: 'a-2', versId: 'a-3', calcule: false, raison: 'sans-itineraire' },
+        { depuisId: 'a-3', versId: 'a-4', calcule: false, raison: 'lieu-manquant' },
+      ],
+    });
+    await ouvrir();
+    await poserLargeur();
+    expect(await screen.findByTestId('carte-trajets')).toBeTruthy();
+    expect(screen.getByText('Trajets')).toBeTruthy();
+    expect(screen.getByText('Kyoto → Nara')).toBeTruthy();
+    expect(screen.getByText('45,6 km · 1 h 05 en voiture')).toBeTruthy();
+    expect(screen.getByText('Aucun itinéraire par la route entre ces deux lieux')).toBeTruthy();
+    expect(screen.getByText('Okinawa → Repas')).toBeTruthy();
+    expect(
+      screen.getByText('Trajet non calculé : un des deux lieux n’est pas sur la carte'),
+    ).toBeTruthy();
+  });
+  it('signale des trajets indisponibles et permet de réessayer', async () => {
+    api.cartes.set('groupe-1', {
+      points: [
+        {
+          source: 'activite',
+          id: 'a-1',
+          titre: 'Kyoto',
+          lieu: 'Kyoto',
+          date: '2027-04-03',
+          heure: '10:00',
+          description: null,
+          latitude: 35.01,
+          longitude: 135.76,
+        },
+      ],
+      sansPosition: [],
+    });
+    const fetchNormal = api.fetch;
+    let enPanne = true;
+    global.fetch = (entree: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      enPanne && new Request(entree).url.endsWith('/trajets')
+        ? Promise.resolve(new Response('{}', { status: 503 }))
+        : fetchNormal(entree, init);
+    await ouvrir();
+    expect(await screen.findByText(/^Trajets indisponibles/, {}, { timeout: 5000 })).toBeTruthy();
+
+    enPanne = false;
+    api.trajets.set('groupe-1', { trajets: [] });
+    await fireEvent.press(screen.getByText('Réessayer'));
+    await waitFor(() => {
+      expect(screen.queryByText(/^Trajets indisponibles/)).toBeNull();
+    });
   });
 });

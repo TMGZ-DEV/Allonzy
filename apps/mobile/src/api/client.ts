@@ -1,6 +1,7 @@
 import { CODE_MISE_A_JOUR_REQUISE, ENTETE_VERSION_APP } from '@allonzy/shared';
 import type {
   CarteGroupe,
+  TrajetsGroupe,
   Activite,
   AjoutDisponibilite,
   CreationActivite,
@@ -468,6 +469,13 @@ export class ClientApi {
   /** Carte des activités et propositions du groupe (T10.1). Réservé aux membres. */
   carte(groupeId: string): Promise<CarteGroupe> {
     return this.requete<CarteGroupe>(`/groupes/${encodeURIComponent(groupeId)}/carte`, {
+      authentifie: true,
+    });
+  }
+
+  /** Trajets entre activités consécutives du calendrier (T10.2). Réservé aux membres. */
+  trajets(groupeId: string): Promise<TrajetsGroupe> {
+    return this.requete<TrajetsGroupe>(`/groupes/${encodeURIComponent(groupeId)}/trajets`, {
       authentifie: true,
     });
   }
