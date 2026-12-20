@@ -205,9 +205,9 @@ describe('meilleursCreneaux, comparé au calcul naïf', () => {
         return dispo(`M${String(m)}`, jour(debut), jour(debut + (2 + (m % 3)) * 86_400_000));
       }),
     ).flat();
-    const avant = performance.now();
+    const avant = Date.now();
     expect(meilleursCreneaux(dispos, 2, '2027-01-01')).toHaveLength(CRENEAUX_MAX);
-    expect(performance.now() - avant).toBeLessThan(500);
+    expect(Date.now() - avant).toBeLessThan(500);
   });
 });
 
