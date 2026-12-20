@@ -1,4 +1,4 @@
-// Tests de la création et de la liste des propositions d'activité (T05.1) sur la base de test (voir test/base-de-test.ts).
+// Tests de la création, de la liste (T05.1) et de la suppression (T05.2) des propositions d'activité sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import { type ListePropositions, type Proposition, PSEUDO_ANCIEN_MEMBRE } from '@allonzy/shared';
@@ -95,6 +95,18 @@ describe.skipIf(!url)('propositions d’activité d’un groupe (allonzy_test)',
     request(app)
       .get(`/api/v1/groupes/${groupeId}/propositions`)
       .set('Authorization', `Bearer ${jeton}`);
+
+  const supprimer = (jeton: string, groupeId: string, propositionId: string) =>
+    request(app)
+      .delete(`/api/v1/groupes/${groupeId}/propositions/${propositionId}`)
+      .set('Authorization', `Bearer ${jeton}`);
+
+  /** Crée une proposition et renvoie son identifiant. */
+  async function proposer(compte: Compte, groupeId: string, titre = 'Plage'): Promise<string> {
+    const res = await creer(compte.jeton, groupeId, { titre });
+    expect(res.status).toBe(201);
+    return (res.body as Proposition).id;
+  }
 
   it('crée une proposition avec titre, description et lieu, signée par son auteur', async () => {
     const a = await utilisateur();
@@ -204,5 +216,72 @@ describe.skipIf(!url)('propositions d’activité d’un groupe (allonzy_test)',
         .send({ titre: 'Bowling' });
     expect((await envoi()).status).toBe(201);
     expect(code(await envoi().expect(429))).toBe('TROP_DE_TENTATIVES');
+  });
+
+  it('laisse l’auteur supprimer sa proposition, qui disparaît pour tous les membres', async () => {
+    const [admin, a, b] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, a, b]);
+    const garde = await proposer(admin, g, 'Garde');
+    const id = await proposer(a, g, 'Erreur');
+
+    expect((await supprimer(a.jeton, g, id)).status).toBe(204);
+    for (const lecteur of [admin, a, b]) {
+      const { propositions } = (await lister(lecteur.jeton, g)).body as ListePropositions;
+      expect(propositions.map((p) => p.id)).toEqual([garde]);
+    }
+  });
+
+  it('laisse l’administrateur supprimer la proposition d’un autre membre', async () => {
+    const [admin, a] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, a]);
+    const id = await proposer(a, g);
+    expect((await supprimer(admin.jeton, g, id)).status).toBe(204);
+    expect(await prisma.propositionActivite.count({ where: { id } })).toBe(0);
+  });
+
+  it('indique à chaque lecteur s’il peut supprimer la proposition', async () => {
+    const [admin, a, b] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, a, b]);
+    const creee = (await creer(a.jeton, g, { titre: 'Opéra' })).body as Proposition;
+    expect(creee.peutSupprimer).toBe(true);
+    const vu = async (c: Compte) =>
+      ((await lister(c.jeton, g)).body as ListePropositions).propositions[0]?.peutSupprimer;
+    expect([await vu(admin), await vu(a), await vu(b)]).toEqual([true, true, false]);
+  });
+
+  it('refuse la suppression à un autre membre, un ancien membre ou un étranger au groupe', async () => {
+    const [admin, a, b, etranger, parti] = [
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+    ];
+    const g = await groupe([admin, a, b], [parti]);
+    const id = await proposer(a, g);
+    expect(code(await supprimer(b.jeton, g, id).expect(403))).toBe('PROPOSITION_NON_SUPPRIMABLE');
+    for (const intrus of [etranger, parti]) {
+      expect(code(await supprimer(intrus.jeton, g, id))).toBe('ACCES_REFUSE');
+    }
+    const sansJeton = await request(app).delete(`/api/v1/groupes/${g}/propositions/${id}`);
+    expect(sansJeton.status).toBe(401);
+    expect(await prisma.propositionActivite.count({ where: { id } })).toBe(1);
+  });
+
+  it('ne supprime pas, par un autre groupe, une proposition qui n’en fait pas partie', async () => {
+    const [admin, a] = [await utilisateur(), await utilisateur()];
+    const [g1, g2] = [await groupe([a]), await groupe([admin])];
+    const id = await proposer(a, g1);
+    expect(code(await supprimer(admin.jeton, g2, id).expect(404))).toBe('PROPOSITION_INTROUVABLE');
+    expect(await prisma.propositionActivite.count({ where: { id } })).toBe(1);
+  });
+
+  it('répond 404 pour une proposition déjà supprimée et refuse un identifiant invalide', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const id = await proposer(a, g);
+    expect((await supprimer(a.jeton, g, id)).status).toBe(204);
+    expect(code(await supprimer(a.jeton, g, id).expect(404))).toBe('PROPOSITION_INTROUVABLE');
+    expect(code(await supprimer(a.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
   });
 });
