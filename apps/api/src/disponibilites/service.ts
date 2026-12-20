@@ -42,7 +42,7 @@ function versDisponibilite(d: DisponibiliteLue): Disponibilite {
   };
 }
 
-/** Disponibilités des membres d'un groupe (T09.1). L'appartenance au groupe est vérifiée par la route. */
+/** Disponibilités des membres d'un groupe (T09.1, T09.2). L'appartenance au groupe est vérifiée par la route. */
 export class ServiceDisponibilites {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -86,5 +86,34 @@ export class ServiceDisponibilites {
       select: SELECTION,
     });
     return { disponibilites: disponibilites.map(versDisponibilite) };
+  }
+
+  /**
+   * Retire une disponibilité de son auteur (T09.2) : 404 si elle n'est pas (ou plus) dans le
+   * groupe, 403 si elle appartient à un autre membre, administrateur compris.
+   */
+  async retirer(groupeId: string, disponibiliteId: string, utilisateurId: string): Promise<void> {
+    const existante = await this.prisma.disponibilite.findFirst({
+      where: { id: disponibiliteId, groupeId },
+      select: { utilisateurId: true },
+    });
+    if (!existante) {
+      throw new ErreurApi(
+        404,
+        'DISPONIBILITE_INTROUVABLE',
+        'Cette disponibilité n’est plus dans le groupe.',
+      );
+    }
+    if (existante.utilisateurId !== utilisateurId) {
+      throw new ErreurApi(
+        403,
+        'DISPONIBILITE_NON_SUPPRIMABLE',
+        'Tu ne peux retirer que tes propres disponibilités.',
+      );
+    }
+    // deleteMany : un retrait simultané ne lève pas d'erreur, le résultat est le même.
+    await this.prisma.disponibilite.deleteMany({
+      where: { id: disponibiliteId, groupeId, utilisateurId },
+    });
   }
 }

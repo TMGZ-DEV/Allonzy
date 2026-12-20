@@ -1,4 +1,4 @@
-// Tests de l'ajout et de la liste des disponibilités des membres (T09.1) sur la base de test (voir test/base-de-test.ts).
+// Tests de l'ajout, de la liste et du retrait des disponibilités des membres (T09.1, T09.2) sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -100,6 +100,13 @@ describe.skipIf(!url)('disponibilités des membres d’un groupe (allonzy_test)'
     request(app)
       .get(`/api/v1/groupes/${groupeId}/disponibilites`)
       .set('Authorization', `Bearer ${jeton}`);
+
+  const retirer = (jeton: string, groupeId: string, disponibiliteId: string) =>
+    request(app)
+      .delete(`/api/v1/groupes/${groupeId}/disponibilites/${disponibiliteId}`)
+      .set('Authorization', `Bearer ${jeton}`);
+
+  const idDe = (res: { body: unknown }) => (res.body as Disponibilite).id;
 
   it('ajoute une plage de jours au nom du membre connecté', async () => {
     const a = await utilisateur();
@@ -243,5 +250,50 @@ describe.skipIf(!url)('disponibilités des membres d’un groupe (allonzy_test)'
         },
       }),
     ).rejects.toThrow();
+  });
+
+  it('retire une disponibilité de son auteur, pour tous les membres', async () => {
+    const [a, b] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([a, b]);
+    const gardee = idDe(await ajouter(a.jeton, g, PLAGE));
+    const retiree = idDe(await ajouter(a.jeton, g, { debut: '2027-04-08', fin: '2027-04-08' }));
+    const res = await retirer(a.jeton, g, retiree);
+    expect(res.status).toBe(204);
+    const vue = (await lister(b.jeton, g)).body as ListeDisponibilites;
+    expect(vue.disponibilites.map((d) => d.id)).toEqual([gardee]);
+    expect(code(await retirer(a.jeton, g, retiree))).toBe('DISPONIBILITE_INTROUVABLE');
+  });
+
+  it('refuse le retrait de la disponibilité d’un autre membre, même par l’administrateur', async () => {
+    const [admin, b] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, b]);
+    const dispoB = idDe(await ajouter(b.jeton, g, PLAGE));
+    const res = await retirer(admin.jeton, g, dispoB);
+    expect(res.status).toBe(403);
+    expect(code(res)).toBe('DISPONIBILITE_NON_SUPPRIMABLE');
+    expect(await prisma.disponibilite.count({ where: { id: dispoB } })).toBe(1);
+  });
+
+  it('réserve le retrait aux membres actifs et ne vise que le groupe de la route', async () => {
+    const [a, parti] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([a], [parti]);
+    const autre = await groupe([a]);
+    const dispo = idDe(await ajouter(a.jeton, g, PLAGE));
+    // Disponibilité du membre parti, ajoutée avant son départ.
+    const avantDepart = await prisma.disponibilite.create({
+      data: {
+        groupeId: g,
+        utilisateurId: parti.id,
+        debut: new Date(PLAGE.debut),
+        fin: new Date(PLAGE.fin),
+      },
+      select: { id: true },
+    });
+    expect(code(await retirer(parti.jeton, g, avantDepart.id))).toBe('ACCES_REFUSE');
+    expect(code(await retirer(a.jeton, autre, dispo))).toBe('DISPONIBILITE_INTROUVABLE');
+    expect(code(await retirer(a.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+    const sansJeton = await request(app).delete(`/api/v1/groupes/${g}/disponibilites/${dispo}`);
+    expect(sansJeton.status).toBe(401);
+    expect(await prisma.disponibilite.count({ where: { groupeId: g } })).toBe(2);
   });
 });
