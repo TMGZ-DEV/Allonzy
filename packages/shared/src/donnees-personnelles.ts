@@ -15,7 +15,7 @@ export interface SectionPolitique {
  * Changer le texte : changer aussi `version` et `misAJourLe`.
  */
 export const POLITIQUE_CONFIDENTIALITE = {
-  version: 3,
+  version: 4,
   misAJourLe: '2026-12-20',
   sections: [
     {

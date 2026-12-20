@@ -203,10 +203,10 @@ export {
 export {
   BIO_MAX,
   CENTRES_INTERET,
+  centresConnus,
   type CentreInteret,
   clePseudo,
   type CreationProfil,
-  libelleCentreInteret,
   type ModificationCentresInteret,
   type ModificationProfil,
   PRENOM_MAX,

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CENTRES_INTERET,
+  centresConnus,
   clePseudo,
-  libelleCentreInteret,
   PSEUDO_ANCIEN_MEMBRE,
   schemaCentresInteret,
   schemaCreationProfil,
@@ -77,10 +77,13 @@ describe('schéma du profil', () => {
 });
 
 describe('centres d’intérêts', () => {
-  it('propose une liste fixe de clés uniques avec leur libellé', () => {
+  it('propose une liste fixe de clés uniques', () => {
     const cles = CENTRES_INTERET.map(({ cle }) => cle);
     expect(new Set(cles).size).toBe(cles.length);
-    expect(libelleCentreInteret('randonnee')).toBe('Randonnée');
+  });
+
+  it('écarte à la lecture une clé qui n’est plus dans la liste', () => {
+    expect(centresConnus(['sport', 'ancienne', 'culture'])).toEqual(['culture', 'sport']);
   });
 
   it('retire les doublons et rétablit l’ordre de la liste', () => {

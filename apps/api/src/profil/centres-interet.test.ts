@@ -140,6 +140,25 @@ describe.skipIf(!url)('centres d’intérêts du profil (allonzy_test)', () => {
     expect(res.status).toBe(401);
   });
 
+  it('a son propre compteur d’essais, séparé de celui des pseudos', async () => {
+    const serre = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces, 1));
+    });
+    const moi = await compte();
+    await request(serre)
+      .put('/api/v1/profil')
+      .set(auth(moi.jeton))
+      .send({ pseudo: moi.pseudo })
+      .expect(200);
+    const envoyer = () =>
+      request(serre)
+        .put('/api/v1/profil/centres-interet')
+        .set(auth(moi.jeton))
+        .send({ centresInteret: ['culture'] });
+    await envoyer().expect(200);
+    await envoyer().expect(429);
+  });
+
   it('figure dans l’export et s’efface avec le compte', async () => {
     const moi = await compte();
     await choisir(moi.jeton, { centresInteret: ['randonnee'] }).expect(200);

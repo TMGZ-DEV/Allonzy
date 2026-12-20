@@ -7,6 +7,7 @@ import {
   PSEUDO_ANCIEN_MEMBRE,
   type Profil,
   type CentreInteret,
+  centresConnus,
   type schemaCreationProfil,
   type schemaSuppressionCompte,
 } from '@allonzy/shared';
@@ -63,8 +64,7 @@ export class ServiceProfil {
       select: SELECTION_PROFIL,
     });
     if (!profil) throw sessionInvalide();
-    // La colonne ne reçoit que des clés validées par `schemaCentresInteret`.
-    return { ...profil, centresInteret: profil.centresInteret as CentreInteret[] };
+    return { ...profil, centresInteret: centresConnus(profil.centresInteret) };
   }
 
   /**
@@ -138,8 +138,8 @@ export class ServiceProfil {
    *   (T02.7) ; un groupe sans autre membre actif est supprimé avec ses données ;
    * - l'utilisateur quitte tous ses groupes par retrait logique (`partiLe`, comme T02.3) :
    *   ses dépenses et ses messages restent, sous le pseudo « Ancien membre » ;
-   * - e-mail, mot de passe, prénom, bio, photo, photos ajoutées aux galeries (T07.1),
-   *   disponibilités (T09.1) et comptes Google ou Apple sont effacés ;
+   * - e-mail, mot de passe, prénom, bio, centres d'intérêts (T01.3), photo, photos ajoutées
+   *   aux galeries (T07.1), disponibilités (T09.1) et comptes Google ou Apple sont effacés ;
    *   les sessions sont fermées (jetons révoqués, jetons d'accès refusés par `supprimeLe`).
    * La ligne de l'utilisateur est gardée : dépenses, parts et messages la référencent.
    * Avant : l'accès Apple est révoqué chez Apple (T15.7) ; après : les photos sont effacées de Garage.

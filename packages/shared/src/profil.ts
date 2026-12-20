@@ -90,9 +90,12 @@ const CLES_CENTRES_INTERET = CENTRES_INTERET.map(({ cle }) => cle) as [
   ...CentreInteret[],
 ];
 
-/** Libellé affiché d'un centre d'intérêt. */
-export function libelleCentreInteret(cle: CentreInteret): string {
-  return CENTRES_INTERET.find((centre) => centre.cle === cle)?.libelle ?? cle;
+/**
+ * Clés connues, dans l'ordre de la liste : une clé retirée de `CENTRES_INTERET` par une version
+ * plus récente disparaît des lignes déjà enregistrées.
+ */
+export function centresConnus(valeurs: readonly string[]): CentreInteret[] {
+  return CLES_CENTRES_INTERET.filter((cle) => valeurs.includes(cle));
 }
 
 /**
@@ -103,7 +106,7 @@ export const schemaCentresInteret = z.strictObject({
   centresInteret: z
     .array(z.enum(CLES_CENTRES_INTERET, 'Centre d’intérêt inconnu'))
     .max(CENTRES_INTERET.length * 2, 'Trop de centres d’intérêts')
-    .transform((choisis) => CLES_CENTRES_INTERET.filter((cle) => choisis.includes(cle))),
+    .transform(centresConnus),
 });
 
 export type ModificationCentresInteret = z.input<typeof schemaCentresInteret>;

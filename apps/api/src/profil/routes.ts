@@ -42,6 +42,8 @@ export function routesProfil(
   const limiteExport = limiteur(UNE_HEURE_MS, exportsParIp);
   // Compteur à part : l'acceptation ne doit pas user les essais de pseudo, ni l'inverse.
   const limiteConditions = limiteur(QUINZE_MINUTES, creationsParIp);
+  // Compteur à part : choisir ses centres d'intérêts ne doit pas user les essais de pseudo.
+  const limiteCentres = limiteur(QUINZE_MINUTES, creationsParIp);
 
   routes.get('/', async (req, res) => {
     entrees(req);
@@ -59,7 +61,7 @@ export function routesProfil(
   });
 
   // Centres d'intérêts (T01.3) : la sélection complète remplace la précédente.
-  routes.put('/centres-interet', limite, async (req, res) => {
+  routes.put('/centres-interet', limiteCentres, async (req, res) => {
     const { corps } = entrees(req, { corps: schemaCentresInteret });
     res.json(await service.modifierCentresInteret(utilisateurId(res), corps.centresInteret));
   });
