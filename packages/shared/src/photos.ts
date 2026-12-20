@@ -91,7 +91,25 @@ export interface PhotoGalerie extends UrlPhoto {
   auteur: { utilisateurId: string; pseudo: string };
 }
 
-/** Réponse de GET /groupes/:groupeId/photos : les photos du groupe, de la plus récente à la plus ancienne. */
+/** Critères de tri de la galerie (T07.7) : date d'ajout, ou pseudo de l'auteur. */
+export const TRIS_GALERIE = ['date', 'auteur'] as const;
+export type CritereTriGalerie = (typeof TRIS_GALERIE)[number];
+
+/** Ordre du tri : `desc` (plus récentes d'abord, ou Z à A), `asc` (plus anciennes d'abord, ou A à Z). */
+export const ORDRES_TRI = ['desc', 'asc'] as const;
+export type OrdreTri = (typeof ORDRES_TRI)[number];
+
+/**
+ * Paramètres `tri` et `ordre` de GET /groupes/:groupeId/photos (T07.7), facultatifs : par défaut,
+ * la plus récente d'abord. Tri par auteur : ses photos restent groupées, les plus récentes d'abord.
+ */
+export const schemaTriGalerie = z.strictObject({
+  tri: z.enum(TRIS_GALERIE).default('date'),
+  ordre: z.enum(ORDRES_TRI).default('desc'),
+});
+export type TriGalerie = z.output<typeof schemaTriGalerie>;
+
+/** Réponse de GET /groupes/:groupeId/photos : les photos du groupe, dans l'ordre demandé. */
 export interface Galerie {
   photos: PhotoGalerie[];
 }
