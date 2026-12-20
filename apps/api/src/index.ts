@@ -154,6 +154,7 @@ try {
       api.use('/groupes', routesGroupes(groupes, prisma, jetonsAcces));
       api.use(routesDepenses(new ServiceDepenses(prisma), prisma, jetonsAcces));
       const messages = new ServiceMessages(prisma, {
+        stockage,
         surMessage: (message) => {
           // Le message est déjà enregistré : une diffusion en échec ne doit pas devenir un 500.
           try {
