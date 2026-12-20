@@ -28,7 +28,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Les données que nous gardons',
       paragraphes: [
         'Ton compte : ton adresse e-mail, ton mot de passe (seulement sous forme chiffrée irréversible) ou l’identifiant de ton compte Google ou Apple, ton pseudo, et si tu les donnes ton prénom et ta bio.',
-        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité et les photos que tu ajoutes aux galeries.',
+        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes remboursements, tes messages, tes propositions d’activité et les photos que tu ajoutes aux galeries.',
         'Technique : des sessions de connexion (jetons à durée limitée) et des journaux d’erreurs sans contenu personnel, pour corriger les plantages.',
       ],
     },
@@ -157,4 +157,13 @@ export interface ExportDonnees {
   photos: { id: string; groupeId: string; creeLe: string }[];
   /** Mes disponibilités dans les groupes (T09.1) : jours AAAA-MM-JJ, bornes incluses. */
   disponibilites: { id: string; groupeId: string; debut: string; fin: string; creeLe: string }[];
+  /** Les remboursements effectués (T04.7) que j'ai faits ou reçus. */
+  remboursements: {
+    id: string;
+    groupeId: string;
+    montantCentimes: number;
+    devise: string;
+    faitParMoi: boolean;
+    creeLe: string;
+  }[];
 }

@@ -6,7 +6,9 @@ import {
   type ListeRemboursements,
   type ListeSoldes,
   partsEgales,
+  type RemboursementEffectue,
   type schemaCreationDepense,
+  type schemaRemboursement,
 } from '@allonzy/shared';
 import type { z } from 'zod';
 
@@ -15,6 +17,10 @@ import { ErreurApi } from '../erreurs';
 
 /** Corps de POST /groupes/:groupeId/depenses après validation. */
 type DepenseValide = z.output<typeof schemaCreationDepense>;
+/** Corps de POST /groupes/:groupeId/remboursements après validation. */
+type RemboursementValide = z.output<typeof schemaRemboursement>;
+/** Client Prisma ou transaction en cours. */
+type Lectures = Pick<PrismaClient, 'groupe' | 'membre' | 'depense' | 'remboursement'>;
 
 /** Champs lus pour renvoyer une dépense : jamais d'e-mail ni d'autre donnée de compte. */
 const SELECTION = {
@@ -239,46 +245,66 @@ export class ServiceDepenses {
 
   /**
    * Solde de chaque membre, actuel ou parti, calculé sur toutes les dépenses du groupe à partir
-   * des parts enregistrées. Membres dans l'ordre d'arrivée. Lectures sur un même instantané
-   * (REPEATABLE READ) : une dépense créée entre elles ne fausse pas la somme. L'appelant a vérifié l'appartenance.
+   * des parts enregistrées, puis sur les remboursements effectués (T04.7). Membres dans l'ordre
+   * d'arrivée. Lectures sur un même instantané (REPEATABLE READ) : une dépense créée entre elles
+   * ne fausse pas la somme. L'appelant a vérifié l'appartenance.
    */
   async soldes(groupeId: string): Promise<ListeSoldes> {
-    const [groupe, membres, depenses] = await this.prisma.$transaction(
-      [
-        this.prisma.groupe.findUniqueOrThrow({ where: { id: groupeId }, select: { devise: true } }),
-        this.prisma.membre.findMany({
-          where: { groupeId },
-          orderBy: ORDRE_ARRIVEE,
-          select: { partiLe: true, utilisateur: { select: { id: true, pseudo: true } } },
-        }),
-        this.prisma.depense.findMany({
-          where: { groupeId },
-          select: {
-            payeurId: true,
-            montantCentimes: true,
-            participations: { select: { utilisateurId: true, partCentimes: true } },
-          },
-        }),
-      ],
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
-    const soldes = calculerSoldes(
-      membres.map((m) => m.utilisateur.id),
-      depenses.map((d) => ({
-        payeurId: d.payeurId,
-        montantCentimes: d.montantCentimes,
-        parts: d.participations,
-      })),
-    );
-    return {
-      devise: groupe.devise,
-      soldes: membres.map((m) => ({
-        utilisateurId: m.utilisateur.id,
-        pseudo: m.utilisateur.pseudo,
-        soldeCentimes: soldes.get(m.utilisateur.id) ?? 0,
-        parti: m.partiLe !== null,
-      })),
-    };
+    return this.prisma.$transaction((tx) => lireSoldes(tx, groupeId), {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    });
+  }
+
+  /**
+   * Enregistre un remboursement effectué (T04.7) : `deId` a versé le montant à `aId`. Réservé à
+   * ces deux personnes, membres (actuels ou partis) du groupe. Le montant ne dépasse ni la dette
+   * de `deId` ni la créance de `aId` : un double envoi est refusé au lieu d'inverser la dette.
+   * Les remboursements d'un groupe passent un par un (verrou sur la ligne du groupe).
+   */
+  async rembourser(
+    groupeId: string,
+    lecteur: Lecteur,
+    remboursement: RemboursementValide,
+  ): Promise<RemboursementEffectue> {
+    const { deId, aId, montantCentimes } = remboursement;
+    if (lecteur.utilisateurId !== deId && lecteur.utilisateurId !== aId) {
+      throw new ErreurApi(
+        403,
+        'REMBOURSEMENT_NON_AUTORISE',
+        'Seul celui qui rembourse ou celui qui reçoit peut marquer le remboursement.',
+      );
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Groupe" WHERE "id" = ${groupeId}::uuid FOR UPDATE`;
+      const { devise, soldes } = await lireSoldes(tx, groupeId);
+      const de = soldes.find((s) => s.utilisateurId === deId);
+      const a = soldes.find((s) => s.utilisateurId === aId);
+      if (!de || !a) {
+        throw new ErreurApi(
+          422,
+          'HORS_GROUPE',
+          'Les deux personnes doivent faire partie du groupe.',
+        );
+      }
+      if (montantCentimes > -de.soldeCentimes || montantCentimes > a.soldeCentimes) {
+        throw new ErreurApi(
+          409,
+          'REMBOURSEMENT_TROP_ELEVE',
+          'Ce remboursement dépasse ce qui reste à payer : les comptes ont peut-être changé.',
+        );
+      }
+      const cree = await tx.remboursement.create({
+        data: { groupeId, deId, aId, montantCentimes, devise, creeParId: lecteur.utilisateurId },
+        select: { id: true },
+      });
+      return {
+        id: cree.id,
+        de: { utilisateurId: de.utilisateurId, pseudo: de.pseudo },
+        a: { utilisateurId: a.utilisateurId, pseudo: a.pseudo },
+        montantCentimes,
+        devise,
+      };
+    });
   }
 
   /**
@@ -302,4 +328,56 @@ export class ServiceDepenses {
       })),
     };
   }
+}
+
+/**
+ * Soldes du groupe lus avec `db` : dépenses, puis remboursements effectués, chacun compté comme
+ * une dépense de celui qui rembourse dont le bénéficiaire est le seul participant.
+ */
+async function lireSoldes(db: Lectures, groupeId: string): Promise<ListeSoldes> {
+  const groupe = await db.groupe.findUniqueOrThrow({
+    where: { id: groupeId },
+    select: { devise: true },
+  });
+  const membres = await db.membre.findMany({
+    where: { groupeId },
+    orderBy: ORDRE_ARRIVEE,
+    select: { partiLe: true, utilisateur: { select: { id: true, pseudo: true } } },
+  });
+  const depenses = await db.depense.findMany({
+    where: { groupeId },
+    select: {
+      payeurId: true,
+      montantCentimes: true,
+      participations: { select: { utilisateurId: true, partCentimes: true } },
+    },
+  });
+  const remboursements = await db.remboursement.findMany({
+    where: { groupeId },
+    select: { deId: true, aId: true, montantCentimes: true },
+  });
+  const soldes = calculerSoldes(
+    membres.map((m) => m.utilisateur.id),
+    [
+      ...depenses.map((d) => ({
+        payeurId: d.payeurId,
+        montantCentimes: d.montantCentimes,
+        parts: d.participations,
+      })),
+      ...remboursements.map((r) => ({
+        payeurId: r.deId,
+        montantCentimes: r.montantCentimes,
+        parts: [{ utilisateurId: r.aId, partCentimes: r.montantCentimes }],
+      })),
+    ],
+  );
+  return {
+    devise: groupe.devise,
+    soldes: membres.map((m) => ({
+      utilisateurId: m.utilisateur.id,
+      pseudo: m.utilisateur.pseudo,
+      soldeCentimes: soldes.get(m.utilisateur.id) ?? 0,
+      parti: m.partiLe !== null,
+    })),
+  };
 }

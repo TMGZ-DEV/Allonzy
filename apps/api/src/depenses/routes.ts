@@ -2,6 +2,7 @@ import {
   schemaCreationDepense,
   schemaIdentifiant,
   schemaModificationDepense,
+  schemaRemboursement,
 } from '@allonzy/shared';
 import { type Response, Router } from 'express';
 import { z } from 'zod';
@@ -13,7 +14,7 @@ import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
 import type { Lecteur, ServiceDepenses } from './service';
 
-/** Écritures par IP et par quart d'heure, compteur propre à chaque route (création, modification, suppression) : large pour un usage normal, freine un script. */
+/** Écritures par IP et par quart d'heure, compteur propre à chaque route (création, modification, suppression, remboursement) : large pour un usage normal, freine un script. */
 export const ECRITURES_DEPENSE_PAR_IP = 120;
 
 /** Utilisateur connecté et son rôle dans le groupe de la route (posé par `exigerMembre`). */
@@ -111,6 +112,20 @@ export function routesDepenses(
     async (req, res) => {
       entrees(req, { params });
       res.json(await service.remboursements(membreCourant(res).groupeId));
+    },
+  );
+
+  // Marquer un remboursement effectué : réservé à celui qui rembourse ou qui reçoit (service).
+  routes.post(
+    '/groupes/:groupeId/remboursements',
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { corps } = entrees(req, { params, corps: schemaRemboursement });
+      res
+        .status(201)
+        .json(await service.rembourser(membreCourant(res).groupeId, lecteur(res), corps));
     },
   );
 

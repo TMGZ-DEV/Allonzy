@@ -9,6 +9,7 @@ import {
   MONTANT_MAX_CENTIMES,
   partsEgales,
   schemaCreationDepense,
+  schemaRemboursement,
 } from './depenses';
 
 const A = '00000000-0000-4000-8000-000000000001';
@@ -183,5 +184,30 @@ describe('calculerVirements', () => {
       expect(calculerVirements(soldes).length).toBeLessThanOrEqual(Math.max(0, nonNuls - 1));
       expect(calculerVirements(soldes).every((v) => v.montantCentimes > 0)).toBe(true);
     }
+  });
+});
+
+describe('schemaRemboursement', () => {
+  it('accepte un transfert entre deux personnes, en centimes', () => {
+    expect(schemaRemboursement.parse({ deId: A, aId: B, montantCentimes: 1250 })).toEqual({
+      deId: A,
+      aId: B,
+      montantCentimes: 1250,
+    });
+  });
+
+  it('refuse un remboursement à soi-même, un montant nul, décimal ou un champ en trop', () => {
+    expect(schemaRemboursement.safeParse({ deId: A, aId: A, montantCentimes: 100 }).success).toBe(
+      false,
+    );
+    for (const montantCentimes of [0, -5, 12.5, MONTANT_MAX_CENTIMES + 1]) {
+      expect(schemaRemboursement.safeParse({ deId: A, aId: B, montantCentimes }).success).toBe(
+        false,
+      );
+    }
+    expect(
+      schemaRemboursement.safeParse({ deId: A, aId: B, montantCentimes: 100, devise: 'USD' })
+        .success,
+    ).toBe(false);
   });
 });

@@ -491,6 +491,145 @@ describe.skipIf(!url)('dépenses d’un groupe (allonzy_test)', () => {
     expect(code(await lireRemboursements(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
   });
 
+  describe('remboursement effectué (T04.7)', () => {
+    const rembourser = (jeton: string, groupeId: string, corps: object) =>
+      request(app)
+        .post(`/api/v1/groupes/${groupeId}/remboursements`)
+        .set('Authorization', `Bearer ${jeton}`)
+        .send(corps);
+
+    /** a a payé 30 € pour a, b et c : b et c doivent chacun 10 € à a. */
+    async function scene() {
+      const [a, b, c] = [await utilisateur(), await utilisateur(), await utilisateur()];
+      const g = await groupeOrdonne([a, b, c]);
+      await creer(a.jeton, g, {
+        titre: 'Musée',
+        montantCentimes: 3000,
+        payeurId: a.id,
+        participantIds: [a.id, b.id, c.id],
+      });
+      return { a, b, c, g };
+    }
+
+    it('enregistre un transfert marqué par le payeur ou le bénéficiaire et met à jour les soldes', async () => {
+      const { a, b, c, g } = await scene();
+
+      const res = await rembourser(b.jeton, g, { deId: b.id, aId: a.id, montantCentimes: 1000 });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        de: { utilisateurId: b.id, pseudo: b.pseudo },
+        a: { utilisateurId: a.id, pseudo: a.pseudo },
+        montantCentimes: 1000,
+        devise: 'EUR',
+      });
+      // Le bénéficiaire marque l'autre remboursement, partiel.
+      expect(
+        (await rembourser(a.jeton, g, { deId: c.id, aId: a.id, montantCentimes: 400 })).status,
+      ).toBe(201);
+
+      const soldes = parUtilisateur((await lireSoldes(c.jeton, g)).body as ListeSoldes);
+      expect(soldes).toEqual({ [a.id]: 600, [b.id]: 0, [c.id]: -600 });
+      const restants = (await lireRemboursements(c.jeton, g)).body as ListeRemboursements;
+      expect(
+        restants.remboursements.map((r) => [
+          r.de.utilisateurId,
+          r.a.utilisateurId,
+          r.montantCentimes,
+        ]),
+      ).toEqual([[c.id, a.id, 600]]);
+      // Le coût total du voyage ne compte pas les remboursements.
+      expect(((await lister(a.jeton, g)).body as ListeDepenses).totalCentimes).toBe(3000);
+      const enBase = await prisma.remboursement.findMany({
+        where: { groupeId: g },
+        select: { creeParId: true },
+        orderBy: { creeLe: 'asc' },
+      });
+      expect(enBase.map((r) => r.creeParId)).toEqual([b.id, a.id]);
+    });
+
+    it('solde les comptes quand tous les remboursements sont faits', async () => {
+      const { a, b, c, g } = await scene();
+      await rembourser(b.jeton, g, { deId: b.id, aId: a.id, montantCentimes: 1000 });
+      await rembourser(c.jeton, g, { deId: c.id, aId: a.id, montantCentimes: 1000 });
+
+      const soldes = (await lireSoldes(a.jeton, g)).body as ListeSoldes;
+      expect(soldes.soldes.every((s) => s.soldeCentimes === 0)).toBe(true);
+      expect((await lireRemboursements(a.jeton, g)).body).toEqual({
+        devise: 'EUR',
+        remboursements: [],
+      });
+    });
+
+    it('refuse un remboursement qui dépasse la dette, même envoyé deux fois en même temps', async () => {
+      const { a, b, c, g } = await scene();
+
+      const trop = await rembourser(b.jeton, g, { deId: b.id, aId: a.id, montantCentimes: 1001 });
+      expect(trop.status).toBe(409);
+      expect(code(trop)).toBe('REMBOURSEMENT_TROP_ELEVE');
+      // c ne doit rien à b : b n'a rien à recevoir.
+      expect(
+        code(await rembourser(c.jeton, g, { deId: c.id, aId: b.id, montantCentimes: 100 })),
+      ).toBe('REMBOURSEMENT_TROP_ELEVE');
+
+      const corps = { deId: b.id, aId: a.id, montantCentimes: 1000 };
+      const statuts = (
+        await Promise.all([rembourser(b.jeton, g, corps), rembourser(a.jeton, g, corps)])
+      ).map((r) => r.status);
+      expect(statuts.sort()).toEqual([201, 409]);
+      expect(await prisma.remboursement.count({ where: { groupeId: g } })).toBe(1);
+    });
+
+    it('réserve le marquage au payeur et au bénéficiaire, membres du groupe', async () => {
+      const { a, b, c, g } = await scene();
+      const etranger = await utilisateur();
+
+      const tiers = await rembourser(c.jeton, g, { deId: b.id, aId: a.id, montantCentimes: 100 });
+      expect(tiers.status).toBe(403);
+      expect(code(tiers)).toBe('REMBOURSEMENT_NON_AUTORISE');
+      expect(
+        code(
+          await rembourser(etranger.jeton, g, { deId: etranger.id, aId: a.id, montantCentimes: 1 }),
+        ),
+      ).toBe('ACCES_REFUSE');
+      const horsGroupe = await rembourser(a.jeton, g, {
+        deId: etranger.id,
+        aId: a.id,
+        montantCentimes: 100,
+      });
+      expect(horsGroupe.status).toBe(422);
+      expect(code(horsGroupe)).toBe('HORS_GROUPE');
+      expect((await request(app).post(`/api/v1/groupes/${g}/remboursements`).send({})).status).toBe(
+        401,
+      );
+      expect(await prisma.remboursement.count({ where: { groupeId: g } })).toBe(0);
+    });
+
+    it('refuse une entrée invalide', async () => {
+      const { a, b, g } = await scene();
+      for (const corps of [
+        { deId: b.id, aId: b.id, montantCentimes: 100 },
+        { deId: b.id, aId: a.id, montantCentimes: 0 },
+        { deId: b.id, aId: a.id, montantCentimes: 10.5 },
+        { deId: b.id, aId: a.id, montantCentimes: 100, devise: 'USD' },
+        { deId: 'pas-un-uuid', aId: a.id, montantCentimes: 100 },
+      ]) {
+        expect(code(await rembourser(b.jeton, g, corps))).toBe('ENTREE_INVALIDE');
+      }
+    });
+
+    it('garde le remboursement d’un membre parti dans les soldes', async () => {
+      const { a, b, g } = await scene();
+      await rembourser(b.jeton, g, { deId: b.id, aId: a.id, montantCentimes: 1000 });
+      await prisma.membre.update({
+        where: { groupeId_utilisateurId: { groupeId: g, utilisateurId: b.id } },
+        data: { partiLe: new Date() },
+      });
+      const soldes = parUtilisateur((await lireSoldes(a.jeton, g)).body as ListeSoldes);
+      expect(soldes[b.id]).toBe(0);
+      expect(soldes[a.id]).toBe(1000);
+    });
+  });
+
   const modifier = (jeton: string, groupeId: string, depenseId: string, corps: object) =>
     request(app)
       .put(`/api/v1/groupes/${groupeId}/depenses/${depenseId}`)

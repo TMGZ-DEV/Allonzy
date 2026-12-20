@@ -270,103 +270,124 @@ export class ServiceProfil {
       },
     });
     if (!compte) throw sessionInvalide();
-    const [adhesions, depenses, messages, votes, propositions, activites, photos, disponibilites] =
-      await Promise.all([
-        this.prisma.membre.findMany({
-          where: { utilisateurId },
-          orderBy: { rejointLe: 'asc' },
-          select: {
-            role: true,
-            rejointLe: true,
-            partiLe: true,
-            // Champs exportés seulement : une colonne ajoutée plus tard ne sort pas d'elle-même.
-            groupe: {
-              select: {
-                id: true,
-                nom: true,
-                paysCode: true,
-                ville: true,
-                dateDebut: true,
-                dateFin: true,
-                devise: true,
-              },
+    const [
+      adhesions,
+      depenses,
+      messages,
+      votes,
+      propositions,
+      activites,
+      photos,
+      disponibilites,
+      remboursements,
+    ] = await Promise.all([
+      this.prisma.membre.findMany({
+        where: { utilisateurId },
+        orderBy: { rejointLe: 'asc' },
+        select: {
+          role: true,
+          rejointLe: true,
+          partiLe: true,
+          // Champs exportés seulement : une colonne ajoutée plus tard ne sort pas d'elle-même.
+          groupe: {
+            select: {
+              id: true,
+              nom: true,
+              paysCode: true,
+              ville: true,
+              dateDebut: true,
+              dateFin: true,
+              devise: true,
             },
           },
-        }),
-        this.prisma.depense.findMany({
-          where: {
-            OR: [
-              { payeurId: utilisateurId },
-              { creeParId: utilisateurId },
-              { participations: { some: { utilisateurId } } },
-            ],
-          },
-          orderBy: [{ date: 'asc' }, { creeLe: 'asc' }],
-          select: {
-            id: true,
-            groupeId: true,
-            titre: true,
-            montantCentimes: true,
-            devise: true,
-            date: true,
-            payeurId: true,
-            creeParId: true,
-            creeLe: true,
-            participations: { where: { utilisateurId }, select: { partCentimes: true } },
-          },
-        }),
-        this.prisma.message.findMany({
-          where: { auteurId: utilisateurId },
-          orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
-          select: { id: true, groupeId: true, contenu: true, creeLe: true },
-        }),
-        this.prisma.voteSondage.findMany({
-          where: { utilisateurId },
-          orderBy: [{ modifieLe: 'asc' }, { messageId: 'asc' }],
-          select: {
-            messageId: true,
-            modifieLe: true,
-            message: { select: { groupeId: true } },
-            option: { select: { libelle: true } },
-          },
-        }),
-        this.prisma.propositionActivite.findMany({
-          where: { auteurId: utilisateurId },
-          orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true,
-            groupeId: true,
-            titre: true,
-            description: true,
-            lieu: true,
-            creeLe: true,
-          },
-        }),
-        this.prisma.activiteCalendrier.findMany({
-          where: { auteurId: utilisateurId },
-          orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
-          select: {
-            id: true,
-            groupeId: true,
-            titre: true,
-            date: true,
-            heure: true,
-            lieu: true,
-            description: true,
-            creeLe: true,
-          },
-        }),
-        this.prisma.photo.findMany({
-          where: { auteurId: utilisateurId },
-          orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
-          select: { id: true, groupeId: true, creeLe: true },
-        }),
-        this.prisma.disponibilite.findMany({
-          where: { utilisateurId },
-          orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
-          select: { id: true, groupeId: true, debut: true, fin: true, creeLe: true },
-        }),
-      ]);
+        },
+      }),
+      this.prisma.depense.findMany({
+        where: {
+          OR: [
+            { payeurId: utilisateurId },
+            { creeParId: utilisateurId },
+            { participations: { some: { utilisateurId } } },
+          ],
+        },
+        orderBy: [{ date: 'asc' }, { creeLe: 'asc' }],
+        select: {
+          id: true,
+          groupeId: true,
+          titre: true,
+          montantCentimes: true,
+          devise: true,
+          date: true,
+          payeurId: true,
+          creeParId: true,
+          creeLe: true,
+          participations: { where: { utilisateurId }, select: { partCentimes: true } },
+        },
+      }),
+      this.prisma.message.findMany({
+        where: { auteurId: utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: { id: true, groupeId: true, contenu: true, creeLe: true },
+      }),
+      this.prisma.voteSondage.findMany({
+        where: { utilisateurId },
+        orderBy: [{ modifieLe: 'asc' }, { messageId: 'asc' }],
+        select: {
+          messageId: true,
+          modifieLe: true,
+          message: { select: { groupeId: true } },
+          option: { select: { libelle: true } },
+        },
+      }),
+      this.prisma.propositionActivite.findMany({
+        where: { auteurId: utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          groupeId: true,
+          titre: true,
+          description: true,
+          lieu: true,
+          creeLe: true,
+        },
+      }),
+      this.prisma.activiteCalendrier.findMany({
+        where: { auteurId: utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          groupeId: true,
+          titre: true,
+          date: true,
+          heure: true,
+          lieu: true,
+          description: true,
+          creeLe: true,
+        },
+      }),
+      this.prisma.photo.findMany({
+        where: { auteurId: utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: { id: true, groupeId: true, creeLe: true },
+      }),
+      this.prisma.disponibilite.findMany({
+        where: { utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: { id: true, groupeId: true, debut: true, fin: true, creeLe: true },
+      }),
+      this.prisma.remboursement.findMany({
+        where: { OR: [{ deId: utilisateurId }, { aId: utilisateurId }] },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          groupeId: true,
+          montantCentimes: true,
+          devise: true,
+          deId: true,
+          creeLe: true,
+        },
+      }),
+    ]);
     return {
       exporteLe: iso(new Date()),
       compte: {
@@ -429,6 +450,11 @@ export class ServiceProfil {
         debut: jour(d.debut),
         fin: jour(d.fin),
         creeLe: iso(d.creeLe),
+      })),
+      remboursements: remboursements.map(({ deId, creeLe, ...r }) => ({
+        ...r,
+        faitParMoi: deId === utilisateurId,
+        creeLe: iso(creeLe),
       })),
     };
   }
