@@ -35,6 +35,7 @@ export {
   useGenererInvitation,
   useAjouterElement,
   useAjouterPhotos,
+  useAjouterPhotoMessage,
   useGalerie,
   useTelechargerPhotos,
   type BilanEnvoi,

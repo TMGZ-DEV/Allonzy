@@ -1,5 +1,6 @@
 import { MESSAGE_MAX, type Message, schemaEnvoiMessage } from '@allonzy/shared';
 import { randomUUID } from 'expo-crypto';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import { type ReactElement, useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -17,12 +18,14 @@ import { Bouton, EtatVide, Lien, Texte } from '../../../../composants';
 import {
   EtatRequete,
   messageErreur,
+  useAjouterPhotoMessage,
   useEnvoyerMessage,
   useMessages,
   useMoi,
   useSupprimerMessage,
   useVoterSondage,
 } from '../../../../donnees';
+import { trierSelection } from '../../../../galerie/preparation';
 import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
 import { CarteSondage } from '../../../../messages/CarteSondage';
 import { ConfirmationRetrait } from '../../../../messages/ConfirmationRetrait';
@@ -37,7 +40,23 @@ import { useTheme } from '../../../../theme';
 interface EnAttente {
   cle: string;
   contenu: string;
+  /**
+   * Photo choisie (T03.5) : fichier local, montré pendant l'envoi, et son identifiant une fois
+   * ajoutée à la galerie (un nouvel essai ne la renvoie pas).
+   */
+  photo?: { uri: string; photoId?: string };
   etat: EtatEnvoi;
+}
+
+/**
+ * Échec passager (réseau, serveur, trop de requêtes) : un nouvel essai peut passer. Une autre
+ * erreur levée sur le téléphone (photo illisible ou trop lourde) est définitive.
+ */
+function estPassager(err: unknown): boolean {
+  if (err instanceof ErreurClientApi) {
+    return err.statut === 0 || err.statut === 429 || err.statut >= 500;
+  }
+  return !(err instanceof Error);
 }
 
 type ElementConversation =
@@ -81,6 +100,9 @@ export default function OngletMessages() {
   const messages = useMessages(id);
   const moiId = useMoi().data?.id;
   const { mutateAsync: envoyerMessage } = useEnvoyerMessage(id);
+  const { mutateAsync: ajouterPhoto } = useAjouterPhotoMessage(id);
+  /** Photo refusée avant l'envoi (format, taille), avec le motif. */
+  const [refusPhoto, setRefusPhoto] = useState<string>();
   const { mutate: voterSondage } = useVoterSondage(id);
   const { mutate: supprimerMessage } = useSupprimerMessage(id);
   const [retrait, setRetrait] = useState<EtatRetrait | null>(null);
@@ -112,24 +134,35 @@ export default function OngletMessages() {
   }, []);
 
   const envoyer = useCallback(
-    (contenu: string, cle: string) => {
+    (attente: EnAttente) => {
+      const { cle, contenu } = attente;
       // Une promesse par envoi : plusieurs messages peuvent partir à la suite.
-      envoyerMessage({ id: cle, contenu })
+      const envoi = async () => {
+        let photoId = attente.photo?.photoId;
+        if (attente.photo && !photoId) {
+          const uri = attente.photo.uri;
+          photoId = await ajouterPhoto(uri);
+          // Photo déjà dans la galerie : un nouvel essai n'envoie plus que le message.
+          setEnAttente((liste) =>
+            liste.map((e) => (e.cle === cle ? { ...e, photo: { uri, photoId } } : e)),
+          );
+        }
+        await envoyerMessage({ id: cle, contenu, photoId });
+      };
+      envoi()
         .then(() => {
           changerEtat(cle, null);
         })
         .catch((err: unknown) => {
-          // Réseau, serveur ou trop de requêtes : un nouvel essai peut passer. Sinon (message
-          // refusé, membre retiré…), réessayer échouerait toujours : on propose de retirer.
-          const passager =
-            !(err instanceof ErreurClientApi) ||
-            err.statut === 0 ||
-            err.statut === 429 ||
-            err.statut >= 500;
-          changerEtat(cle, passager ? 'echec' : { refus: err.message });
+          // Réseau, serveur ou trop de requêtes : un nouvel essai peut passer. Sinon (message ou
+          // photo refusés, membre retiré…), réessayer échouerait toujours : on propose de retirer.
+          changerEtat(
+            cle,
+            estPassager(err) ? 'echec' : { refus: err instanceof Error ? err.message : '' },
+          );
         });
     },
-    [envoyerMessage, changerEtat],
+    [envoyerMessage, ajouterPhoto, changerEtat],
   );
 
   const lu = schemaEnvoiMessage.safeParse({ contenu: saisie });
@@ -138,12 +171,45 @@ export default function OngletMessages() {
     const cle = randomUUID();
     setEnAttente((liste) => [...liste, { cle, contenu: lu.data.contenu, etat: 'envoi' }]);
     setSaisie('');
-    envoyer(lu.data.contenu, cle);
+    setRefusPhoto(undefined);
+    envoyer({ cle, contenu: lu.data.contenu, etat: 'envoi' });
+  };
+
+  /**
+   * Photo de la messagerie (T03.5) : une seule, choisie dans la photothèque puis envoyée aussitôt,
+   * sans texte. JPG, PNG ou HEIC de 10 Mo au plus ; sinon le motif s'affiche sous la saisie.
+   */
+  const choisirPhoto = async () => {
+    setRefusPhoto(undefined);
+    const choix = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: false,
+      // iOS : le HEIC arrive déjà converti en JPEG quand c'est possible.
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      exif: false,
+      quality: 1,
+    });
+    if (choix.canceled) return;
+    const { acceptees, refus } = trierSelection(choix.assets.slice(0, 1));
+    const [acceptee] = acceptees;
+    if (!acceptee) {
+      setRefusPhoto(refus[0] ? `Photo refusée : ${refus[0].message}` : undefined);
+      return;
+    }
+    const attente: EnAttente = {
+      cle: randomUUID(),
+      contenu: '',
+      photo: { uri: acceptee.photo.uri },
+      etat: 'envoi',
+    };
+    setEnAttente((liste) => [...liste, attente]);
+    envoyer(attente);
   };
 
   const reessayer = (attente: EnAttente) => {
     changerEtat(attente.cle, 'envoi');
-    envoyer(attente.contenu, attente.cle);
+    envoyer({ ...attente, etat: 'envoi' });
   };
 
   const voter = useCallback(
@@ -266,6 +332,16 @@ export default function OngletMessages() {
           }
         </EtatRequete>
       </View>
+      {refusPhoto ? (
+        <Texte
+          variante="legende"
+          couleur="erreur"
+          accessibilityRole="alert"
+          style={{ paddingHorizontal: theme.tailles.margeEcran }}
+        >
+          {refusPhoto}
+        </Texte>
+      ) : null}
       <View
         style={{
           flexDirection: 'row',
@@ -303,6 +379,13 @@ export default function OngletMessages() {
           ]}
         />
         {/* shortcut: libellés en attendant les icônes Lucide de la maquette. */}
+        <Bouton
+          libelle="Photo"
+          variante="contour"
+          onPress={() => {
+            void choisirPhoto();
+          }}
+        />
         <Bouton
           libelle="Sondage"
           variante="contour"
@@ -420,6 +503,7 @@ function Conversation({
             item.message,
             <Bulle
               contenu={item.message.contenu}
+              photo={item.message.photo?.url ?? (item.message.contenu ? undefined : null)}
               creeLe={item.message.creeLe}
               auteur={item.message.auteur.pseudo}
               moi={item.message.auteur.utilisateurId === moiId}
@@ -429,6 +513,7 @@ function Conversation({
         ) : (
           <Bulle
             contenu={item.attente.contenu}
+            photo={item.attente.photo?.uri}
             auteur=""
             moi
             etat={item.attente.etat}

@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 
 import { Texte } from '../composants';
 import { horodatageAffiche } from '../dates';
@@ -11,7 +11,13 @@ import { useTheme } from '../theme';
 export type EtatEnvoi = 'envoi' | 'echec' | { refus: string };
 
 export interface BulleProps {
+  /** Texte du message ; vide pour une photo envoyée sans légende (T03.5). */
   contenu: string;
+  /**
+   * Photo jointe (T03.5) : URL de lecture, ou fichier local pendant l'envoi. `null` : la photo a été
+   * retirée (compte de son auteur supprimé).
+   */
+  photo?: string | null;
   /** Instant ISO UTC ; absent tant que le message n'est pas enregistré. */
   creeLe?: string;
   /** Pseudo de l'auteur, affiché au-dessus des messages des autres. */
@@ -31,6 +37,7 @@ export interface BulleProps {
  */
 export function Bulle({
   contenu,
+  photo,
   creeLe,
   auteur,
   moi,
@@ -41,11 +48,13 @@ export function Bulle({
 }: BulleProps) {
   const theme = useTheme();
   const heure = creeLe ? horodatageAffiche(creeLe) : '';
+  const texte = photo === null && !contenu ? 'Photo retirée' : contenu;
+  const description = photo ? `Photo${contenu ? `, ${contenu}` : ''}` : texte;
   return (
     <Pressable
       style={{ alignItems: moi ? 'flex-end' : 'flex-start', gap: theme.espacements.xs }}
       accessible
-      accessibilityLabel={`${moi ? 'Toi' : auteur}${heure ? `, ${heure}` : ''} : ${contenu}`}
+      accessibilityLabel={`${moi ? 'Toi' : auteur}${heure ? `, ${heure}` : ''} : ${description}`}
       onLongPress={onAppuiLong}
       // Lecteur d'écran : l'appui long devient une action nommée.
       accessibilityActions={onAppuiLong ? [{ name: 'longpress', label: 'Supprimer' }] : undefined}
@@ -64,11 +73,31 @@ export function Bulle({
           borderRadius: theme.rayons.moyen,
           backgroundColor: moi ? theme.couleurs.primaire : theme.couleurs.surfaceAlt,
           opacity: etat === 'envoi' ? theme.opacites.appui : 1,
+          gap: theme.espacements.s,
         }}
       >
-        <Texte variante={moi ? 'corpsFort' : 'corps'} couleur={moi ? 'surPrimaire' : 'texte'}>
-          {contenu}
-        </Texte>
+        {photo ? (
+          <Image
+            testID="photo-message"
+            source={{ uri: photo }}
+            accessibilityIgnoresInvertColors
+            resizeMode="cover"
+            style={{
+              width: theme.tailles.photoMessage,
+              aspectRatio: 1,
+              borderRadius: theme.rayons.petit,
+              backgroundColor: theme.couleurs.surfaceAlt,
+            }}
+          />
+        ) : null}
+        {texte ? (
+          <Texte
+            variante={moi ? 'corpsFort' : 'corps'}
+            couleur={moi ? 'surPrimaire' : photo === null ? 'texteSecondaire' : 'texte'}
+          >
+            {texte}
+          </Texte>
+        ) : null}
       </View>
       {moi &&
         (typeof etat === 'object' ? (

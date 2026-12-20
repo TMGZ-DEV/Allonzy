@@ -2,6 +2,10 @@ import { type ListeMessages, type Message, MESSAGES_PAR_PAGE } from '@allonzy/sh
 
 import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
+import { cleMiniature, type StockagePhotos } from '../photos/stockage';
+
+/** Ce que la messagerie utilise du stockage (T03.5) : les URL de lecture ; simulé dans les tests. */
+export type StockageMessages = Pick<StockagePhotos, 'urlLecture'>;
 
 /** Champs lus pour renvoyer un message : de l'auteur, seulement son identifiant et son pseudo. */
 const SELECTION = {
@@ -10,6 +14,8 @@ const SELECTION = {
   contenu: true,
   creeLe: true,
   auteur: { select: { id: true, pseudo: true } },
+  // Photo jointe (T03.5) : de quoi signer ses URL de lecture.
+  photo: { select: { id: true, cle: true, miniature: true } },
   // Sondage (T03.4) : des votes, seulement qui a choisi quelle option.
   optionsSondage: {
     select: {
@@ -27,10 +33,11 @@ interface MessageLu {
   contenu: string;
   creeLe: Date;
   auteur: { id: string; pseudo: string };
+  photo: { id: string; cle: string; miniature: boolean } | null;
   optionsSondage: { id: string; libelle: string; votes: { utilisateurId: string }[] }[];
 }
 
-function versMessage(m: MessageLu): Message {
+function versMessageSansPhoto(m: MessageLu): Message {
   const message: Message = {
     id: m.id,
     groupeId: m.groupeId,
@@ -51,6 +58,8 @@ function versMessage(m: MessageLu): Message {
 }
 
 export interface OptionsMessages {
+  /** Stockage des photos (T03.5) ; absent (Garage non configuré), les messages photo sont refusés. */
+  stockage?: StockageMessages;
   /** Diffuse un message envoyé aux membres connectés du groupe (salon Socket.IO). */
   surMessage?: (message: Message) => void;
   /** Diffuse un message modifié (vote à un sondage, T03.4) aux membres connectés du groupe. */
@@ -69,15 +78,51 @@ export class ServiceMessages {
     private readonly options: OptionsMessages = {},
   ) {}
 
+  /** Message renvoyé au mobile, avec les URL de lecture de sa photo (T03.5). */
+  private async versMessage(m: MessageLu): Promise<Message> {
+    const message = versMessageSansPhoto(m);
+    const stockage = this.options.stockage;
+    // shortcut: sans stockage configuré, la photo est omise plutôt que de refuser toute la page.
+    if (m.photo && stockage) {
+      const { url, expireLe } = await stockage.urlLecture(m.groupeId, m.photo.cle);
+      message.photo = {
+        id: m.photo.id,
+        url,
+        expireLe,
+        // Photo ajoutée avant T07.10 : pas de miniature, la photo elle-même la remplace.
+        miniature: m.photo.miniature
+          ? await stockage.urlLecture(m.groupeId, cleMiniature(m.photo.cle))
+          : { url, expireLe },
+      };
+    }
+    return message;
+  }
+
   /**
    * Enregistre puis diffuse un message. Nouvel essai avec le même `id` par le même auteur dans le
    * même groupe : le message déjà enregistré est renvoyé, sans doublon ni nouvelle diffusion.
+   * Photo (T03.5) : une photo de la galerie de ce groupe ajoutée par l'auteur lui-même ; sinon 404,
+   * sans dire si elle existe ailleurs.
    */
   async envoyer(
     groupeId: string,
     auteurId: string,
-    envoi: { id?: string; contenu: string; options?: string[] },
+    envoi: { id?: string; contenu: string; options?: string[]; photoId?: string },
   ): Promise<Message> {
+    if (envoi.photoId) {
+      if (!this.options.stockage) {
+        throw new ErreurApi(
+          503,
+          'STOCKAGE_INDISPONIBLE',
+          'Les photos sont indisponibles pour le moment.',
+        );
+      }
+      const photo = await this.prisma.photo.findFirst({
+        where: { id: envoi.photoId, groupeId, auteurId },
+        select: { id: true },
+      });
+      if (!photo) throw new ErreurApi(404, 'PHOTO_INTROUVABLE', 'Photo introuvable.');
+    }
     let cree: MessageLu;
     try {
       cree = await this.prisma.message.create({
@@ -86,6 +131,7 @@ export class ServiceMessages {
           groupeId,
           auteurId,
           contenu: envoi.contenu,
+          photoId: envoi.photoId,
           optionsSondage: envoi.options && {
             create: envoi.options.map((libelle, position) => ({ libelle, position })),
           },
@@ -93,6 +139,10 @@ export class ServiceMessages {
         select: SELECTION,
       });
     } catch (err) {
+      // Photo effacée entre le contrôle et l'enregistrement : même réponse qu'une photo inconnue.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
+        throw new ErreurApi(404, 'PHOTO_INTROUVABLE', 'Photo introuvable.');
+      }
       if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
         throw err;
       }
@@ -100,20 +150,21 @@ export class ServiceMessages {
         where: { id: envoi.id },
         select: SELECTION,
       });
-      // Même message renvoyé : même groupe, même auteur, même texte et mêmes options. Un envoi
-      // différent sous le même identifiant est refusé plutôt que de rendre l'ancien en silence.
+      // Même message renvoyé : même groupe, même auteur, même texte, mêmes options et même photo.
+      // Un envoi différent sous le même identifiant est refusé plutôt que de rendre l'ancien en silence.
       const options = existant?.optionsSondage.map((o) => o.libelle) ?? [];
       if (
         existant?.groupeId === groupeId &&
         existant.auteur.id === auteurId &&
         existant.contenu === envoi.contenu &&
+        (existant.photo?.id ?? undefined) === envoi.photoId &&
         JSON.stringify(options) === JSON.stringify(envoi.options ?? [])
       ) {
-        return versMessage(existant);
+        return this.versMessage(existant);
       }
       throw new ErreurApi(409, 'IDENTIFIANT_PRIS', 'Cet identifiant de message est déjà pris.');
     }
-    const message = versMessage(cree);
+    const message = await this.versMessage(cree);
     this.options.surMessage?.(message);
     return message;
   }
@@ -154,7 +205,7 @@ export class ServiceMessages {
       where: { id: messageId },
       select: SELECTION,
     });
-    const message = versMessage(lu);
+    const message = await this.versMessage(lu);
     this.options.surModification?.(message);
     return message;
   }
@@ -212,6 +263,9 @@ export class ServiceMessages {
       take: MESSAGES_PAR_PAGE + 1,
     });
     const page = lus.slice(0, MESSAGES_PAR_PAGE);
-    return { messages: page.reverse().map(versMessage), plusAnciens: lus.length > page.length };
+    return {
+      messages: await Promise.all(page.reverse().map((m) => this.versMessage(m))),
+      plusAnciens: lus.length > page.length,
+    };
   }
 }

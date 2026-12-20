@@ -267,11 +267,16 @@ model Message {
   groupeId String   @db.Uuid
   /// Auteur ; compte supprimé (T01.2) : la ligne reste, son pseudo devient « Ancien membre ».
   auteurId String   @db.Uuid
+  /// Vide pour une photo envoyée sans texte (T03.5).
   contenu  String   @db.VarChar(2000)
   creeLe   DateTime @default(now()) @db.Timestamptz(3)
+  /// Photo jointe (T03.5), rangée dans la galerie du groupe. Photo effacée (compte de son auteur
+  /// supprimé) : le message reste, sans photo.
+  photoId  String?  @db.Uuid
 
   groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
   auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+  photo  Photo?      @relation(fields: [photoId], references: [id], onDelete: SetNull)
 
   /// Sondage (T03.4) : un message qui a des options est un sondage, sa question est `contenu`.
   optionsSondage OptionSondage[]
@@ -279,6 +284,7 @@ model Message {
 
   @@index([groupeId, creeLe])
   @@index([auteurId])
+  @@index([photoId])
 }
 
 /// Option de réponse d'un sondage (T03.4) : de 2 à 6 par sondage, dans l'ordre `position`.
@@ -373,8 +379,10 @@ model Photo {
   miniature Boolean  @default(false)
   creeLe    DateTime @default(now()) @db.Timestamptz(3)
 
-  groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
-  auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+  groupe   Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  auteur   Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+  /// Messages qui portent cette photo (T03.5).
+  messages Message[]
 
   @@index([groupeId, creeLe])
   @@index([auteurId])

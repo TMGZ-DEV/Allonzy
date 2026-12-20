@@ -60,6 +60,42 @@ describe('schemaEnvoiMessage', () => {
   });
 });
 
+describe('photo dans un message (T03.5)', () => {
+  const photoId = '0b8f5a0e-7c1d-4b3a-9e2f-1a2b3c4d5e6f';
+
+  it('accepte une photo sans texte, ou avec une légende', () => {
+    expect(schemaEnvoiMessage.parse({ photoId })).toEqual({ contenu: '', photoId });
+    expect(schemaEnvoiMessage.parse({ photoId, contenu: '  Vue !  ' })).toEqual({
+      contenu: 'Vue !',
+      photoId,
+    });
+  });
+
+  it('refuse un identifiant de photo invalide et une photo sur un sondage', () => {
+    expect(schemaEnvoiMessage.safeParse({ photoId: 'abc' }).success).toBe(false);
+    expect(
+      schemaEnvoiMessage.safeParse({ photoId, contenu: 'Resto ?', options: ['A', 'B'] }).success,
+    ).toBe(false);
+  });
+
+  it('relit un message photo sans texte', () => {
+    const lu = schemaMessage.safeParse({
+      ...message('00000000-0000-4000-8000-00000000000a', '2026-12-19T10:00:00.000Z'),
+      contenu: '',
+      photo: {
+        id: photoId,
+        url: 'https://photos.exemple/p.jpg',
+        expireLe: '2026-12-19T10:05:00.000Z',
+        miniature: {
+          url: 'https://photos.exemple/p.min.jpg',
+          expireLe: '2026-12-19T10:05:00.000Z',
+        },
+      },
+    });
+    expect(lu.success).toBe(true);
+  });
+});
+
 describe('ajouterMessage', () => {
   const a = message('00000000-0000-4000-8000-00000000000a', '2026-12-19T10:00:00.000Z');
   const b = message('00000000-0000-4000-8000-00000000000b', '2026-12-19T10:01:00.000Z');

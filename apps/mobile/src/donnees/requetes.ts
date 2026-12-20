@@ -527,6 +527,9 @@ export function useSupprimerDepense(groupeId: string, depenseId: string) {
   });
 }
 
+/** URL de lecture des photos valables 5 minutes : la galerie et la conversation sont relues avant. */
+const RELECTURE_GALERIE_MS = 4 * 60 * 1000;
+
 /** Conversation en cache : pages de l'API, la plus récente d'abord. Paramètre : `avant`. */
 type PagesMessages = InfiniteData<ListeMessages, string | undefined>;
 
@@ -545,6 +548,11 @@ export function useMessages(groupeId: string) {
     select: (donnees) => ({
       messages: [...donnees.pages].reverse().flatMap((page) => page.messages),
     }),
+    // Photos (T03.5) : leurs URL de lecture valent 5 minutes, la conversation est relue avant.
+    refetchInterval: (requete) =>
+      requete.state.data?.pages.some((page) => page.messages.some((m) => m.photo))
+        ? RELECTURE_GALERIE_MS
+        : false,
   });
 }
 
@@ -659,9 +667,6 @@ export function useTirerPourRafraichir(relancer: () => Promise<unknown>) {
   return { rafraichissement, rafraichir };
 }
 
-/** URL de lecture des photos valables 5 minutes : la galerie affichée est relue avant. */
-const RELECTURE_GALERIE_MS = 4 * 60 * 1000;
-
 /** Galerie photo du groupe, les plus récentes d'abord (T07.1). */
 export function useGalerie(groupeId: string) {
   const { client: api } = useSession();
@@ -686,7 +691,30 @@ export interface BilanEnvoi {
 }
 
 const messageDe = (err: unknown) =>
-  err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.';
+  err instanceof ErreurClientApi || err instanceof Error
+    ? err.message
+    : 'Une erreur est survenue. Réessaie.';
+
+/**
+ * Réduit la photo (T07.10) et lit la photo et sa miniature, prêtes à l'envoi. Lève une erreur
+ * avec le motif à montrer : photo illisible, ou trop lourde même réduite.
+ */
+async function lirePhotoReduite(uri: string): Promise<{ contenu: Blob; miniature: Blob }> {
+  let contenu: Blob;
+  let miniature: Blob;
+  try {
+    const reduite = await reduirePhoto(uri);
+    contenu = await lireFichier(reduite.photo);
+    miniature = await lireFichier(reduite.miniature);
+  } catch {
+    throw new Error('photo illisible.');
+  }
+  // Garde-fou : une photo réduite ne devrait jamais approcher les limites de l'API.
+  if (contenu.size > PHOTO_TAILLE_MAX || miniature.size > MINIATURE_TAILLE_MAX) {
+    throw new Error(MESSAGE_TAILLE);
+  }
+  return { contenu, miniature };
+}
 
 /**
  * Télécharge les photos sélectionnées (T07.5) puis ouvre la feuille de partage ; `progression`
@@ -722,20 +750,11 @@ export function useAjouterPhotos(groupeId: string) {
       const refus: Refus[] = [];
       const fichiers: { nom: string; contenu: Blob; miniature: Blob }[] = [];
       for (const photo of photos) {
-        let contenu: Blob;
-        let miniature: Blob;
         try {
-          const reduite = await reduirePhoto(photo.uri);
-          contenu = await lireFichier(reduite.photo);
-          miniature = await lireFichier(reduite.miniature);
-        } catch {
-          refus.push({ nom: photo.nom, message: 'photo illisible.' });
-          continue;
+          fichiers.push({ nom: photo.nom, ...(await lirePhotoReduite(photo.uri)) });
+        } catch (err) {
+          refus.push({ nom: photo.nom, message: messageDe(err) });
         }
-        // Garde-fou : une photo réduite ne devrait jamais approcher les limites de l'API.
-        if (contenu.size > PHOTO_TAILLE_MAX || miniature.size > MINIATURE_TAILLE_MAX)
-          refus.push({ nom: photo.nom, message: MESSAGE_TAILLE });
-        else fichiers.push({ nom: photo.nom, contenu, miniature });
       }
       if (fichiers.length === 0) return { ajoutees: 0, refus };
       let envois: EnvoiPhotoGalerie[];
@@ -775,6 +794,35 @@ export function useAjouterPhotos(groupeId: string) {
         }
       }
       return { ajoutees, refus };
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.galerie(groupeId) }),
+  });
+}
+
+/**
+ * Photo de la messagerie (T03.5) : réduite, déposée sur le stockage puis ajoutée à la galerie du
+ * groupe, comme dans la galerie ; rend son identifiant, à joindre au message. Une erreur porte le
+ * motif à montrer.
+ */
+export function useAjouterPhotoMessage(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (uri: string): Promise<string> => {
+      const { contenu, miniature } = await lirePhotoReduite(uri);
+      const {
+        envois: [envoi],
+      } = await api.preparerEnvoisGalerie(groupeId, {
+        photos: [{ type: 'image/jpeg', taille: contenu.size, tailleMiniature: miniature.size }],
+      });
+      if (!envoi) throw new Error('envoi non préparé.');
+      await api.deposerPhoto(envoi.url, 'image/jpeg', contenu);
+      await api.deposerPhoto(envoi.miniature.url, 'image/jpeg', miniature);
+      const photo = await api.ajouterPhotoGalerie(groupeId, {
+        cle: envoi.cle,
+        cleMiniature: envoi.miniature.cle,
+      });
+      return photo.id;
     },
     onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.galerie(groupeId) }),
   });

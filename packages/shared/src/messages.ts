@@ -21,30 +21,48 @@ const schemaLibelleOption = z
   .refine(sansCaractereNul, 'Caractère non autorisé');
 
 /**
- * Corps de POST /groupes/:groupeId/messages. Un message vide (ou fait d'espaces) est refusé.
+ * Corps de POST /groupes/:groupeId/messages. Un message vide (ou fait d'espaces) est refusé, sauf
+ * s'il porte une photo (T03.5).
  * `id` : UUID choisi par le client et repris au nouvel essai, pour qu'un envoi arrivé dont la
  * réponse s'est perdue ne soit pas enregistré deux fois. Absent : l'API en choisit un.
  * `options` (T03.4) : le message devient un sondage, `contenu` en est la question ; de 2 à 6
  * options, sans doublon (casse ignorée).
+ * `photoId` (T03.5) : une photo que l'auteur vient d'ajouter à la galerie du groupe (POST
+ * /groupes/:groupeId/photos/envois puis POST /groupes/:groupeId/photos) ; une seule par message,
+ * jamais sur un sondage.
  */
-export const schemaEnvoiMessage = z.strictObject({
-  id: schemaIdentifiant.optional(),
-  contenu: z
-    .string('Écris un message')
-    .trim()
-    .min(1, 'Écris un message')
-    .max(MESSAGE_MAX, `${String(MESSAGE_MAX)} caractères au plus`)
-    .refine(sansCaractereNul, 'Caractère non autorisé'),
-  options: z
-    .array(schemaLibelleOption, 'Liste d’options attendue')
-    .min(SONDAGE_OPTIONS_MIN, `${String(SONDAGE_OPTIONS_MIN)} options au moins`)
-    .max(SONDAGE_OPTIONS_MAX, `${String(SONDAGE_OPTIONS_MAX)} options au plus`)
-    .refine(
-      (options) => new Set(options.map((o) => o.toLocaleLowerCase('fr'))).size === options.length,
-      'Deux options sont identiques',
-    )
-    .optional(),
-});
+export const schemaEnvoiMessage = z
+  .strictObject({
+    id: schemaIdentifiant.optional(),
+    contenu: z
+      .string('Écris un message')
+      .trim()
+      .max(MESSAGE_MAX, `${String(MESSAGE_MAX)} caractères au plus`)
+      .refine(sansCaractereNul, 'Caractère non autorisé')
+      .default(''),
+    options: z
+      .array(schemaLibelleOption, 'Liste d’options attendue')
+      .min(SONDAGE_OPTIONS_MIN, `${String(SONDAGE_OPTIONS_MIN)} options au moins`)
+      .max(SONDAGE_OPTIONS_MAX, `${String(SONDAGE_OPTIONS_MAX)} options au plus`)
+      .refine(
+        (options) => new Set(options.map((o) => o.toLocaleLowerCase('fr'))).size === options.length,
+        'Deux options sont identiques',
+      )
+      .optional(),
+    photoId: schemaIdentifiant.optional(),
+  })
+  .superRefine((envoi, ctx) => {
+    if (envoi.contenu === '' && !envoi.photoId) {
+      ctx.addIssue({ code: 'custom', path: ['contenu'], message: 'Écris un message' });
+    }
+    if (envoi.photoId && envoi.options) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['photoId'],
+        message: 'Un sondage ne peut pas porter de photo',
+      });
+    }
+  });
 export type EnvoiMessage = z.input<typeof schemaEnvoiMessage>;
 
 /**
@@ -54,7 +72,8 @@ export type EnvoiMessage = z.input<typeof schemaEnvoiMessage>;
 export const schemaMessage = z.object({
   id: schemaIdentifiant,
   groupeId: schemaIdentifiant,
-  contenu: z.string().min(1).max(MESSAGE_MAX),
+  /** Vide pour une photo envoyée sans texte (T03.5). */
+  contenu: z.string().max(MESSAGE_MAX),
   creeLe: schemaInstantUtc,
   auteur: z.object({ utilisateurId: schemaIdentifiant, pseudo: z.string() }),
   /**
@@ -75,8 +94,22 @@ export const schemaMessage = z.object({
         .max(SONDAGE_OPTIONS_MAX),
     })
     .optional(),
+  /**
+   * Photo jointe (T03.5), rangée aussi dans la galerie du groupe, avec ses URL de lecture de
+   * courte durée (5 minutes) : le mobile relit la conversation pour en obtenir de nouvelles.
+   * Absente d'un message vide : la photo a été retirée (compte de son auteur supprimé).
+   */
+  photo: z
+    .object({
+      id: schemaIdentifiant,
+      url: z.string().min(1),
+      expireLe: schemaInstantUtc,
+      miniature: z.object({ url: z.string().min(1), expireLe: schemaInstantUtc }),
+    })
+    .optional(),
 });
 export type Message = z.infer<typeof schemaMessage>;
+export type PhotoMessage = NonNullable<Message['photo']>;
 export type Sondage = NonNullable<Message['sondage']>;
 
 /**
