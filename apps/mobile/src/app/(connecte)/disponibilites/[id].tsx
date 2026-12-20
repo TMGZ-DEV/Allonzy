@@ -1,4 +1,9 @@
-import { type Disponibilite, schemaAjoutDisponibilite } from '@allonzy/shared';
+import {
+  type Creneau,
+  type Disponibilite,
+  DUREE_MIN_CRENEAU_DEFAUT,
+  schemaAjoutDisponibilite,
+} from '@allonzy/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useState } from 'react';
 
@@ -9,6 +14,7 @@ import {
   ChampSaisie,
   Ecran,
   EtatVide,
+  Segments,
   SuppressionConfirmee,
   Texte,
 } from '../../../composants';
@@ -16,24 +22,37 @@ import { periodeAffichee, versJour } from '../../../dates';
 import {
   EtatRequete,
   useAjouterDisponibilite,
+  useCreneaux,
   useDisponibilites,
   useMoi,
   useRetirerDisponibilite,
   useTirerPourRafraichir,
 } from '../../../donnees';
+import { useTheme } from '../../../theme';
 
 const MESSAGE_DATE = 'Date au format JJ/MM/AAAA';
+
+/** Durées minimales proposées pour un créneau, en jours. */
+const DUREES = (['1', '2', '3', '5', '7'] as const).map((valeur) => ({
+  valeur,
+  libelle: `${valeur} j`,
+}));
+type Duree = (typeof DUREES)[number]['valeur'];
 
 /**
  * Disponibilités du groupe (T09.1), ouvertes depuis l'onglet Plus : chacun ajoute un jour ou une
  * plage de jours où il peut partir, retire les siennes (T09.2) et voit celles de tous les membres,
- * regroupées par membre.
+ * regroupées par membre. Au-dessus, les meilleurs créneaux pour partir ensemble (T09.3).
  */
 export default function EcranDisponibilites() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const disponibilites = useDisponibilites(id);
-  const rafraichir = useTirerPourRafraichir(disponibilites.refetch);
+  const [duree, setDuree] = useState<Duree>(String(DUREE_MIN_CRENEAU_DEFAUT) as Duree);
+  const creneaux = useCreneaux(id, Number(duree));
+  const rafraichir = useTirerPourRafraichir(() =>
+    Promise.all([disponibilites.refetch(), creneaux.refetch()]),
+  );
   return (
     <Ecran rafraichir={rafraichir}>
       <Bouton
@@ -49,6 +68,30 @@ export default function EcranDisponibilites() {
         période.
       </Texte>
       <FormulaireAjout groupeId={id} />
+      <Texte variante="titreSection">Meilleurs créneaux</Texte>
+      <Texte couleur="texteSecondaire">Durée minimale du voyage :</Texte>
+      <Segments options={DUREES} valeur={duree} onChange={setDuree} />
+      <EtatRequete requete={creneaux}>
+        {({ creneaux: liste }) =>
+          liste.length === 0 ? (
+            <EtatVide
+              titre="Aucun créneau"
+              message="Pas encore de jours consécutifs assez longs où des membres sont disponibles."
+            />
+          ) : (
+            <>
+              {liste.map((c, rang) => (
+                <CarteCreneau
+                  key={`${c.debut}-${c.fin}-${String(rang)}`}
+                  creneau={c}
+                  meilleur={rang === 0}
+                />
+              ))}
+            </>
+          )
+        }
+      </EtatRequete>
+      <Texte variante="titreSection">Par membre</Texte>
       <EtatRequete requete={disponibilites}>
         {({ disponibilites: liste }) =>
           liste.length === 0 ? (
@@ -62,6 +105,36 @@ export default function EcranDisponibilites() {
         }
       </EtatRequete>
     </Ecran>
+  );
+}
+
+const pluriel = (n: number, un: string, plusieurs = `${un}s`) =>
+  `${String(n)} ${n > 1 ? plusieurs : un}`;
+
+/** Un créneau classé : ses dates, sa durée, et qui est disponible ; le premier est mis en évidence. */
+function CarteCreneau({ creneau, meilleur }: { creneau: Creneau; meilleur: boolean }) {
+  const theme = useTheme();
+  const moiId = useMoi().data?.id;
+  const nombre = creneau.membres.length;
+  const noms = creneau.membres.map((m) => (m.utilisateurId === moiId ? 'toi' : m.pseudo));
+  return (
+    <Carte
+      style={
+        meilleur
+          ? { borderColor: theme.couleurs.primaire, borderWidth: theme.tailles.traitEpais }
+          : undefined
+      }
+    >
+      {meilleur ? (
+        <Texte variante="legende" couleur="primaire">
+          Meilleur créneau
+        </Texte>
+      ) : null}
+      <Texte variante="titreCarte">
+        {`${periodeAffichee(creneau.debut, creneau.fin)} · ${pluriel(creneau.duree, 'jour')}`}
+      </Texte>
+      <Texte>{`${pluriel(nombre, 'membre disponible', 'membres disponibles')} : ${noms.join(', ')}`}</Texte>
+    </Carte>
   );
 }
 

@@ -1,4 +1,4 @@
-// Disponibilités des membres (T09.1, retrait T09.2), ouvertes depuis l'onglet Plus : vraies routes, API simulée.
+// Disponibilités des membres (T09.1, retrait T09.2, meilleurs créneaux T09.3), ouvertes depuis l'onglet Plus : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -157,5 +157,31 @@ describe('Disponibilités', () => {
     await fireEvent.press(screen.getByText('Oui, retirer'));
     expect(await screen.findByText('Aucune disponibilité')).toBeTruthy();
     expect(api.disponibilitesRetirees).toEqual([]);
+  });
+
+  it('classe les meilleurs créneaux, met le premier en évidence et nomme les membres', async () => {
+    api.disponibilites.set('groupe-1', [
+      dispo('d-1', '2027-04-01', '2027-04-10', SAM, 'sam'),
+      dispo('d-2', '2027-04-04', '2027-04-06', ID_MOI, 'lea'),
+    ]);
+    await ouvrir();
+    expect(await screen.findByText('Meilleur créneau')).toBeTruthy();
+    const titres = screen.getAllByText(/ · \d+ jours?$/).map((t) => t.props.children as string);
+    expect(titres).toEqual(['4 – 6 avr. 2027 · 3 jours', '1 – 10 avr. 2027 · 10 jours']);
+    expect(screen.getByText('2 membres disponibles : toi, sam')).toBeTruthy();
+    expect(screen.getByText('1 membre disponible : sam')).toBeTruthy();
+  });
+
+  it('règle la durée minimale et met à jour le classement après un ajout', async () => {
+    api.disponibilites.set('groupe-1', [dispo('d-1', '2027-04-01', '2027-04-03', SAM, 'sam')]);
+    await ouvrir();
+    expect(await screen.findByText('1 – 3 avr. 2027 · 3 jours')).toBeTruthy();
+    await fireEvent.press(screen.getByText('5 j'));
+    expect(await screen.findByText('Aucun créneau')).toBeTruthy();
+    await fireEvent.press(screen.getByText('1 j'));
+    await fireEvent.changeText(screen.getByLabelText('Du'), '02/04/2027');
+    await fireEvent.press(screen.getByText('Ajouter mes disponibilités'));
+    expect(await screen.findByText('2 avr. 2027 · 1 jour')).toBeTruthy();
+    expect(screen.getByText('2 membres disponibles : toi, sam')).toBeTruthy();
   });
 });
