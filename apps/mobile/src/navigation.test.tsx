@@ -181,6 +181,7 @@ describe('Navigation', () => {
         bio: 'Toujours partante.',
         centresInteret: [],
         paysVisites: 0,
+        voyages: 0,
       });
 
       await act(() => {
@@ -200,6 +201,7 @@ describe('Navigation', () => {
         bio: null,
         centresInteret: [],
         paysVisites: 0,
+        voyages: 0,
       });
     });
 
@@ -465,29 +467,42 @@ describe('Navigation', () => {
     });
   });
 
-  describe('pays visités (T01.4)', () => {
-    it('affiche le nombre de pays visités rendu par l’API', async () => {
-      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: [], paysVisites: 3 };
+  describe('voyages et pays visités (T01.5, T01.4)', () => {
+    const profilAvec = (voyages: number, paysVisites: number) => ({
+      pseudo: 'lea',
+      prenom: 'Léa',
+      bio: null,
+      centresInteret: [],
+      voyages,
+      paysVisites,
+    });
+
+    it('affiche le nombre de voyages et de pays visités rendus par l’API', async () => {
+      api.profil = profilAvec(5, 3);
       await seConnecter();
       await fireEvent.press(screen.getByText('Mon profil'));
-      expect(await screen.findByText('pays visités')).toBeTruthy();
+      expect(await screen.findByText('voyages')).toBeTruthy();
+      expect(screen.getByText('5')).toBeTruthy();
+      expect(screen.getByText('pays visités')).toBeTruthy();
       expect(screen.getByText('3')).toBeTruthy();
     });
 
-    it('accorde au singulier pour un seul pays', async () => {
-      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: [], paysVisites: 1 };
+    it('accorde au singulier pour un seul voyage et un seul pays', async () => {
+      api.profil = profilAvec(1, 1);
       await seConnecter();
       await fireEvent.press(screen.getByText('Mon profil'));
-      expect(await screen.findByText('pays visité')).toBeTruthy();
-      expect(screen.getByText('1')).toBeTruthy();
+      expect(await screen.findByText('voyage')).toBeTruthy();
+      expect(screen.getByText('pays visité')).toBeTruthy();
+      expect(screen.getAllByText('1')).toHaveLength(2);
     });
 
     it('affiche zéro sans voyage terminé', async () => {
-      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: [], paysVisites: 0 };
+      api.profil = profilAvec(0, 0);
       await seConnecter();
       await fireEvent.press(screen.getByText('Mon profil'));
-      expect(await screen.findByText('pays visité')).toBeTruthy();
-      expect(screen.getByText('0')).toBeTruthy();
+      expect(await screen.findByText('voyage')).toBeTruthy();
+      expect(screen.getByText('pays visité')).toBeTruthy();
+      expect(screen.getAllByText('0')).toHaveLength(2);
     });
   });
 
@@ -499,6 +514,7 @@ describe('Navigation', () => {
         bio: 'En route !',
         centresInteret: [],
         paysVisites: 0,
+        voyages: 0,
       };
       await seConnecter();
       await fireEvent.press(screen.getByText('Mon profil'));
@@ -528,6 +544,7 @@ describe('Navigation', () => {
         bio: 'Toujours partante.',
         centresInteret: [],
         paysVisites: 0,
+        voyages: 0,
       });
     });
 
@@ -572,6 +589,7 @@ describe('Navigation', () => {
         bio: null,
         centresInteret: ['nature'],
         paysVisites: 0,
+        voyages: 0,
       };
       await seConnecter();
       await fireEvent.press(screen.getByText('Mon profil'));
@@ -598,7 +616,14 @@ describe('Navigation', () => {
     });
 
     it('propose de choisir quand aucun centre n’est choisi', async () => {
-      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: [], paysVisites: 0 };
+      api.profil = {
+        pseudo: 'lea',
+        prenom: 'Léa',
+        bio: null,
+        centresInteret: [],
+        paysVisites: 0,
+        voyages: 0,
+      };
       await seConnecter();
       await fireEvent.press(screen.getByText('Mon profil'));
       expect(await screen.findByText('Aucun centre d’intérêt choisi.')).toBeTruthy();

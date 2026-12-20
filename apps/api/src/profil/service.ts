@@ -15,7 +15,7 @@ import type { z } from 'zod';
 
 import { Prisma, type PrismaClient, RoleMembre } from '../base';
 import { ErreurApi } from '../erreurs';
-import { compterPaysVisites } from './voyages';
+import { compterVoyages } from './voyages';
 
 /** Corps de POST ou PUT /profil après validation (prénom et bio vides ramenés à null). */
 type ProfilValide = z.output<typeof schemaCreationProfil>;
@@ -70,11 +70,7 @@ export class ServiceProfil {
     return {
       ...profil,
       centresInteret: centresConnus(profil.centresInteret),
-      paysVisites: await compterPaysVisites(
-        this.prisma,
-        utilisateurId,
-        this.options.maintenant?.(),
-      ),
+      ...(await compterVoyages(this.prisma, utilisateurId, this.options.maintenant?.())),
     };
   }
 

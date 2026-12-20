@@ -88,6 +88,7 @@ describe.skipIf(!url)('création du profil (allonzy_test)', () => {
       bio: 'Toujours partante.',
       centresInteret: [],
       paysVisites: 0,
+      voyages: 0,
     });
     expect(await moi(jeton)).toMatchObject({
       pseudo,
@@ -106,6 +107,7 @@ describe.skipIf(!url)('création du profil (allonzy_test)', () => {
       bio: null,
       centresInteret: [],
       paysVisites: 0,
+      voyages: 0,
     });
   });
 

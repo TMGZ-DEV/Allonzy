@@ -126,4 +126,9 @@ export interface Profil {
    * fin est passée et que l'utilisateur n'a pas quittés avant la fin. Calculé à chaque lecture.
    */
   paysVisites: number;
+  /**
+   * Nombre de voyages terminés (T01.5) : mêmes groupes que `paysVisites`, comptés un par un.
+   * Calculé à chaque lecture.
+   */
+  voyages: number;
 }

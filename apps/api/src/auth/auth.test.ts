@@ -153,6 +153,7 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
         'prenom',
         'profilCree',
         'pseudo',
+        'voyages',
       ]);
       const stocke = await prisma.jetonRafraichissement.findMany({
         where: { utilisateurId: moiDe(moi).id },
@@ -348,6 +349,7 @@ describe.skipIf(!url)('authentification (allonzy_test)', () => {
         'prenom',
         'profilCree',
         'pseudo',
+        'voyages',
       ]);
       const renouvele = await request(a)
         .post('/api/v1/auth/rafraichir')
