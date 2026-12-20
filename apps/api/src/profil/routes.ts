@@ -1,5 +1,6 @@
 import {
   NOM_FICHIER_EXPORT,
+  schemaAcceptationConditions,
   schemaCreationProfil,
   schemaModificationProfil,
   schemaSuppressionCompte,
@@ -38,6 +39,8 @@ export function routesProfil(
   const limite = limiteur(QUINZE_MINUTES, creationsParIp);
   // Compteur à part : un export lit beaucoup de lignes, et ne doit pas user les essais de pseudo.
   const limiteExport = limiteur(UNE_HEURE_MS, exportsParIp);
+  // Compteur à part : l'acceptation ne doit pas user les essais de pseudo, ni l'inverse.
+  const limiteConditions = limiteur(QUINZE_MINUTES, creationsParIp);
 
   routes.get('/', async (req, res) => {
     entrees(req);
@@ -52,6 +55,14 @@ export function routesProfil(
   routes.put('/', limite, async (req, res) => {
     const { corps } = entrees(req, { corps: schemaModificationProfil });
     res.json(await service.modifier(utilisateurId(res), corps));
+  });
+
+  // Acceptation des conditions d'utilisation (T15.8), à la création du compte puis à chaque
+  // nouvelle version.
+  routes.post('/conditions', limiteConditions, async (req, res) => {
+    const { corps } = entrees(req, { corps: schemaAcceptationConditions });
+    await service.accepterConditions(utilisateurId(res), corps.version);
+    res.status(204).end();
   });
 
   // Export de mes données (T15.7) : un fichier JSON à télécharger.

@@ -164,6 +164,15 @@ export class ClientApi {
     return this.requete<UtilisateurConnecte>('/auth/moi', { authentifie: true });
   }
 
+  /** Accepte la version lue des conditions d'utilisation (T15.8) ; 409 si elle n'est plus en vigueur. */
+  async accepterConditions(version: number): Promise<void> {
+    await this.requete<undefined>('/profil/conditions', {
+      methode: 'POST',
+      corps: { version },
+      authentifie: true,
+    });
+  }
+
   /** Remplace le pseudo provisoire de l'inscription par le profil choisi (une seule fois). */
   creerProfil(profil: CreationProfil): Promise<Profil> {
     return this.requete<Profil>('/profil', { methode: 'POST', corps: profil, authentifie: true });

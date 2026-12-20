@@ -101,6 +101,8 @@ export interface ExportDonnees {
     prenom: string | null;
     bio: string | null;
     creeLe: string;
+    /** Dernière version acceptée des conditions d'utilisation (T15.8) ; null : jamais acceptées. */
+    conditions: { version: number; accepteesLe: string } | null;
     connexions: { fournisseur: 'GOOGLE' | 'APPLE'; creeLe: string }[];
   };
   groupes: {

@@ -1,6 +1,7 @@
 // Données de démonstration (T14.6) : comptes connectables et un voyage réaliste pour les démos
 // et les tests à la main. Idempotent : relancer remet les comptes et le groupe dans l'état décrit.
 // À enrichir à chaque release (dépenses, messages, activités) quand leurs tables existeront.
+import { CONDITIONS_UTILISATION } from '@allonzy/shared';
 import bcrypt from 'bcryptjs';
 
 import { type PrismaClient, RoleMembre } from '../base';
@@ -88,12 +89,14 @@ export async function semerDemo(prisma: PrismaClient, options: OptionsDemo): Pro
       }));
 
     for (const { role, ...profil } of COMPTES_DEMO) {
-      // Profil créé et e-mail vérifié : le compte s'ouvre directement sur l'accueil.
+      // Profil créé, e-mail vérifié et conditions acceptées : le compte s'ouvre sur l'accueil.
       const etat = {
         motDePasseHash,
         supprimeLe: null,
         profilCreeLe: maintenant,
         emailVerifieLe: maintenant,
+        conditionsVersion: CONDITIONS_UTILISATION.version,
+        conditionsAccepteesLe: maintenant,
       };
       const utilisateur = await tx.utilisateur.upsert({
         where: { email: profil.email },

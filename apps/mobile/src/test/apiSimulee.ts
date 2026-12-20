@@ -6,6 +6,8 @@ import {
   type MembreGroupe,
   type Message,
   calculerSoldes,
+  CODE_CONDITIONS_PERIMEES,
+  CONDITIONS_UTILISATION,
   calculerVirements,
   type ListeRemboursements,
   type ListeSoldes,
@@ -22,6 +24,7 @@ interface Corps extends Partial<Profil> {
   jetonIdentite?: string;
   apple?: unknown;
   sansRevocationApple?: true;
+  version?: number;
 }
 
 /** Identifiant de l'utilisateur simulé (un UUID, comme ceux de l'API). */
@@ -93,6 +96,13 @@ export interface ApiSimulee {
    * pour un membre retiré entre-temps.
    */
   messagerieEnPanne: boolean | 'reponsePerdue' | 'refus';
+  /**
+   * Version des conditions d'utilisation acceptée (T15.8) : vaut la version en vigueur au départ ;
+   * null ou une ancienne version et /auth/moi demande une nouvelle acceptation.
+   */
+  conditionsVersion: number | null;
+  /** Versions reçues par POST /profil/conditions (y compris refusées). */
+  conditionsRecues: number[];
 }
 
 function reponse(status: number, corps?: unknown): Response {
@@ -118,6 +128,7 @@ export function simulerApi(): ApiSimulee {
     prenomApple: null as string | null,
     pasAdmin: false,
     comptesSupprimes: 0,
+    conditionsVersion: CONDITIONS_UTILISATION.version as number | null,
     suppressionEnPanne: false,
     compteApple: false,
     messagerieEnPanne: false as ApiSimulee['messagerieEnPanne'],
@@ -159,6 +170,7 @@ export function simulerApi(): ApiSimulee {
   const soldes: ApiSimulee['soldes'] = new Map();
   const invitations: ApiSimulee['invitations'] = new Map();
   const groupes: ApiSimulee['groupes'] = [];
+  const conditionsRecues: number[] = [];
 
   function emettre() {
     n += 1;
@@ -234,7 +246,13 @@ export function simulerApi(): ApiSimulee {
             bio: null,
           };
           return Promise.resolve(
-            reponse(200, { id: ID_MOI, email: 'a@b.fr', ...profil, profilCree: !!etat.profil }),
+            reponse(200, {
+              id: ID_MOI,
+              email: 'a@b.fr',
+              ...profil,
+              profilCree: !!etat.profil,
+              conditionsAcceptees: etat.conditionsVersion === CONDITIONS_UTILISATION.version,
+            }),
           );
         }
         return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
@@ -251,6 +269,19 @@ export function simulerApi(): ApiSimulee {
             messages: [],
           }),
         );
+      }
+      case '/profil/conditions': {
+        if (!accesValides.has(auth.replace('Bearer ', ''))) {
+          return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+        }
+        conditionsRecues.push(corps.version ?? 0);
+        if (corps.version !== CONDITIONS_UTILISATION.version) {
+          return Promise.resolve(
+            erreur(409, CODE_CONDITIONS_PERIMEES, 'Les conditions d’utilisation ont changé.'),
+          );
+        }
+        etat.conditionsVersion = corps.version;
+        return Promise.resolve(reponse(204));
       }
       case '/profil': {
         if (!accesValides.has(auth.replace('Bearer ', ''))) {
@@ -609,6 +640,13 @@ export function simulerApi(): ApiSimulee {
       etat.profil = valeur;
     },
     pseudosPris: etat.pseudosPris,
+    get conditionsVersion() {
+      return etat.conditionsVersion;
+    },
+    set conditionsVersion(valeur) {
+      etat.conditionsVersion = valeur;
+    },
+    conditionsRecues,
     get comptesSupprimes() {
       return etat.comptesSupprimes;
     },

@@ -23,8 +23,8 @@ export default function Invitation() {
       <Refus message="Ce lien d’invitation est invalide. Demande un nouveau lien à l’administrateur du groupe." />
     );
   }
-  if (!connecte || !utilisateur?.profilCree) {
-    // Hors ligne (utilisateur illisible) ou profil à créer : la partie connectée s'en charge.
+  if (!connecte || !utilisateur?.profilCree || !utilisateur.conditionsAcceptees) {
+    // Hors ligne (utilisateur illisible), conditions à accepter ou profil à créer : la partie connectée s'en charge.
     return <MiseEnAttente code={code} cible={connecte ? '/' : '/bienvenue'} />;
   }
   return <Rejoindre code={code} />;

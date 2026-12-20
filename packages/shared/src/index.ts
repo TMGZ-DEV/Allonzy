@@ -59,6 +59,14 @@ export {
   type SuppressionCompte,
 } from './donnees-personnelles';
 export {
+  type AcceptationConditions,
+  CHEMIN_CONDITIONS,
+  CODE_CONDITIONS_A_ACCEPTER,
+  CODE_CONDITIONS_PERIMEES,
+  CONDITIONS_UTILISATION,
+  schemaAcceptationConditions,
+} from './conditions';
+export {
   schemaCodePays,
   schemaDevise,
   schemaIdentifiant,

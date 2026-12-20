@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  CONDITIONS_UTILISATION,
   type Connexion,
   type Inscription,
   type JetonsSession,
@@ -322,7 +323,15 @@ export class ServiceAuth {
   async moi(utilisateurId: string): Promise<UtilisateurConnecte> {
     const utilisateur = await this.prisma.utilisateur.findFirst({
       where: { id: utilisateurId, supprimeLe: null },
-      select: { id: true, email: true, pseudo: true, prenom: true, bio: true, profilCreeLe: true },
+      select: {
+        id: true,
+        email: true,
+        pseudo: true,
+        prenom: true,
+        bio: true,
+        profilCreeLe: true,
+        conditionsVersion: true,
+      },
     });
     if (!utilisateur?.email) throw sessionInvalide();
     return {
@@ -332,6 +341,7 @@ export class ServiceAuth {
       prenom: utilisateur.prenom,
       bio: utilisateur.bio,
       profilCree: utilisateur.profilCreeLe !== null,
+      conditionsAcceptees: utilisateur.conditionsVersion === CONDITIONS_UTILISATION.version,
     };
   }
 

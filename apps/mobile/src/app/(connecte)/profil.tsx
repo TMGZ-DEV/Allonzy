@@ -131,6 +131,13 @@ export default function Profil() {
             }}
           />
           <Bouton
+            libelle="Conditions d’utilisation"
+            variante="contour"
+            onPress={() => {
+              router.push('/conditions');
+            }}
+          />
+          <Bouton
             libelle="Se déconnecter"
             variante="contour"
             onPress={() => {

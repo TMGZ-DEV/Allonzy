@@ -1,6 +1,8 @@
 import {
   clePseudo,
+  CODE_CONDITIONS_PERIMEES,
   CODE_REVOCATION_APPLE_REQUISE,
+  CONDITIONS_UTILISATION,
   type ExportDonnees,
   PSEUDO_ANCIEN_MEMBRE,
   type Profil,
@@ -57,6 +59,33 @@ export class ServiceProfil {
     });
     if (!profil) throw sessionInvalide();
     return profil;
+  }
+
+  /**
+   * Enregistre l'acceptation des conditions d'utilisation (T15.8), version et date. Seule la
+   * version en vigueur est acceptée : une app restée sur un ancien texte reçoit un 409.
+   */
+  async accepterConditions(utilisateurId: string, version: number): Promise<void> {
+    if (version !== CONDITIONS_UTILISATION.version) {
+      throw new ErreurApi(
+        409,
+        CODE_CONDITIONS_PERIMEES,
+        version < CONDITIONS_UTILISATION.version
+          ? 'Les conditions d’utilisation ont changé : mets l’app à jour pour lire la nouvelle version.'
+          : 'Ces conditions d’utilisation ne sont pas encore en vigueur. Réessaie plus tard.',
+      );
+    }
+    // Version déjà acceptée : la date de la première acceptation est gardée.
+    const { count } = await this.prisma.utilisateur.updateMany({
+      where: {
+        id: utilisateurId,
+        supprimeLe: null,
+        // `not` seul exclurait les comptes sans acceptation (NULL en SQL).
+        OR: [{ conditionsVersion: null }, { conditionsVersion: { not: version } }],
+      },
+      data: { conditionsVersion: version, conditionsAccepteesLe: new Date() },
+    });
+    if (count === 0) await this.lire(utilisateurId);
   }
 
   /**
@@ -204,6 +233,8 @@ export class ServiceProfil {
         prenom: true,
         bio: true,
         creeLe: true,
+        conditionsVersion: true,
+        conditionsAccepteesLe: true,
         identites: { select: { fournisseur: true, creeLe: true }, orderBy: { creeLe: 'asc' } },
       },
     });
@@ -268,6 +299,10 @@ export class ServiceProfil {
         prenom: compte.prenom,
         bio: compte.bio,
         creeLe: iso(compte.creeLe),
+        conditions:
+          compte.conditionsVersion !== null && compte.conditionsAccepteesLe
+            ? { version: compte.conditionsVersion, accepteesLe: iso(compte.conditionsAccepteesLe) }
+            : null,
         connexions: compte.identites.map((i) => ({
           fournisseur: i.fournisseur,
           creeLe: iso(i.creeLe),

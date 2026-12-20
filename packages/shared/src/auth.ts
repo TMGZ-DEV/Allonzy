@@ -100,4 +100,9 @@ export interface UtilisateurConnecte extends Profil {
   email: string;
   /** Faux juste après l'inscription : le pseudo est provisoire tant que le profil n'est pas créé. */
   profilCree: boolean;
+  /**
+   * Vrai si l'utilisateur a accepté la version en vigueur des conditions d'utilisation (T15.8) :
+   * faux juste après la création du compte et quand les conditions changent.
+   */
+  conditionsAcceptees: boolean;
 }
