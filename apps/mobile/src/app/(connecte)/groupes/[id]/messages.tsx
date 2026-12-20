@@ -171,6 +171,7 @@ export default function OngletMessages() {
     const cle = randomUUID();
     setEnAttente((liste) => [...liste, { cle, contenu: lu.data.contenu, etat: 'envoi' }]);
     setSaisie('');
+    setRefusPhoto(undefined);
     envoyer({ cle, contenu: lu.data.contenu, etat: 'envoi' });
   };
 

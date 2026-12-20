@@ -815,7 +815,7 @@ export function useAjouterPhotoMessage(groupeId: string) {
       } = await api.preparerEnvoisGalerie(groupeId, {
         photos: [{ type: 'image/jpeg', taille: contenu.size, tailleMiniature: miniature.size }],
       });
-      if (!envoi) throw new Error('Envoi non préparé. Réessaie.');
+      if (!envoi) throw new Error('envoi non préparé.');
       await api.deposerPhoto(envoi.url, 'image/jpeg', contenu);
       await api.deposerPhoto(envoi.miniature.url, 'image/jpeg', miniature);
       const photo = await api.ajouterPhotoGalerie(groupeId, {
