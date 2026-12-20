@@ -51,8 +51,10 @@ import type {
   ModificationCentresInteret,
   ModificationProfil,
   MotDePasseOublie,
+  PhotosSupprimees,
   Profil,
   SuppressionCompte,
+  SuppressionPhotos,
   TransfertAdmin,
   UtilisateurConnecte,
 } from '@allonzy/shared';
@@ -392,6 +394,17 @@ export class ClientApi {
       corps: ajout,
       authentifie: true,
     });
+  }
+
+  /**
+   * Supprime des photos de la galerie (T07.6) : toutes ou aucune. Chacune doit être du demandeur,
+   * sauf pour l'administrateur du groupe ; le serveur le revérifie.
+   */
+  supprimerPhotos(groupeId: string, suppression: SuppressionPhotos): Promise<PhotosSupprimees> {
+    return this.requete<PhotosSupprimees>(
+      `/groupes/${encodeURIComponent(groupeId)}/photos/suppression`,
+      { methode: 'POST', corps: suppression, authentifie: true },
+    );
   }
 
   /** Retire un élément de la liste commune du groupe (T06.2). Réservé aux membres. */

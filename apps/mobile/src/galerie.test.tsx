@@ -294,11 +294,11 @@ describe('détail d’une photo (T07.2)', () => {
 });
 
 describe('sélection de photos (T07.3)', () => {
-  function photoDe(id: string) {
+  function photoDe(id: string, auteur = { utilisateurId: SAM, pseudo: 'sam' }) {
     return {
       id,
       creeLe: '2026-04-01T10:00:00.000Z',
-      auteur: { utilisateurId: SAM, pseudo: 'sam' },
+      auteur,
       url: `https://stockage.test/${id}`,
       expireLe: '2030-01-01T00:00:00.000Z',
       miniature: {
@@ -453,6 +453,81 @@ describe('sélection de photos (T07.3)', () => {
       mockServeur.socket.recevoir('galerie:modifiee', { groupeId: GROUPE });
     });
     expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+  });
+
+  const MOI = { utilisateurId: ID_MOI, pseudo: 'lea' };
+
+  it('supprime ses photos cochées après confirmation, pour tout le groupe (T07.6)', async () => {
+    api.photosGalerie.set(GROUPE, [photoDe('a', MOI), photoDe('b'), photoDe('c', MOI)]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent.press(await screen.findByText('Sélectionner'));
+    // Rien de coché : rien à supprimer.
+    expect(screen.queryByText('Supprimer')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
+    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
+    await fireEvent.press(await screen.findByText('Supprimer'));
+    expect(screen.getByText('Supprimer ces 2 photos ?')).toBeTruthy();
+
+    // Annuler la confirmation : rien n'est envoyé, la sélection reste.
+    await fireEvent.press(screen.getAllByText('Annuler')[1] ?? screen.getByText('Annuler'));
+    expect(api.suppressionsPhotos).toHaveLength(0);
+    expect(screen.getByText('2 photos sélectionnées')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Supprimer'));
+    await fireEvent.press(screen.getByText('Supprimer définitivement'));
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(/^Photo \d sur 1$/)).toHaveLength(1);
+    });
+    expect(api.suppressionsPhotos).toEqual([[GROUPE, ['a', 'c']]]);
+    // La suppression faite, le mode sélection est quitté.
+    expect(screen.getByText('Sélectionner')).toBeTruthy();
+  });
+
+  it('ne propose pas à un membre de supprimer la photo d’un autre (T07.6)', async () => {
+    api.photosGalerie.set(GROUPE, [photoDe('a', MOI), photoDe('b')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent(await screen.findByLabelText('Photo 2 sur 2'), 'longPress');
+    expect(await screen.findByText('Tu ne peux supprimer que tes photos.')).toBeTruthy();
+    expect(screen.queryByText('Supprimer')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Photo 2 sur 2'));
+    await fireEvent.press(screen.getByLabelText('Photo 1 sur 2'));
+    expect(await screen.findByText('Supprimer')).toBeTruthy();
+  });
+
+  it('laisse l’administrateur supprimer les photos des autres (T07.6)', async () => {
+    const membres = [
+      { utilisateurId: ID_MOI, pseudo: 'lea', role: 'ADMIN' as const },
+      { utilisateurId: SAM, pseudo: 'sam', role: 'MEMBRE' as const },
+    ];
+    api.membres.set(GROUPE, membres);
+    api.photosGalerie.set(GROUPE, [photoDe('b')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent(await screen.findByLabelText('Photo 1 sur 1'), 'longPress');
+    await fireEvent.press(await screen.findByText('Supprimer'));
+    expect(screen.getByText('Supprimer cette photo ?')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Supprimer définitivement'));
+    expect(await screen.findByText('Aucune photo')).toBeTruthy();
+    expect(api.suppressionsPhotos).toEqual([[GROUPE, ['b']]]);
+  });
+
+  it('affiche le refus du serveur et garde les photos (T07.6)', async () => {
+    api.refusSuppressionPhotos = {
+      statut: 403,
+      code: 'SUPPRESSION_REFUSEE',
+      message: 'Tu ne peux supprimer que tes photos.',
+    };
+    api.photosGalerie.set(GROUPE, [photoDe('a', MOI)]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent(await screen.findByLabelText('Photo 1 sur 1'), 'longPress');
+    await fireEvent.press(await screen.findByText('Supprimer'));
+    await fireEvent.press(screen.getByText('Supprimer définitivement'));
+    expect(await screen.findByText('Tu ne peux supprimer que tes photos.')).toBeTruthy();
+    expect(screen.getByText('1 photo sélectionnée')).toBeTruthy();
+    expect(screen.getByLabelText('Photo 1 sur 1')).toBeTruthy();
   });
 });
 

@@ -805,6 +805,23 @@ export function useTelechargerPhotos(groupeId: string) {
 }
 
 /**
+ * Suppression des photos sélectionnées (T07.6) : la galerie est relue, et la conversation, dont
+ * les messages perdent la photo supprimée.
+ */
+export function useSupprimerPhotos(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: readonly string[]) => api.supprimerPhotos(groupeId, { ids: [...ids] }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: cles.groupes.galerie(groupeId) }),
+        client.invalidateQueries({ queryKey: cles.groupes.messages(groupeId) }),
+      ]),
+  });
+}
+
+/**
  * Ajout de photos à la galerie (T07.1) : réduction en JPEG avec une miniature (T07.10), une URL
  * d'envoi par fichier, dépôt direct sur le stockage, puis validation par l'API. Une photo refusée
  * n'arrête pas les autres.

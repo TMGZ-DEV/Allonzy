@@ -145,6 +145,10 @@ export interface ApiSimulee {
   ajoutsPhotos: AjoutPhotoGalerie[];
   /** Refus imposé à chaque POST /groupes/:id/photos (ex. 400 PHOTO_INVALIDE) ; sinon 201. */
   refusAjoutPhoto?: { statut: number; code: string; message: string };
+  /** Corps reçus par POST /groupes/:id/photos/suppression (T07.6) : [groupeId, ids]. */
+  suppressionsPhotos: [string, string[]][];
+  /** Refus imposé à la prochaine suppression de photos (ex. 403) ; sinon 200. */
+  refusSuppressionPhotos?: { statut: number; code: string; message: string };
   /** Corps reçus par PUT /groupes/:id/activites/:activiteId : [groupeId, activiteId, corps]. */
   activitesModifiees: [string, string, CreationActivite][];
   /** Retraits reçus par DELETE /groupes/:id/activites/:activiteId : [groupeId, activiteId]. */
@@ -206,8 +210,10 @@ export function simulerApi(): ApiSimulee {
     refusRetraitElement: undefined as ApiSimulee['refusRetraitElement'],
     refusCocheElement: undefined as ApiSimulee['refusCocheElement'],
     refusAjoutPhoto: undefined as ApiSimulee['refusAjoutPhoto'],
+    refusSuppressionPhotos: undefined as ApiSimulee['refusSuppressionPhotos'],
   };
   const photosGalerie: ApiSimulee['photosGalerie'] = new Map();
+  const suppressionsPhotos: ApiSimulee['suppressionsPhotos'] = [];
   const depotsPhotos: ApiSimulee['depotsPhotos'] = [];
   const ajoutsPhotos: ApiSimulee['ajoutsPhotos'] = [];
   const corpsSuppression: unknown[] = [];
@@ -842,6 +848,23 @@ export function simulerApi(): ApiSimulee {
           elementsPersonnels[index] = coche;
           return Promise.resolve(reponse(200, coche));
         }
+        const suppressionPhotos = /^\/groupes\/([^/]+)\/photos\/suppression$/.exec(chemin);
+        if (suppressionPhotos && init?.method === 'POST') {
+          const groupeId = suppressionPhotos[1] ?? '';
+          const { ids } = JSON.parse(init.body as string) as { ids: string[] };
+          suppressionsPhotos.push([groupeId, ids]);
+          const refus = etat.refusSuppressionPhotos;
+          if (refus) {
+            etat.refusSuppressionPhotos = undefined;
+            return Promise.resolve(erreur(refus.statut, refus.code, refus.message));
+          }
+          const existantes = photosGalerie.get(groupeId) ?? [];
+          photosGalerie.set(
+            groupeId,
+            existantes.filter((p) => !ids.includes(p.id)),
+          );
+          return Promise.resolve(reponse(200, { supprimees: ids.length }));
+        }
         const photos = /^\/groupes\/([^/]+)\/photos(\/envois)?$/.exec(chemin);
         if (photos) {
           const groupeId = photos[1] ?? '';
@@ -1356,6 +1379,7 @@ export function simulerApi(): ApiSimulee {
     activitesModifiees,
     activitesSupprimees,
     photosGalerie,
+    suppressionsPhotos,
     depotsPhotos,
     ajoutsPhotos,
     get refusAjoutPhoto() {
@@ -1363,6 +1387,12 @@ export function simulerApi(): ApiSimulee {
     },
     set refusAjoutPhoto(valeur) {
       etat.refusAjoutPhoto = valeur;
+    },
+    get refusSuppressionPhotos() {
+      return etat.refusSuppressionPhotos;
+    },
+    set refusSuppressionPhotos(valeur) {
+      etat.refusSuppressionPhotos = valeur;
     },
     get remboursementRefuse() {
       return etat.remboursementRefuse;

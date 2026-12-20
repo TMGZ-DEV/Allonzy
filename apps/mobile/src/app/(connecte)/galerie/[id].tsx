@@ -1,18 +1,24 @@
 import type { PhotoGalerie } from '@allonzy/shared';
-import { PHOTOS_PAR_ENVOI, PHOTOS_TELECHARGEMENT_MAX } from '@allonzy/shared';
+import {
+  PHOTOS_PAR_ENVOI,
+  PHOTOS_SUPPRESSION_MAX,
+  PHOTOS_TELECHARGEMENT_MAX,
+} from '@allonzy/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, Modal, Pressable, View } from 'react-native';
 
-import { Bouton, Ecran, EtatVide, Texte } from '../../../composants';
+import { Bouton, Ecran, EtatVide, SuppressionConfirmee, Texte } from '../../../composants';
 import { dateAjoutAffichee } from '../../../dates';
 import {
   type BilanEnvoi,
   EtatRequete,
   useAjouterPhotos,
   useGalerie,
+  useMembres,
   useMoi,
+  useSupprimerPhotos,
   useTelechargerPhotos,
   useTirerPourRafraichir,
 } from '../../../donnees';
@@ -67,7 +73,8 @@ function libelleSelection(nombre: number): string {
 /**
  * Grille de trois colonnes, la photo la plus récente en premier ; une photo touchée s'ouvre en grand.
  * Mode sélection (T07.3) : « Sélectionner » ou un appui long, puis chaque photo touchée se coche ;
- * « Télécharger » enregistre les photos cochées sur le téléphone (T07.5).
+ * « Télécharger » enregistre les photos cochées sur le téléphone (T07.5) ; « Supprimer » les retire
+ * de la galerie après confirmation (T07.6).
  */
 function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[] }) {
   const theme = useTheme();
@@ -133,6 +140,15 @@ function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[]
           variante="contour"
           onPress={() => {
             setSelection(new Set());
+          }}
+        />
+      )}
+      {nombreSelectionnees > 0 && (
+        <SupprimerSelection
+          groupeId={groupeId}
+          photos={selectionnees}
+          apres={() => {
+            setSelection(undefined);
           }}
         />
       )}
@@ -220,6 +236,53 @@ function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[]
           />
         ) : null}
       </Modal>
+    </>
+  );
+}
+
+/**
+ * Suppression des photos cochées (T07.6), après confirmation : possible si toutes sont du lecteur,
+ * ou s'il est administrateur du groupe. Le serveur revérifie ces droits.
+ */
+function SupprimerSelection({
+  groupeId,
+  photos,
+  apres,
+}: {
+  groupeId: string;
+  photos: readonly PhotoGalerie[];
+  apres: () => void;
+}) {
+  const moiId = useMoi().data?.id;
+  const membres = useMembres(groupeId).data;
+  const suppression = useSupprimerPhotos(groupeId);
+  const suisAdmin = membres?.some((m) => m.utilisateurId === moiId && m.role === 'ADMIN') ?? false;
+  const toutesAMoi = photos.every((p) => p.auteur.utilisateurId === moiId);
+  const tropNombreuses = photos.length > PHOTOS_SUPPRESSION_MAX;
+  const nombre = photos.length === 1 ? 'cette photo' : `ces ${String(photos.length)} photos`;
+  return (
+    <>
+      <SuppressionConfirmee
+        autorisee={(suisAdmin || toutesAMoi) && !tropNombreuses}
+        libelle="Supprimer"
+        question={`Supprimer ${nombre} ?`}
+        consequence={`${photos.length === 1 ? 'Elle disparaîtra' : 'Elles disparaîtront'} de la galerie et des messages, pour tout le groupe.`}
+        confirmer="Supprimer définitivement"
+        chargement={suppression.isPending}
+        supprimer={async () => {
+          await suppression.mutateAsync(photos.map((p) => p.id));
+          apres();
+        }}
+      />
+      {tropNombreuses ? (
+        <Texte variante="legende" couleur="texteSecondaire">
+          {`${String(PHOTOS_SUPPRESSION_MAX)} photos au plus par suppression.`}
+        </Texte>
+      ) : !suisAdmin && !toutesAMoi && moiId !== undefined && membres !== undefined ? (
+        <Texte variante="legende" couleur="texteSecondaire">
+          Tu ne peux supprimer que tes photos.
+        </Texte>
+      ) : null}
     </>
   );
 }
