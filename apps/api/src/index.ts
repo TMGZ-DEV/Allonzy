@@ -14,6 +14,8 @@ import { creerClientPrisma } from './base';
 import { pagesInvitation } from './invitations/pages';
 import { routesDepenses } from './depenses/routes';
 import { ServiceDepenses } from './depenses/service';
+import { routesGalerie } from './galerie/routes';
+import { ServiceGalerie } from './galerie/service';
 import { routesListes } from './listes/routes';
 import { ServiceListes } from './listes/service';
 import { routesPropositions } from './propositions/routes';
@@ -42,6 +44,7 @@ import {
   retirerDuGroupe,
   type ServeurTempsReel,
   signalerAjout,
+  signalerGalerieModifiee,
   signalerListeModifiee,
 } from './temps-reel/serveur';
 
@@ -119,6 +122,12 @@ try {
                 logger.error({ err, utilisateurId: id }, 'photo de profil non effacée');
               })
           : undefined,
+        effacerPhotoGalerie: stockage
+          ? (groupeId, cle) =>
+              stockage.supprimer(groupeId, cle).catch((err: unknown) => {
+                logger.error({ err, groupeId }, 'photo de galerie non effacée');
+              })
+          : undefined,
       });
       api.use('/profil', routesProfil(profil, jetonsAcces));
       // Toutes les routes montées après exigent les conditions d'utilisation acceptées (T15.8).
@@ -164,6 +173,17 @@ try {
         },
       });
       api.use(routesListes(listes, prisma, jetonsAcces));
+      const galerie = new ServiceGalerie(prisma, stockage, {
+        surGalerieModifiee: (groupeId) => {
+          // La photo est déjà enregistrée : une diffusion en échec ne doit pas devenir un 500.
+          try {
+            if (tempsReel.io) signalerGalerieModifiee(tempsReel.io, groupeId);
+          } catch (err) {
+            logger.error({ err, groupeId }, 'diffusion de la galerie en échec');
+          }
+        },
+      });
+      api.use(routesGalerie(galerie, prisma, jetonsAcces));
       api.use(
         routesInvitations(
           new ServiceInvitations(prisma, { urlLiens: config.URL_LIENS }),

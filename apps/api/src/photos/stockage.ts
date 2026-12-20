@@ -137,7 +137,7 @@ export class StockagePhotos {
     const nom = this.verifierCle(groupeId, cleEnvoi, 'envois');
     const refuser = async (): Promise<never> => {
       await this.effacer(cleEnvoi);
-      throw photoInvalide('La photo doit être un JPEG ou un PNG de 5 Mo au plus.');
+      throw photoInvalide('La photo doit être un JPEG ou un PNG de 10 Mo au plus.');
     };
 
     // Une seule lecture : les 16 premiers octets, la taille totale (Content-Range) et l'ETag.

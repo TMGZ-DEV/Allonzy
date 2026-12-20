@@ -49,4 +49,6 @@ export interface EvenementsServeur {
   'message:modifie': (message: Message) => void;
   /** La liste commune du groupe a changé (élément ajouté, T06.1) : elle est à relire. */
   'liste:modifiee': (corps: SalonGroupe) => void;
+  /** Une photo a été ajoutée à la galerie du groupe (T07.1) : la galerie est à relire. */
+  'galerie:modifiee': (corps: SalonGroupe) => void;
 }

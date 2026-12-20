@@ -69,6 +69,7 @@ model Utilisateur {
   messages       Message[]
   votesSondage   VoteSondage[]
   propositions   PropositionActivite[]
+  photos         Photo[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -106,6 +107,7 @@ model Groupe {
   messages     Message[]
   propositions PropositionActivite[]
   liste        ListeCommune?
+  photos       Photo[]
 }
 
 model Membre {
@@ -313,4 +315,23 @@ model ElementListe {
   liste ListeCommune @relation(fields: [listeId], references: [id], onDelete: Cascade)
 
   @@index([listeId, creeLe])
+}
+
+/// Photo de la galerie d'un groupe (T07.1). Le fichier est sur Garage, sous `cle`
+/// (`groupes/<groupeId>/<uuid>.jpg|png`), vérifié par l'API avant l'enregistrement.
+model Photo {
+  id       String   @id @default(uuid()) @db.Uuid
+  groupeId String   @db.Uuid
+  /// Auteur ; compte supprimé (T01.2) : la photo reste au groupe, comme ses messages.
+  auteurId String   @db.Uuid
+  cle      String   @unique @db.VarChar(200)
+  type     String   @db.VarChar(20)
+  taille   Int
+  creeLe   DateTime @default(now()) @db.Timestamptz(3)
+
+  groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+
+  @@index([groupeId, creeLe])
+  @@index([auteurId])
 }

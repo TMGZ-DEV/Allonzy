@@ -6,8 +6,12 @@ import { z } from 'zod';
 export const TYPES_PHOTO = ['image/jpeg', 'image/png'] as const;
 export type TypePhoto = (typeof TYPES_PHOTO)[number];
 
-/** Taille maximale d'une photo envoyée : 5 Mo (une photo réduite pèse environ 300 Ko). */
-export const PHOTO_TAILLE_MAX = 5 * 1024 * 1024;
+/** Taille maximale d'une photo envoyée : 10 Mo (T07.1 ; une photo réduite par T07.10 pèse environ 300 Ko). */
+export const PHOTO_TAILLE_MAX = 10 * 1024 * 1024;
+/** Photos au plus par envoi dans la galerie (T07.1). */
+export const PHOTOS_PAR_ENVOI = 10;
+/** Photos les plus récentes renvoyées par la galerie. */
+export const PHOTOS_GALERIE_MAX = 500;
 
 /** Ce que le mobile annonce avant l'envoi ; l'URL présignée n'accepte que ce type et cette taille exacte. */
 export const schemaDemandeEnvoiPhoto = z.strictObject({
@@ -25,4 +29,32 @@ export interface UrlPhoto {
 /** Envoi : `PUT url` avec les en-têtes `Content-Type` et `Content-Length` annoncés. */
 export interface EnvoiPhoto extends UrlPhoto {
   cle: string;
+}
+
+/** Corps de POST /groupes/:groupeId/photos/envois : de 1 à 10 photos annoncées (T07.1). */
+export const schemaDemandeEnvoisGalerie = z.strictObject({
+  photos: z.array(schemaDemandeEnvoiPhoto).min(1).max(PHOTOS_PAR_ENVOI),
+});
+export type DemandeEnvoisGalerie = z.infer<typeof schemaDemandeEnvoisGalerie>;
+
+/** Réponse de POST /groupes/:groupeId/photos/envois : une URL d'envoi par photo, dans l'ordre. */
+export interface EnvoisGalerie {
+  envois: EnvoiPhoto[];
+}
+
+/** Corps de POST /groupes/:groupeId/photos : clé d'envoi à valider, une fois le fichier déposé. */
+export const schemaAjoutPhotoGalerie = z.strictObject({
+  cle: z.string().min(1).max(200),
+});
+export type AjoutPhotoGalerie = z.infer<typeof schemaAjoutPhotoGalerie>;
+
+/** Photo de la galerie, avec son URL de lecture de courte durée. `creeLe` : instant UTC ISO 8601. */
+export interface PhotoGalerie extends UrlPhoto {
+  id: string;
+  creeLe: string;
+}
+
+/** Réponse de GET /groupes/:groupeId/photos : les photos du groupe, de la plus récente à la plus ancienne. */
+export interface Galerie {
+  photos: PhotoGalerie[];
 }
