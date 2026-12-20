@@ -474,12 +474,20 @@ describe('Navigation', () => {
       expect(screen.getByText('3')).toBeTruthy();
     });
 
-    it('accorde au singulier pour un seul pays, et affiche zéro sans voyage terminé', async () => {
+    it('accorde au singulier pour un seul pays', async () => {
       api.profil = { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: [], paysVisites: 1 };
       await seConnecter();
       await fireEvent.press(screen.getByText('Mon profil'));
       expect(await screen.findByText('pays visité')).toBeTruthy();
       expect(screen.getByText('1')).toBeTruthy();
+    });
+
+    it('affiche zéro sans voyage terminé', async () => {
+      api.profil = { pseudo: 'lea', prenom: 'Léa', bio: null, centresInteret: [], paysVisites: 0 };
+      await seConnecter();
+      await fireEvent.press(screen.getByText('Mon profil'));
+      expect(await screen.findByText('pays visité')).toBeTruthy();
+      expect(screen.getByText('0')).toBeTruthy();
     });
   });
 
