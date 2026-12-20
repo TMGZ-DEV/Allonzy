@@ -1,6 +1,7 @@
 // API d'authentification simulée en mémoire pour les tests (aucun appel réseau).
 import {
   type CreationDepense,
+  type CreationProposition,
   type Depense,
   type Groupe,
   type MembreGroupe,
@@ -14,6 +15,7 @@ import {
   MESSAGES_PAR_PAGE,
   partsEgales,
   type Profil,
+  type Proposition,
 } from '@allonzy/shared';
 import { jest } from '@jest/globals';
 
@@ -92,6 +94,10 @@ export interface ApiSimulee {
   messagesRecus: [string, string][];
   /** Votes reçus par PUT /groupes/:id/messages/:messageId/vote : [messageId, optionId]. */
   votesRecus: [string, string][];
+  /** Propositions d'activité de chaque groupe, la plus récente d'abord. */
+  propositions: Map<string, Proposition[]>;
+  /** Corps reçus par POST /groupes/:id/propositions : [groupeId, corps]. */
+  propositionsRecues: [string, CreationProposition][];
   /**
    * Envoi de message en panne : POST /groupes/:id/messages répond 500, sans rien enregistrer
    * (`true`) ou après avoir enregistré le message (`'reponsePerdue'`) ; `'refus'` : 403, comme
@@ -148,6 +154,8 @@ export function simulerApi(): ApiSimulee {
   const liensCrees: string[] = [];
   const depenses: ApiSimulee['depenses'] = new Map();
   const depensesRecues: ApiSimulee['depensesRecues'] = [];
+  const propositions: ApiSimulee['propositions'] = new Map();
+  const propositionsRecues: ApiSimulee['propositionsRecues'] = [];
   const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
   const suppressions: string[] = [];
   /** Dépense telle que l'API la renverrait pour ce corps, modifiable par son auteur. */
@@ -525,6 +533,30 @@ export function simulerApi(): ApiSimulee {
           depenses.set(groupeId, [creee, ...(depenses.get(groupeId) ?? [])]);
           return Promise.resolve(reponse(201, creee));
         }
+        const demandePropositions = /^\/groupes\/([^/]+)\/propositions$/.exec(chemin);
+        if (demandePropositions) {
+          const groupeId = demandePropositions[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          if ((init?.method ?? 'GET') === 'GET') {
+            return Promise.resolve(
+              reponse(200, { propositions: propositions.get(groupeId) ?? [] }),
+            );
+          }
+          const recu = JSON.parse(init?.body as string) as CreationProposition;
+          propositionsRecues.push([groupeId, recu]);
+          const creee: Proposition = {
+            id: `proposition-${String(propositionsRecues.length)}`,
+            titre: recu.titre,
+            description: recu.description ?? null,
+            lieu: recu.lieu ?? null,
+            auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
+            creeLe: new Date().toISOString(),
+          };
+          propositions.set(groupeId, [creee, ...(propositions.get(groupeId) ?? [])]);
+          return Promise.resolve(reponse(201, creee));
+        }
         const depart = /^\/groupes\/([^/]+)\/quitter$/.exec(chemin);
         if (depart && init?.method === 'POST') {
           if (!accesValides.has(auth.replace('Bearer ', ''))) {
@@ -733,6 +765,8 @@ export function simulerApi(): ApiSimulee {
     messages,
     messagesRecus,
     votesRecus,
+    propositions,
+    propositionsRecues,
     get messagerieEnPanne() {
       return etat.messagerieEnPanne;
     },

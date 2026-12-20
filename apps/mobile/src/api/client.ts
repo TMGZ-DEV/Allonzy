@@ -1,11 +1,14 @@
 import { CODE_MISE_A_JOUR_REQUISE, ENTETE_VERSION_APP } from '@allonzy/shared';
 import type {
   CreationDepense,
+  CreationProposition,
   Depense,
   EnvoiMessage,
   ListeDepenses,
   ListeMessages,
+  ListePropositions,
   Message,
+  Proposition,
   VoteSondage,
   ListeRemboursements,
   ListeSoldes,
@@ -275,6 +278,23 @@ export class ClientApi {
       `/groupes/${encodeURIComponent(groupeId)}/messages/${encodeURIComponent(messageId)}/vote`,
       { methode: 'PUT', corps: vote, authentifie: true },
     );
+  }
+
+  /** Propositions d'activité du groupe, la plus récente d'abord. Réservé aux membres. */
+  propositions(groupeId: string): Promise<ListePropositions> {
+    return this.requete<ListePropositions>(
+      `/groupes/${encodeURIComponent(groupeId)}/propositions`,
+      { authentifie: true },
+    );
+  }
+
+  /** Enregistre une proposition d'activité dans le groupe. Réservé aux membres. */
+  creerProposition(groupeId: string, proposition: CreationProposition): Promise<Proposition> {
+    return this.requete<Proposition>(`/groupes/${encodeURIComponent(groupeId)}/propositions`, {
+      methode: 'POST',
+      corps: proposition,
+      authentifie: true,
+    });
   }
 
   /** Enregistre une dépense du groupe, répartie à parts égales. Réservé aux membres. */

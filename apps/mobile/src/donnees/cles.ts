@@ -21,6 +21,8 @@ export const cles = {
       [...cles.groupes.depenses(idGroupe), 'remboursements'] as const,
     /** Sous le détail : complétée par l'envoi et par le temps réel, relue à la resynchronisation. */
     messages: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'messages'] as const,
+    /** Sous le détail : relue après la création d'une proposition d'activité. */
+    propositions: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'propositions'] as const,
     /** Sous la liste des dépenses : relue avec elle. */
     depense: (idGroupe: string, idDepense: string) =>
       [...cles.groupes.depenses(idGroupe), idDepense] as const,

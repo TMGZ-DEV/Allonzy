@@ -327,7 +327,7 @@ describe('Navigation', () => {
     }
 
     await fireEvent.press(screen.getByText('Agenda'));
-    expect(await screen.findByText('Le calendrier commun apparaîtra ici.')).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Propositions' })).toBeTruthy();
     expect(screen).toHavePathname('/groupes/exemple/agenda');
   });
 
