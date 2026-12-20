@@ -135,7 +135,9 @@ export {
   DESCRIPTION_ACTIVITE_MAX,
   LIEU_ACTIVITE_MAX,
   type ListeActivites,
+  type ModificationActivite,
   schemaCreationActivite,
+  schemaModificationActivite,
   schemaHeure,
   TITRE_ACTIVITE_MAX,
 } from './calendrier';

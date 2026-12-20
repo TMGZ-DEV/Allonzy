@@ -1,4 +1,4 @@
-// Tests de la création, de la liste et du retrait des activités du calendrier commun (T08.1, T08.2) sur la base de test (voir test/base-de-test.ts).
+// Tests de la création, de la liste, de la modification et du retrait des activités du calendrier commun (T08.1, T08.2, T08.3) sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import { type Activite, type ListeActivites, PSEUDO_ANCIEN_MEMBRE } from '@allonzy/shared';
@@ -102,6 +102,12 @@ describe.skipIf(!url)('calendrier commun d’un groupe (allonzy_test)', () => {
       .delete(`/api/v1/groupes/${groupeId}/activites/${activiteId}`)
       .set('Authorization', `Bearer ${jeton}`);
 
+  const modifier = (jeton: string, groupeId: string, activiteId: string, corps: object) =>
+    request(app)
+      .put(`/api/v1/groupes/${groupeId}/activites/${activiteId}`)
+      .set('Authorization', `Bearer ${jeton}`)
+      .send(corps);
+
   /** Crée une activité par l'API et renvoie son identifiant. */
   async function activite(auteur: Compte, groupeId: string): Promise<string> {
     return ((await creer(auteur.jeton, groupeId, BASE).expect(201)).body as Activite).id;
@@ -126,6 +132,7 @@ describe.skipIf(!url)('calendrier commun d’un groupe (allonzy_test)', () => {
       description: 'Billets achetés',
       auteur: { utilisateurId: a.id, pseudo: a.pseudo },
       peutSupprimer: true,
+      peutModifier: true,
     });
     expect(Number.isNaN(Date.parse(activite.creeLe))).toBe(false);
   });
@@ -314,5 +321,120 @@ describe.skipIf(!url)('calendrier commun d’un groupe (allonzy_test)', () => {
         .set('Authorization', `Bearer ${a.jeton}`);
     expect((await envoi(id1)).status).toBe(204);
     expect(code(await envoi(id2).expect(429))).toBe('TROP_DE_TENTATIVES');
+  });
+
+  it('modifie titre, jour, heure et lieu d’une activité : tous les membres voient le changement', async () => {
+    const [admin, auteur] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, auteur]);
+    const creee = (
+      await creer(auteur.jeton, g, { ...BASE, lieu: 'Ueno', description: 'Billets' }).expect(201)
+    ).body as Activite;
+    const res = await modifier(auteur.jeton, g, creee.id, {
+      titre: ' Musée national ',
+      date: '2027-04-05',
+      heure: '09:15',
+      lieu: 'Tokyo',
+      description: '',
+    });
+    expect(res.status).toBe(200);
+    const attendue = {
+      id: creee.id,
+      titre: 'Musée national',
+      date: '2027-04-05',
+      heure: '09:15',
+      lieu: 'Tokyo',
+      description: null,
+      auteur: { utilisateurId: auteur.id, pseudo: auteur.pseudo },
+      creeLe: creee.creeLe,
+    };
+    expect(res.body).toMatchObject({ ...attendue, peutModifier: true });
+    for (const membre of [admin, auteur]) {
+      const { activites } = (await lister(membre.jeton, g)).body as ListeActivites;
+      expect(activites).toEqual([expect.objectContaining(attendue)]);
+    }
+  });
+
+  it('applique à la modification les règles de la création', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const id = await activite(a, g);
+    for (const corps of [
+      { ...BASE, titre: '   ' },
+      { ...BASE, date: '2027-02-30' },
+      { ...BASE, date: '1999-12-31' },
+      { ...BASE, heure: '24:00' },
+      { ...BASE, lieu: 'x'.repeat(121) },
+      { titre: 'Musée', date: '2027-04-03' },
+      { ...BASE, auteurId: a.id },
+      { ...BASE, groupeId: g },
+    ]) {
+      expect(code(await modifier(a.jeton, g, id, corps).expect(400))).toBe('ENTREE_INVALIDE');
+    }
+    expect(((await lister(a.jeton, g)).body as ListeActivites).activites[0]).toMatchObject(BASE);
+  });
+
+  it('laisse l’administrateur modifier l’activité d’un autre membre, sans en changer l’auteur', async () => {
+    const [admin, auteur] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, auteur]);
+    const id = await activite(auteur, g);
+    const res = await modifier(admin.jeton, g, id, { ...BASE, titre: 'Onsen' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ titre: 'Onsen', auteur: { utilisateurId: auteur.id } });
+  });
+
+  it('dit à chaque membre s’il peut modifier une activité', async () => {
+    const [admin, auteur, autre] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, auteur, autre]);
+    await activite(auteur, g);
+    const peut = async (m: Compte) =>
+      ((await lister(m.jeton, g)).body as ListeActivites).activites[0]?.peutModifier;
+    expect(await peut(admin)).toBe(true);
+    expect(await peut(auteur)).toBe(true);
+    expect(await peut(autre)).toBe(false);
+  });
+
+  it('refuse la modification à un autre membre, à un non-membre et hors du groupe', async () => {
+    const [admin, auteur, autre, etranger, parti] = [
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+    ];
+    const g = await groupe([admin, auteur, autre], [parti]);
+    const autreGroupe = await groupe([etranger]);
+    const id = await activite(auteur, g);
+    const corps = { ...BASE, titre: 'Piraté' };
+    expect(code(await modifier(autre.jeton, g, id, corps))).toBe('ACTIVITE_NON_MODIFIABLE');
+    expect(code(await modifier(etranger.jeton, g, id, corps))).toBe('ACCES_REFUSE');
+    expect(code(await modifier(parti.jeton, g, id, corps))).toBe('ACCES_REFUSE');
+    expect(code(await modifier(etranger.jeton, autreGroupe, id, corps))).toBe(
+      'ACTIVITE_INTROUVABLE',
+    );
+    expect(
+      (await request(app).put(`/api/v1/groupes/${g}/activites/${id}`).send(corps)).status,
+    ).toBe(401);
+    expect(code(await modifier(auteur.jeton, g, 'pas-un-uuid', corps))).toBe('ENTREE_INVALIDE');
+    expect(code(await modifier(auteur.jeton, g, randomUUID(), corps))).toBe(
+      'ACTIVITE_INTROUVABLE',
+    );
+    const enBase = await prisma.activiteCalendrier.findUnique({ where: { id } });
+    expect(enBase?.titre).toBe(BASE.titre);
+  });
+
+  it('limite le nombre de modifications par IP', async () => {
+    const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(routesCalendrier(new ServiceCalendrier(prisma), prisma, jetonsAcces, 1));
+    });
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const id = await activite(a, g);
+    const envoi = () =>
+      request(limitee)
+        .put(`/api/v1/groupes/${g}/activites/${id}`)
+        .set('Authorization', `Bearer ${a.jeton}`)
+        .send(BASE);
+    expect((await envoi()).status).toBe(200);
+    expect(code(await envoi().expect(429))).toBe('TROP_DE_TENTATIVES');
   });
 });
