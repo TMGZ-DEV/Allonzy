@@ -50,6 +50,7 @@ describe('ConnexionTempsReel', () => {
     groupeAjoute: jest.Mock<(id: string) => void>;
     messageRecu: jest.Mock<(message: Message) => void>;
     messageModifie: jest.Mock<(message: Message) => void>;
+    messageSupprime: jest.Mock<(groupeId: string, messageId: string) => void>;
     listeModifiee: jest.Mock<(id: string) => void>;
     galerieModifiee: jest.Mock<(id: string) => void>;
   };
@@ -66,6 +67,7 @@ describe('ConnexionTempsReel', () => {
       groupeAjoute: jest.fn(),
       messageRecu: jest.fn(),
       messageModifie: jest.fn(),
+      messageSupprime: jest.fn(),
       listeModifiee: jest.fn(),
       galerieModifiee: jest.fn(),
     };
@@ -281,11 +283,20 @@ describe('ConnexionTempsReel', () => {
     serveur.socket.recevoir('message:modifie', message);
     expect(rappels.messageModifie).toHaveBeenCalledWith(message);
 
+    // Message retiré par son auteur (T03.3) : même contrôle du salon et du format.
+    serveur.socket.recevoir('message:supprime', { groupeId: G1, messageId: 'x' });
+    serveur.socket.recevoir('message:supprime', { groupeId: G2, messageId: G2 });
+    expect(rappels.messageSupprime).not.toHaveBeenCalled();
+    serveur.socket.recevoir('message:supprime', { groupeId: G1, messageId: G2 });
+    expect(rappels.messageSupprime).toHaveBeenCalledWith(G1, G2);
+
     quitter();
     serveur.socket.recevoir('message:nouveau', message);
     serveur.socket.recevoir('message:modifie', message);
+    serveur.socket.recevoir('message:supprime', { groupeId: G1, messageId: G2 });
     expect(rappels.messageRecu).toHaveBeenCalledTimes(1);
     expect(rappels.messageModifie).toHaveBeenCalledTimes(1);
+    expect(rappels.messageSupprime).toHaveBeenCalledTimes(1);
   });
 
   it('liste commune modifiée : transmise seulement pour un salon rejoint', async () => {

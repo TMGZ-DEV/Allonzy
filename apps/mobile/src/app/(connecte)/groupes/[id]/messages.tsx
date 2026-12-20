@@ -1,7 +1,7 @@
 import { MESSAGE_MAX, type Message, schemaEnvoiMessage } from '@allonzy/shared';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactElement, useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -20,10 +20,12 @@ import {
   useEnvoyerMessage,
   useMessages,
   useMoi,
+  useSupprimerMessage,
   useVoterSondage,
 } from '../../../../donnees';
 import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
 import { CarteSondage } from '../../../../messages/CarteSondage';
+import { ConfirmationRetrait } from '../../../../messages/ConfirmationRetrait';
 import { FormulaireSondage } from '../../../../messages/FormulaireSondage';
 import { useTheme } from '../../../../theme';
 
@@ -48,6 +50,13 @@ interface EtatVote {
   erreur?: string;
 }
 
+/** Message de l'utilisateur dont la suppression est demandée (T03.3), un seul à la fois. */
+interface EtatRetrait {
+  messageId: string;
+  enCours: boolean;
+  erreur?: string;
+}
+
 /** Chargement des messages plus anciens, déclenché en remontant la conversation (T03.2). */
 interface Historique {
   /** D'autres messages précèdent ceux affichés. */
@@ -63,6 +72,7 @@ interface Historique {
  * puis la zone de saisie. Un message qui n'a pas pu partir reste affiché avec « Réessayer ».
  * « Sondage » (T03.4) remplace la conversation par le formulaire de création ; les sondages s'y
  * affichent en cartes où chacun vote, et leurs résultats se mettent à jour en direct.
+ * Appui long sur un de ses messages (T03.3) : confirmation, puis retrait pour tout le groupe.
  */
 export default function OngletMessages() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -72,6 +82,8 @@ export default function OngletMessages() {
   const moiId = useMoi().data?.id;
   const { mutateAsync: envoyerMessage } = useEnvoyerMessage(id);
   const { mutate: voterSondage } = useVoterSondage(id);
+  const { mutate: supprimerMessage } = useSupprimerMessage(id);
+  const [retrait, setRetrait] = useState<EtatRetrait | null>(null);
   const [saisie, setSaisie] = useState('');
   const [creationSondage, setCreationSondage] = useState(false);
   /**
@@ -152,6 +164,22 @@ export default function OngletMessages() {
     [voterSondage],
   );
 
+  const confirmerRetrait = useCallback(
+    (messageId: string) => {
+      setRetrait({ messageId, enCours: true });
+      supprimerMessage(messageId, {
+        // Réussite : le message quitte la conversation en cache, la confirmation avec lui.
+        onSuccess: () => {
+          setRetrait(null);
+        },
+        onError: (err) => {
+          setRetrait({ messageId, enCours: false, erreur: messageErreur(err) });
+        },
+      });
+    },
+    [supprimerMessage],
+  );
+
   const publierSondage = async (sondage: { contenu: string; options: string[] }) => {
     const signature = JSON.stringify(sondage);
     if (essaiSondage.current?.signature !== signature) {
@@ -218,6 +246,14 @@ export default function OngletMessages() {
                 moiId={moiId}
                 vote={vote}
                 onVoter={voter}
+                retrait={retrait}
+                onDemanderRetrait={(messageId) => {
+                  setRetrait({ messageId, enCours: false });
+                }}
+                onConfirmerRetrait={confirmerRetrait}
+                onAnnulerRetrait={() => {
+                  setRetrait(null);
+                }}
                 onReessayer={reessayer}
                 onRetirer={retirer}
               />
@@ -282,6 +318,10 @@ interface ConversationProps {
   moiId: string | undefined;
   vote: EtatVote | null;
   onVoter: (messageId: string, optionId: string) => void;
+  retrait: EtatRetrait | null;
+  onDemanderRetrait: (messageId: string) => void;
+  onConfirmerRetrait: (messageId: string) => void;
+  onAnnulerRetrait: () => void;
   onReessayer: (attente: EnAttente) => void;
   onRetirer: (attente: EnAttente) => void;
 }
@@ -297,10 +337,40 @@ function Conversation({
   moiId,
   vote,
   onVoter,
+  retrait,
+  onDemanderRetrait,
+  onConfirmerRetrait,
+  onAnnulerRetrait,
   onReessayer,
   onRetirer,
 }: ConversationProps) {
   const theme = useTheme();
+  const etat = useMemo(() => ({ vote, retrait }), [vote, retrait]);
+  /** Message de l'utilisateur : l'appui long ouvre la confirmation de suppression dessous. */
+  const avecRetrait = (message: Message, contenu: ReactElement) => {
+    if (message.auteur.utilisateurId !== moiId) return contenu;
+    return retrait?.messageId === message.id ? (
+      <View style={{ gap: theme.espacements.s }}>
+        {contenu}
+        <ConfirmationRetrait
+          enCours={retrait.enCours}
+          erreur={retrait.erreur}
+          onConfirmer={() => {
+            onConfirmerRetrait(message.id);
+          }}
+          onAnnuler={onAnnulerRetrait}
+        />
+      </View>
+    ) : (
+      contenu
+    );
+  };
+  const demander = (message: Message) =>
+    message.auteur.utilisateurId === moiId
+      ? () => {
+          onDemanderRetrait(message.id);
+        }
+      : undefined;
   const elements = useMemo<ElementConversation[]>(() => {
     // Le temps réel peut livrer le message avant la réponse de l'envoi : pas de double bulle.
     const recus = new Set(messages.map((m) => m.id));
@@ -323,26 +393,34 @@ function Conversation({
       onEndReachedThreshold={0.5}
       // Liste inversée : le pied s'affiche en haut, au-dessus du plus ancien message.
       ListFooterComponent={<DebutConversation historique={historique} />}
-      // Un vote change l'état affiché des cartes : la liste doit se redessiner.
-      extraData={vote}
+      // Un vote ou une suppression change l'état affiché : la liste doit se redessiner.
+      extraData={etat}
       renderItem={({ item }) =>
         item.type === 'message' && item.message.sondage ? (
-          <CarteSondage
-            message={{ ...item.message, sondage: item.message.sondage }}
-            moiId={moiId}
-            enCours={vote?.messageId === item.message.id && vote.enCours}
-            erreur={vote?.messageId === item.message.id ? vote.erreur : undefined}
-            onVoter={(optionId) => {
-              onVoter(item.message.id, optionId);
-            }}
-          />
+          avecRetrait(
+            item.message,
+            <CarteSondage
+              message={{ ...item.message, sondage: item.message.sondage }}
+              moiId={moiId}
+              enCours={vote?.messageId === item.message.id && vote.enCours}
+              erreur={vote?.messageId === item.message.id ? vote.erreur : undefined}
+              onVoter={(optionId) => {
+                onVoter(item.message.id, optionId);
+              }}
+              onAppuiLong={demander(item.message)}
+            />,
+          )
         ) : item.type === 'message' ? (
-          <Bulle
-            contenu={item.message.contenu}
-            creeLe={item.message.creeLe}
-            auteur={item.message.auteur.pseudo}
-            moi={item.message.auteur.utilisateurId === moiId}
-          />
+          avecRetrait(
+            item.message,
+            <Bulle
+              contenu={item.message.contenu}
+              creeLe={item.message.creeLe}
+              auteur={item.message.auteur.pseudo}
+              moi={item.message.auteur.utilisateurId === moiId}
+              onAppuiLong={demander(item.message)}
+            />,
+          )
         ) : (
           <Bulle
             contenu={item.attente.contenu}

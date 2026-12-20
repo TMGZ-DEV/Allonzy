@@ -18,6 +18,7 @@ import {
   type ListeMessages,
   type Message,
   remplacerMessage,
+  retirerMessage,
   type VoteSondage,
   type ModificationActivite,
   type ModificationDepense,
@@ -577,6 +578,45 @@ export function remplacerMessageAuCache(client: QueryClient, message: Message): 
         }
       : donnees,
   );
+}
+
+/** Retire un message de la conversation en cache (supprimé par son auteur, T03.3), où qu'il soit. */
+export function retirerMessageDuCache(
+  client: QueryClient,
+  groupeId: string,
+  messageId: string,
+): void {
+  client.setQueryData<PagesMessages>(cles.groupes.messages(groupeId), (donnees) =>
+    donnees
+      ? {
+          ...donnees,
+          pages: donnees.pages.map((page) => ({
+            ...page,
+            messages: retirerMessage(page.messages, messageId),
+          })),
+        }
+      : donnees,
+  );
+}
+
+/**
+ * Retrait d'un de ses messages (T03.3) : il quitte aussitôt la conversation en cache, et aussi
+ * s'il était déjà retiré (404, depuis un autre appareil).
+ */
+export function useSupprimerMessage(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (messageId: string) => api.supprimerMessage(groupeId, messageId),
+    onSuccess: (_rien, messageId) => {
+      retirerMessageDuCache(client, groupeId, messageId);
+    },
+    onError: (err, messageId) => {
+      if (err instanceof ErreurClientApi && err.statut === 404) {
+        retirerMessageDuCache(client, groupeId, messageId);
+      }
+    },
+  });
 }
 
 /** Vote à un sondage : ses résultats se mettent à jour aussitôt dans la conversation en cache. */

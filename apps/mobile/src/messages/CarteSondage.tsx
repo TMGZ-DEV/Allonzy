@@ -14,6 +14,8 @@ export interface CarteSondageProps {
   enCours?: boolean;
   /** Vote refusé ou réseau coupé : message affiché sous le sondage. */
   erreur?: string;
+  /** Sondage de l'utilisateur : l'appui long propose de le supprimer (T03.3). */
+  onAppuiLong?: () => void;
 }
 
 const pluriel = (n: number, mot: string) => `${String(n)} ${mot}${n > 1 ? 's' : ''}`;
@@ -23,7 +25,14 @@ const pluriel = (n: number, mot: string) => `${String(n)} ${mot}${n > 1 ? 's' : 
  * et une barre de proportion. L'option choisie est entourée ; toucher une autre option change le
  * vote. Les résultats arrivent en direct (`message:modifie`).
  */
-export function CarteSondage({ message, moiId, onVoter, enCours, erreur }: CarteSondageProps) {
+export function CarteSondage({
+  message,
+  moiId,
+  onVoter,
+  enCours,
+  erreur,
+  onAppuiLong,
+}: CarteSondageProps) {
   const theme = useTheme();
   const moi = message.auteur.utilisateurId === moiId;
   const { options } = message.sondage;
@@ -32,10 +41,19 @@ export function CarteSondage({ message, moiId, onVoter, enCours, erreur }: Carte
   const entete = `${moi ? 'Toi' : message.auteur.pseudo} · ${horodatageAffiche(message.creeLe)}`;
   return (
     <View style={{ alignItems: moi ? 'flex-end' : 'flex-start', gap: theme.espacements.xs }}>
-      <Texte variante="legende" couleur="texteSecondaire">
-        {`Sondage de ${entete}`}
-      </Texte>
       <View
+        accessible
+        accessibilityActions={onAppuiLong ? [{ name: 'longpress', label: 'Supprimer' }] : undefined}
+        onAccessibilityAction={onAppuiLong}
+      >
+        <Texte variante="legende" couleur="texteSecondaire">
+          {`Sondage de ${entete}`}
+        </Texte>
+      </View>
+      {/* Pas un élément d'accessibilité : les options restent atteignables une à une. */}
+      <Pressable
+        accessible={false}
+        onLongPress={onAppuiLong}
         style={{
           width: '85%',
           gap: theme.espacements.s,
@@ -105,7 +123,7 @@ export function CarteSondage({ message, moiId, onVoter, enCours, erreur }: Carte
           {erreur ??
             `${pluriel(total, 'vote')} · ${monVote ? 'Touche une autre option pour changer' : 'Touche une option pour voter'}`}
         </Texte>
-      </View>
+      </Pressable>
     </View>
   );
 }

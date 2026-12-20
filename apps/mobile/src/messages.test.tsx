@@ -1,4 +1,4 @@
-// Messagerie du groupe (T03.1, T03.2) : historique paginé, envoi, affichage de l'auteur et de l'heure, réception en direct ; vraies routes, API et temps réel simulés.
+// Messagerie du groupe (T03.1, T03.2, T03.3) : historique paginé, envoi, affichage de l'auteur et de l'heure, réception en direct ; vraies routes, API et temps réel simulés.
 import { type Message, MESSAGES_PAR_PAGE } from '@allonzy/shared';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
@@ -176,6 +176,86 @@ describe('messagerie du groupe', () => {
     expect(await screen.findByText('Trop bien merci')).toBeTruthy();
     expect(screen.getByText(/^hugo · /)).toBeTruthy();
     expect(api.appels().filter((a) => a.endsWith('/messages'))).toHaveLength(lecturesAvant);
+  });
+
+  describe('retrait d’un message (T03.3)', () => {
+    const MIEN = '00000000-0000-4000-8000-0000000000d1';
+    const deMoi = (contenu: string): Message => ({
+      id: MIEN,
+      groupeId: GROUPE,
+      contenu,
+      creeLe: new Date().toISOString(),
+      auteur: { utilisateurId: ID_MOI, pseudo: 'lea' },
+    });
+
+    it('appui long sur son message, confirmation : il disparaît', async () => {
+      api.messages.set(GROUPE, [deHugo('Salut'), deMoi('Oups, mauvais groupe')]);
+      await ouvrir();
+
+      await fireEvent(await screen.findByLabelText(/^Toi.*Oups, mauvais groupe$/), 'longPress');
+      expect(screen.getByText('Supprimer ce message ?')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Oui, supprimer'));
+
+      await waitFor(() => {
+        expect(screen.queryByText('Oups, mauvais groupe')).toBeNull();
+      });
+      expect(api.messagesSupprimes).toEqual([[GROUPE, MIEN]]);
+      expect(screen.queryByText('Supprimer ce message ?')).toBeNull();
+      expect(screen.getByText('Salut')).toBeTruthy();
+    });
+
+    it('« Annuler » garde le message, sans appel à l’API', async () => {
+      api.messages.set(GROUPE, [deMoi('Je garde')]);
+      await ouvrir();
+
+      await fireEvent(await screen.findByLabelText(/Je garde$/), 'longPress');
+      await fireEvent.press(screen.getByText('Annuler'));
+
+      expect(screen.queryByText('Supprimer ce message ?')).toBeNull();
+      expect(screen.getByText('Je garde')).toBeTruthy();
+      expect(api.messagesSupprimes).toEqual([]);
+    });
+
+    it('ne propose pas de supprimer le message d’un autre membre', async () => {
+      api.messages.set(GROUPE, [deHugo('Pas à toi')]);
+      await ouvrir();
+
+      await fireEvent(await screen.findByLabelText(/Pas à toi$/), 'longPress');
+
+      expect(screen.queryByText('Supprimer ce message ?')).toBeNull();
+    });
+
+    it('signale un échec et garde le message', async () => {
+      api.messages.set(GROUPE, [deMoi('Toujours là')]);
+      await ouvrir();
+      api.messagerieEnPanne = true;
+
+      await fireEvent(await screen.findByLabelText(/Toujours là$/), 'longPress');
+      await fireEvent.press(screen.getByText('Oui, supprimer'));
+
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(screen.getByText('Toujours là')).toBeTruthy();
+    });
+
+    it('retire en direct le message supprimé par un autre membre', async () => {
+      api.messages.set(GROUPE, [deHugo('Message de Hugo')]);
+      await ouvrir();
+      await screen.findByText('Message de Hugo');
+      await waitFor(() => {
+        expect(mockServeur.socket.salons()).toEqual([GROUPE]);
+      });
+
+      await act(() => {
+        mockServeur.socket.recevoir('message:supprime', {
+          groupeId: GROUPE,
+          messageId: deHugo('').id,
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByText('Message de Hugo')).toBeNull();
+      });
+    });
   });
 
   describe('historique (T03.2)', () => {
