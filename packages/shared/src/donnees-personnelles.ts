@@ -42,7 +42,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Combien de temps',
       paragraphes: [
         'Tant que ton compte existe. Les sessions expirent au bout de 30 jours sans utilisation, les liens envoyés par e-mail au bout de 30 minutes (mot de passe oublié) ou de 24 heures (vérification de l’adresse), et les rapports de plantage sont effacés au bout de 30 jours.',
-        'Quand tu supprimes ton compte, ton e-mail, ton mot de passe, ton prénom, ta bio, tes photos et tes connexions Google et Apple sont effacés tout de suite. Tes dépenses et tes messages restent dans tes groupes sous le nom « Ancien membre », pour que les comptes des autres restent justes.',
+        'Quand tu supprimes ton compte, ton e-mail, ton mot de passe, ton prénom, ta bio, tes photos et tes connexions Google et Apple sont effacés tout de suite. Tes dépenses et tes messages restent dans tes groupes sous le nom « Ancien membre », pour que les comptes des autres restent justes. Les sauvegardes de la base, gardées 14 jours, contiennent encore tes données pendant ce délai.',
       ],
     },
     {
@@ -55,7 +55,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Tes droits',
       paragraphes: [
         'Depuis l’écran « Mon profil », tu peux modifier ton profil, exporter toutes tes données dans un fichier et supprimer ton compte.',
-        'Si tu t’es connecté avec Apple, la suppression révoque aussi l’accès d’Allonzy à ton identifiant Apple. Avec Google, Allonzy ne garde aucun accès à ton compte ; tu peux retirer l’app de la liste des connexions dans les réglages de ton compte Google.',
+        'Si tu t’es connecté avec Apple, la suppression faite depuis un iPhone révoque aussi l’accès d’Allonzy à ton identifiant Apple ; depuis Android, retire-le dans les réglages de ton identifiant Apple. Avec Google, Allonzy ne garde aucun accès à ton compte ; tu peux retirer l’app de la liste des connexions dans les réglages de ton compte Google.',
         'Pour toute question ou pour exercer tes droits (accès, rectification, effacement, portabilité), écris à l’équipe d’Allonzy à l’adresse de contact indiquée sur la fiche de l’app dans l’App Store ou Google Play. Tu peux aussi saisir la CNIL.',
       ],
     },

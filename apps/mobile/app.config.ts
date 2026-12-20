@@ -101,7 +101,9 @@ export function configPlantages(
 }
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const liens = liensUniversels(process.env.ALLONZY_LIENS_HOTE);
+  // Typé ici : les globales d'expo-modules-core donnent `any` aux variables de process.env.
+  const env: Record<string, string | undefined> = process.env;
+  const liens = liensUniversels(env.ALLONZY_LIENS_HOTE);
   const google = identifiantsGoogle(process.env);
   return {
     ...config,

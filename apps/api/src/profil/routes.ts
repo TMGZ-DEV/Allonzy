@@ -6,7 +6,13 @@ import {
 } from '@allonzy/shared';
 import { Router } from 'express';
 
-import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
+import {
+  exigerAuthentification,
+  limiteur,
+  QUINZE_MINUTES,
+  UNE_HEURE_MS,
+  utilisateurId,
+} from '../auth/routes';
 import type { JetonsAcces } from '../auth/jetons';
 import { entrees } from '../validation';
 import type { ServiceProfil } from './service';
@@ -17,17 +23,21 @@ import type { ServiceProfil } from './service';
  */
 export const CREATIONS_PAR_IP = 20;
 
+/** Exports par IP et par heure : un export lit toutes les lignes du compte. */
+export const EXPORTS_PAR_IP = 10;
+
 /** Routes du profil de l'utilisateur connecté (montées sous /profil). */
 export function routesProfil(
   service: ServiceProfil,
   jetonsAcces: JetonsAcces,
   creationsParIp = CREATIONS_PAR_IP,
+  exportsParIp = EXPORTS_PAR_IP,
 ): Router {
   const routes = Router();
   routes.use(exigerAuthentification(jetonsAcces));
   const limite = limiteur(QUINZE_MINUTES, creationsParIp);
   // Compteur à part : un export lit beaucoup de lignes, et ne doit pas user les essais de pseudo.
-  const limiteExport = limiteur(QUINZE_MINUTES, creationsParIp);
+  const limiteExport = limiteur(UNE_HEURE_MS, exportsParIp);
 
   routes.get('/', async (req, res) => {
     entrees(req);

@@ -1,8 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Share, View } from 'react-native';
-
-import { NOM_FICHIER_EXPORT } from '@allonzy/shared';
+import { View } from 'react-native';
 
 import { ErreurClientApi } from '../../api';
 import { Avatar, Bouton, Carte, Ecran, Texte } from '../../composants';
@@ -14,6 +12,7 @@ import {
   useSupprimerCompte,
   useTirerPourRafraichir,
 } from '../../donnees';
+import { partagerExport } from '../../profil/exportDonnees';
 import { FormulaireProfil } from '../../profil/FormulaireProfil';
 import { corpsSuppressionApple, estAnnulationApple } from '../../session/ConnexionApple';
 import { useSession } from '../../session/session';
@@ -52,17 +51,12 @@ export default function Profil() {
     }
   }
 
-  /**
-   * Export (T15.7) : le fichier JSON rendu par l'API est proposé à la feuille de partage du
-   * téléphone (Fichiers, e-mail, messagerie…).
-   * shortcut: partagé en texte par `Share` de React Native, sans écrire de fichier sur l'appareil
-   * (pas de dépendance expo-file-system ni expo-sharing).
-   */
+  /** Export (T15.7) : le fichier JSON rendu par l'API, proposé à la feuille de partage. */
   async function exporter() {
     setErreur(null);
     try {
       const donnees = await exporterDonnees();
-      await Share.share({ title: NOM_FICHIER_EXPORT, message: JSON.stringify(donnees, null, 2) });
+      await partagerExport(donnees);
     } catch (err) {
       setErreur(messageErreur(err));
     }

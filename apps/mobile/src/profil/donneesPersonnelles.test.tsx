@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
-import { Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 
 import { POLITIQUE_CONFIDENTIALITE } from '@allonzy/shared';
 
@@ -42,11 +42,39 @@ jest.mock('expo-apple-authentication', () => ({
   AppleAuthenticationButton: () => null,
 }));
 
+/** Fichiers écrits (nom et contenu) et mockPartages demandés. */
+const mockFichiers = new Map<string, string>();
+const mockPartages: { uri: string; options: unknown }[] = [];
+
+jest.mock('expo-file-system', () => ({
+  Paths: { cache: 'file:///cache' },
+  File: class {
+    readonly uri: string;
+    constructor(dossier: string, nom: string) {
+      this.uri = `${dossier}/${nom}`;
+    }
+    create() {
+      mockFichiers.set(this.uri, '');
+    }
+    write(contenu: string) {
+      mockFichiers.set(this.uri, contenu);
+      return Promise.resolve();
+    }
+  },
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: () => Promise.resolve(true),
+  shareAsync: (uri: string, options: unknown) => {
+    mockPartages.push({ uri, options });
+    return Promise.resolve();
+  },
+}));
+
 const routes = path.join(__dirname, '..', 'app');
 const CLE = 'allonzy.jetonRafraichissement';
 const MOT_DE_PASSE = 'motdepasse-solide';
 let api: ApiSimulee;
-const partager = jest.spyOn(Share, 'share');
 
 beforeEach(async () => {
   await SecureStore.deleteItemAsync(CLE);
@@ -55,7 +83,8 @@ beforeEach(async () => {
   global.fetch = api.fetch;
   apple.resultat = { identityToken: 'jeton.apple', authorizationCode: 'code-apple' };
   apple.options = null;
-  partager.mockReset().mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  mockFichiers.clear();
+  mockPartages.length = 0;
   Platform.OS = 'ios';
 });
 
@@ -92,18 +121,19 @@ describe('politique de confidentialité', () => {
 });
 
 describe('export de mes données', () => {
-  it('propose le fichier JSON de l’API à la feuille de partage', async () => {
+  it('écrit le fichier JSON de l’API et le propose à la feuille de partage', async () => {
     await surProfil();
     await fireEvent.press(screen.getByText('Exporter mes données'));
     await waitFor(() => {
-      expect(partager).toHaveBeenCalledTimes(1);
+      expect(mockPartages).toHaveLength(1);
     });
-    const [contenu] = partager.mock.calls[0] ?? [];
-    expect(contenu).toMatchObject({ title: 'allonzy-mes-donnees.json' });
-    const donnees = JSON.parse((contenu as { message: string }).message) as {
-      compte: { pseudo: string };
-    };
-    expect(donnees.compte.pseudo).toBe('lea');
+    const uri = 'file:///cache/allonzy-mes-donnees.json';
+    expect(mockPartages[0]).toEqual({
+      uri,
+      options: expect.objectContaining({ mimeType: 'application/json' }) as unknown,
+    });
+    const donnees = JSON.parse(mockFichiers.get(uri) ?? '{}') as { compte?: { pseudo: string } };
+    expect(donnees.compte?.pseudo).toBe('lea');
     expect(api.appels()).toContain('/profil/export');
   });
 });

@@ -19,6 +19,28 @@ jest.mock('expo-crypto', () => ({
   randomUUID: () => jest.requireActual<typeof NodeCrypto>('node:crypto').randomUUID(),
 }));
 
+// Modules natifs de fichiers et de partage absents sous Jest : inertes par défaut ; les tests de
+// l'export (src/profil/donneesPersonnelles.test.tsx) les remplacent pour lire le fichier écrit.
+jest.mock('expo-file-system', () => ({
+  Paths: { cache: 'file:///cache' },
+  File: class {
+    readonly uri: string;
+    constructor(dossier: string, nom: string) {
+      this.uri = `${dossier}/${nom}`;
+    }
+    create() {
+      return undefined;
+    }
+    write() {
+      return Promise.resolve();
+    }
+  },
+}));
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: () => Promise.resolve(true),
+  shareAsync: () => Promise.resolve(),
+}));
+
 // Socket.IO jamais branché sur le réseau : les tests du temps réel injectent leur serveur simulé.
 jest.mock('socket.io-client', () => {
   const { fabriqueInerte } = jest.requireActual<typeof ServeurSimule>(

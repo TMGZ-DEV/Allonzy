@@ -212,7 +212,23 @@ export class ServiceProfil {
       this.prisma.membre.findMany({
         where: { utilisateurId },
         orderBy: { rejointLe: 'asc' },
-        select: { role: true, rejointLe: true, partiLe: true, groupe: true },
+        select: {
+          role: true,
+          rejointLe: true,
+          partiLe: true,
+          // Champs exportés seulement : une colonne ajoutée plus tard ne sort pas d'elle-même.
+          groupe: {
+            select: {
+              id: true,
+              nom: true,
+              paysCode: true,
+              ville: true,
+              dateDebut: true,
+              dateFin: true,
+              devise: true,
+            },
+          },
+        },
       }),
       this.prisma.depense.findMany({
         where: {
