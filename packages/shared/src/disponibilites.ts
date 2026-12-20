@@ -93,6 +93,13 @@ const versJour = (numero: number) => new Date(numero * JOUR_MS).toISOString().sl
 /**
  * Meilleurs créneaux d'un groupe (T09.3), calculés à partir des disponibilités de ses membres.
  * Les jours antérieurs à `aPartirDe` (AAAA-MM-JJ) sont ignorés.
+ *
+ * Les plages de chaque membre sont d'abord fusionnées (chevauchements et jours qui se touchent).
+ * Un créneau commence forcément au début d'une plage fusionnée : pour chaque tel jour J, chaque
+ * membre disponible ce jour-là l'est jusqu'à la fin de sa plage ; en retirant les membres qui
+ * s'arrêtent le plus tôt, on obtient les créneaux qui commencent en J, du plus peuplé au plus long.
+ * Un créneau n'est gardé que si l'un de ses membres commence en J (sinon il commencerait plus tôt).
+ * Coût : O(débuts × membres × log membres).
  */
 export function meilleursCreneaux(
   disponibilites: Pick<Disponibilite, 'debut' | 'fin' | 'membre'>[],
@@ -100,61 +107,63 @@ export function meilleursCreneaux(
   aPartirDe: string,
 ): Creneau[] {
   const depart = versNumero(aPartirDe);
-  const pseudos = new Map<string, string>();
-  // Bornes des segments : début d'une disponibilité et lendemain de sa fin.
-  const bornes = new Set<number>();
-  const plages: { membre: string; debut: number; finExclue: number }[] = [];
+  const membres = new Map<
+    string,
+    { pseudo: string; plages: { debut: number; finExclue: number }[] }
+  >();
   for (const d of disponibilites) {
     const debut = Math.max(versNumero(d.debut), depart);
     const finExclue = versNumero(d.fin) + 1;
     if (debut >= finExclue) continue;
-    pseudos.set(d.membre.utilisateurId, d.membre.pseudo);
-    plages.push({ membre: d.membre.utilisateurId, debut, finExclue });
-    bornes.add(debut).add(finExclue);
+    const membre = membres.get(d.membre.utilisateurId) ?? { pseudo: d.membre.pseudo, plages: [] };
+    membre.plages.push({ debut, finExclue });
+    membres.set(d.membre.utilisateurId, membre);
   }
-  // Segments consécutifs (sans trou, un trou étant un segment vide) où l'ensemble des membres
-  // disponibles ne change pas.
-  const points = [...bornes].sort((a, b) => a - b);
-  const segments = points.slice(0, -1).map((debut, i) => {
-    const finExclue = points[i + 1] ?? debut;
-    const membres = new Set(
-      plages.filter((p) => p.debut <= debut && p.finExclue >= finExclue).map((p) => p.membre),
-    );
-    return { debut, finExclue, membres };
-  });
-  const contient = (segment: (typeof segments)[number] | undefined, membres: Set<string>) =>
-    segment !== undefined && [...membres].every((m) => segment.membres.has(m));
-
-  // Pour chaque segment de départ, l'intersection des membres rétrécit en avançant : chaque
-  // ensemble obtenu, pris aussi loin qu'il tient, est un créneau. Il n'est retenu que si le segment
-  // précédent ne le prolonge pas (sinon il est déjà trouvé depuis un départ plus tôt).
-  // shortcut: quadratique en nombre de segments, bornés par DISPONIBILITES_MAX_PAR_MEMBRE × membres.
-  const creneaux: Creneau[] = [];
-  segments.forEach((premier, i) => {
-    let communs = new Set(premier.membres);
-    let j = i;
-    while (communs.size > 0) {
-      while (contient(segments[j + 1], communs)) j += 1;
-      if (!contient(segments[i - 1], communs)) {
-        const fin = segments[j]?.finExclue ?? premier.finExclue;
-        const duree = fin - premier.debut;
-        if (duree >= dureeMin) {
-          creneaux.push({
-            debut: versJour(premier.debut),
-            fin: versJour(fin - 1),
-            duree,
-            membres: [...communs]
-              .map((utilisateurId) => ({ utilisateurId, pseudo: pseudos.get(utilisateurId) ?? '' }))
-              .sort((a, b) => a.pseudo.localeCompare(b.pseudo, 'fr')),
-          });
-        }
-      }
-      const suivant = segments[j + 1];
-      if (!suivant) break;
-      communs = new Set([...communs].filter((m) => suivant.membres.has(m)));
-      j += 1;
+  // Plages fusionnées de chaque membre, triées, sans chevauchement ni contact.
+  const fusionnees = [...membres].map(([utilisateurId, { pseudo, plages }]) => {
+    const triees = plages.sort((a, b) => a.debut - b.debut);
+    const resultat: { debut: number; finExclue: number }[] = [];
+    for (const p of triees) {
+      const derniere = resultat.at(-1);
+      if (derniere && p.debut <= derniere.finExclue) {
+        derniere.finExclue = Math.max(derniere.finExclue, p.finExclue);
+      } else resultat.push({ ...p });
     }
+    return { membre: { utilisateurId, pseudo }, plages: resultat, curseur: 0 };
   });
+  const debuts = [...new Set(fusionnees.flatMap((f) => f.plages.map((p) => p.debut)))].sort(
+    (a, b) => a - b,
+  );
+
+  const creneaux: Creneau[] = [];
+  for (const jour of debuts) {
+    // Membres disponibles ce jour-là, avec le début et la fin de leur plage.
+    const presents: { membre: Creneau['membres'][number]; debut: number; finExclue: number }[] = [];
+    for (const f of fusionnees) {
+      // Les jours sont parcourus dans l'ordre : le curseur de chaque membre ne fait qu'avancer.
+      while ((f.plages[f.curseur]?.finExclue ?? Infinity) <= jour) f.curseur += 1;
+      const plage = f.plages[f.curseur];
+      if (plage && plage.debut <= jour) presents.push({ membre: f.membre, ...plage });
+    }
+    presents.sort((a, b) => b.finExclue - a.finExclue);
+    let commenceIci = false;
+    presents.forEach((p, i) => {
+      commenceIci ||= p.debut === jour;
+      // Créneau des i + 1 membres qui tiennent le plus longtemps, s'il s'arrête ici.
+      if (presents[i + 1]?.finExclue === p.finExclue) return;
+      const duree = p.finExclue - jour;
+      if (!commenceIci || duree < dureeMin) return;
+      creneaux.push({
+        debut: versJour(jour),
+        fin: versJour(p.finExclue - 1),
+        duree,
+        membres: presents
+          .slice(0, i + 1)
+          .map((q) => q.membre)
+          .sort((a, b) => a.pseudo.localeCompare(b.pseudo, 'fr')),
+      });
+    });
+  }
   return creneaux
     .sort(
       (a, b) =>

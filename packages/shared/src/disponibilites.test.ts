@@ -138,6 +138,79 @@ describe('meilleursCreneaux', () => {
   });
 });
 
+/** Calcul naïf jour par jour : chaque intervalle de jours, gardé s'il est maximal pour ses membres. */
+function creneauxNaifs(dispos: ReturnType<typeof dispo>[], dureeMin: number) {
+  const numero = (jour: string) => Date.parse(`${jour}T00:00:00Z`) / 86_400_000;
+  const libre = (pseudo: string, n: number) =>
+    dispos.some((d) => d.membre.pseudo === pseudo && numero(d.debut) <= n && n <= numero(d.fin));
+  const pseudos = [...new Set(dispos.map((d) => d.membre.pseudo))];
+  const jours = dispos.flatMap((d) => [numero(d.debut), numero(d.fin)]);
+  const [min, max] = [Math.min(...jours), Math.max(...jours)];
+  const trouves: { debut: number; fin: number; membres: string[] }[] = [];
+  for (let a = min; a <= max; a += 1) {
+    for (let b = a; b <= max; b += 1) {
+      const membres = pseudos.filter((p) =>
+        Array.from({ length: b - a + 1 }, (_, k) => a + k).every((n) => libre(p, n)),
+      );
+      if (membres.length === 0 || b - a + 1 < dureeMin) continue;
+      const garde = (n: number) => membres.every((p) => libre(p, n));
+      if (!garde(a - 1) && !garde(b + 1)) trouves.push({ debut: a, fin: b, membres });
+    }
+  }
+  const jour = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+  return trouves
+    .sort(
+      (x, y) =>
+        y.membres.length - x.membres.length ||
+        y.fin - y.debut - (x.fin - x.debut) ||
+        x.debut - y.debut,
+    )
+    .slice(0, CRENEAUX_MAX)
+    .map(
+      (c) =>
+        `${jour(c.debut)}/${jour(c.fin)} ${[...c.membres].sort((p, q) => p.localeCompare(q, 'fr')).join(',')}`,
+    );
+}
+
+describe('meilleursCreneaux, comparé au calcul naïf', () => {
+  it('donne les mêmes créneaux sur des disponibilités tirées au hasard', () => {
+    // Générateur pseudo-aléatoire à graine fixe : le test est reproductible.
+    let graine = 42;
+    const hasard = (n: number) => {
+      graine = (graine * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return graine % n;
+    };
+    for (let essai = 0; essai < 200; essai += 1) {
+      const dispos = Array.from({ length: 1 + hasard(8) }, () => {
+        const debut = 1 + hasard(20);
+        const jourDe = (n: number) => `2027-03-${String(n).padStart(2, '0')}`;
+        return dispo(
+          ['Alice', 'Bruno', 'Chloé', 'Dina'][hasard(4)] ?? 'Alice',
+          jourDe(debut),
+          jourDe(debut + hasard(6)),
+        );
+      });
+      const dureeMin = 1 + hasard(3);
+      expect(resume(meilleursCreneaux(dispos, dureeMin, '2027-01-01'))).toEqual(
+        creneauxNaifs(dispos, dureeMin),
+      );
+    }
+  });
+
+  it('reste rapide pour un grand groupe : 50 membres × 100 disponibilités', () => {
+    const dispos = Array.from({ length: 50 }, (_, m) =>
+      Array.from({ length: 100 }, (__, k) => {
+        const debut = Date.UTC(2027, 0, 1) + (k * 7 + (m % 5)) * 86_400_000;
+        const jour = (t: number) => new Date(t).toISOString().slice(0, 10);
+        return dispo(`M${String(m)}`, jour(debut), jour(debut + (2 + (m % 3)) * 86_400_000));
+      }),
+    ).flat();
+    const avant = performance.now();
+    expect(meilleursCreneaux(dispos, 2, '2027-01-01')).toHaveLength(CRENEAUX_MAX);
+    expect(performance.now() - avant).toBeLessThan(500);
+  });
+});
+
 describe('schemaDemandeCreneaux', () => {
   const lireDemande = (requete: unknown) => schemaDemandeCreneaux.safeParse(requete);
 
