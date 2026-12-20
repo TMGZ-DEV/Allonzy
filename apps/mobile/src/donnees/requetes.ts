@@ -5,6 +5,7 @@ import {
   type CreationDepense,
   type CreationGroupe,
   type CreationProfil,
+  type CreationProposition,
   type EnvoiMessage,
   type ListeMessages,
   type Message,
@@ -248,6 +249,25 @@ export function useCreerDepense(groupeId: string) {
   return useMutation({
     mutationFn: (depense: CreationDepense) => api.creerDepense(groupeId, depense),
     onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.depenses(groupeId) }),
+  });
+}
+
+/** Propositions d'activité du groupe, la plus récente d'abord (T05.1). */
+export function usePropositions(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.propositions(groupeId),
+    queryFn: () => api.propositions(groupeId),
+  });
+}
+
+/** Nouvelle proposition d'activité : la liste du groupe est à relire. */
+export function useCreerProposition(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (proposition: CreationProposition) => api.creerProposition(groupeId, proposition),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.propositions(groupeId) }),
   });
 }
 

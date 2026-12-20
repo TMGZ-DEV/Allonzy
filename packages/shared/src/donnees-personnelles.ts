@@ -15,7 +15,7 @@ export interface SectionPolitique {
  * Changer le texte : changer aussi `version` et `misAJourLe`.
  */
 export const POLITIQUE_CONFIDENTIALITE = {
-  version: 1,
+  version: 2,
   misAJourLe: '2026-12-20',
   sections: [
     {
@@ -28,7 +28,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Les données que nous gardons',
       paragraphes: [
         'Ton compte : ton adresse e-mail, ton mot de passe (seulement sous forme chiffrée irréversible) ou l’identifiant de ton compte Google ou Apple, ton pseudo, et si tu les donnes ton prénom et ta bio.',
-        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages et, plus tard, tes photos.',
+        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité et, plus tard, tes photos.',
         'Technique : des sessions de connexion (jetons à durée limitée) et des journaux d’erreurs sans contenu personnel, pour corriger les plantages.',
       ],
     },
@@ -133,4 +133,13 @@ export interface ExportDonnees {
   messages: { id: string; groupeId: string; contenu: string; creeLe: string }[];
   /** Mes votes aux sondages (T03.4) : le sondage, l'option choisie et la date du dernier choix. */
   votes: { messageId: string; groupeId: string; option: string; modifieLe: string }[];
+  /** Mes propositions d'activité (T05.1). */
+  propositions: {
+    id: string;
+    groupeId: string;
+    titre: string;
+    description: string | null;
+    lieu: string | null;
+    creeLe: string;
+  }[];
 }

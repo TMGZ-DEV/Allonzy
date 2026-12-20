@@ -25,3 +25,6 @@ export const schemaInstantUtc = z.iso.datetime();
 
 /** Identifiant de ressource (UUID, comme les clés primaires de la base). */
 export const schemaIdentifiant = z.uuid('Identifiant invalide');
+
+/** Refuse le caractère nul, que PostgreSQL n'accepte pas dans un texte : 400 plutôt que 500. */
+export const sansCaractereNul = (texte: string) => !texte.includes('\u0000');

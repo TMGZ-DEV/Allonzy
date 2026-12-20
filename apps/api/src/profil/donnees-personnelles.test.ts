@@ -180,6 +180,12 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       ]);
       await depense(autre.id, [[autre.id, 500]]); // sans moi : absente de l'export
       await prisma.message.create({ data: { groupeId: g.id, auteurId: moi.id, contenu: 'Salut' } });
+      await prisma.propositionActivite.create({
+        data: { groupeId: g.id, auteurId: moi.id, titre: 'Onsen', lieu: 'Hakone' },
+      });
+      await prisma.propositionActivite.create({
+        data: { groupeId: g.id, auteurId: autre.id, titre: 'Karaoké' },
+      });
       const sondage = await prisma.message.create({
         data: {
           groupeId: g.id,
@@ -239,6 +245,14 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       );
       expect(donnees.depenses).toHaveLength(2);
       expect(donnees.messages).toEqual([expect.objectContaining({ contenu: 'Salut' })]);
+      expect(donnees.propositions).toEqual([
+        expect.objectContaining({
+          groupeId: g.id,
+          titre: 'Onsen',
+          lieu: 'Hakone',
+          description: null,
+        }),
+      ]);
       expect(
         donnees.votes.map(({ modifieLe, ...v }) => ({ ...v, date: typeof modifieLe })),
       ).toEqual([{ messageId: sondage.id, groupeId: g.id, option: 'Sushi', date: 'string' }]);

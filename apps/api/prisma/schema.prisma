@@ -31,29 +31,29 @@ enum RoleMembre {
 }
 
 model Utilisateur {
-  id             String    @id @default(uuid()) @db.Uuid
+  id                    String    @id @default(uuid()) @db.Uuid
   /// Toujours enregistré en minuscules par l'API ; effacé (null) à la suppression du compte.
-  email          String?   @unique
+  email                 String?   @unique
   /// Empreinte du mot de passe (algorithme choisi par T13.3) ; null : connexion impossible.
-  motDePasseHash String?
+  motDePasseHash        String?
   /// E-mail vérifié (T15.3) : par Google ou Apple à la création, par lien (T15.6) pour un compte
   /// e-mail. Seule condition qui permet de relier une nouvelle méthode de connexion au compte.
-  emailVerifieLe DateTime? @db.Timestamptz(3)
-  pseudo         String    @db.VarChar(30)
+  emailVerifieLe        DateTime? @db.Timestamptz(3)
+  pseudo                String    @db.VarChar(30)
   /// Pseudo en minuscules (unicité sans casse) ; compte supprimé : « ~ » + id sans tirets.
-  pseudoCle      String    @unique @db.VarChar(40)
-  prenom         String?   @db.VarChar(50)
-  bio            String?   @db.VarChar(160)
+  pseudoCle             String    @unique @db.VarChar(40)
+  prenom                String?   @db.VarChar(50)
+  bio                   String?   @db.VarChar(160)
   /// Clé de l'objet dans le stockage S3 (Garage), jamais une URL.
-  photoCle       String?
+  photoCle              String?
   /// Profil créé (T01.1) : null juste après l'inscription, tant que le pseudo est provisoire.
-  profilCreeLe   DateTime? @db.Timestamptz(3)
-  creeLe         DateTime  @default(now()) @db.Timestamptz(3)
-  modifieLe      DateTime  @updatedAt @db.Timestamptz(3)
+  profilCreeLe          DateTime? @db.Timestamptz(3)
+  creeLe                DateTime  @default(now()) @db.Timestamptz(3)
+  modifieLe             DateTime  @updatedAt @db.Timestamptz(3)
   /// Compte supprimé (T01.2) : données personnelles effacées, ligne gardée pour les dépenses.
-  supprimeLe     DateTime? @db.Timestamptz(3)
+  supprimeLe            DateTime? @db.Timestamptz(3)
   /// Sessions fermées (T15.6) : les jetons d'accès émis avant cet instant sont refusés.
-  sessionsDepuis DateTime? @db.Timestamptz(3)
+  sessionsDepuis        DateTime? @db.Timestamptz(3)
   /// Conditions d'utilisation (T15.8) : dernière version acceptée et date ; null : jamais acceptées.
   conditionsVersion     Int?
   conditionsAccepteesLe DateTime? @db.Timestamptz(3)
@@ -68,6 +68,7 @@ model Utilisateur {
   participations Participation[]
   messages       Message[]
   votesSondage   VoteSondage[]
+  propositions   PropositionActivite[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -99,10 +100,11 @@ model Groupe {
   creeLe    DateTime @default(now()) @db.Timestamptz(3)
   modifieLe DateTime @updatedAt @db.Timestamptz(3)
 
-  membres     Membre[]
-  invitations Invitation[]
-  depenses    Depense[]
-  messages    Message[]
+  membres      Membre[]
+  invitations  Invitation[]
+  depenses     Depense[]
+  messages     Message[]
+  propositions PropositionActivite[]
 }
 
 model Membre {
@@ -269,4 +271,23 @@ model VoteSondage {
   @@id([messageId, utilisateurId])
   @@index([optionId])
   @@index([utilisateurId])
+}
+
+/// Proposition d'activité d'un groupe (T05.1). En SQL seulement (migration
+/// 20261221090000_propositions_activite) : titre non vide après retrait des espaces.
+model PropositionActivite {
+  id          String   @id @default(uuid()) @db.Uuid
+  groupeId    String   @db.Uuid
+  /// Auteur ; compte supprimé (T01.2) : la ligne reste, son pseudo devient « Ancien membre ».
+  auteurId    String   @db.Uuid
+  titre       String   @db.VarChar(80)
+  description String?  @db.VarChar(1000)
+  lieu        String?  @db.VarChar(120)
+  creeLe      DateTime @default(now()) @db.Timestamptz(3)
+
+  groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+
+  @@index([groupeId, creeLe])
+  @@index([auteurId])
 }

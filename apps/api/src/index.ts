@@ -14,6 +14,8 @@ import { creerClientPrisma } from './base';
 import { pagesInvitation } from './invitations/pages';
 import { routesDepenses } from './depenses/routes';
 import { ServiceDepenses } from './depenses/service';
+import { routesPropositions } from './propositions/routes';
+import { ServicePropositions } from './propositions/service';
 import { routesGroupes } from './groupes/routes';
 import { ServiceGroupes } from './groupes/service';
 import { routesInvitations } from './invitations/routes';
@@ -147,6 +149,7 @@ try {
         },
       });
       api.use(routesMessages(messages, prisma, jetonsAcces));
+      api.use(routesPropositions(new ServicePropositions(prisma), prisma, jetonsAcces));
       api.use(
         routesInvitations(
           new ServiceInvitations(prisma, { urlLiens: config.URL_LIENS }),
