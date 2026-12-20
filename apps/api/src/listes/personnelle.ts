@@ -47,9 +47,10 @@ export class ServiceListePersonnelle {
 
   /** Ajoute un élément ; 409 si la liste est pleine. */
   async ajouter(utilisateurId: string, { libelle }: AjoutValide): Promise<ElementPersonnel> {
-    // Verrou sur la ligne de l'utilisateur : deux ajouts simultanés comptent l'un après l'autre.
+    // Verrou sur la ligne de l'utilisateur : deux ajouts simultanés comptent l'un après l'autre ;
+    // « NO KEY » laisse passer les insertions qui le référencent (adhésion, dépense, message).
     const element = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM "Utilisateur" WHERE "id" = ${utilisateurId}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT 1 FROM "Utilisateur" WHERE "id" = ${utilisateurId}::uuid FOR NO KEY UPDATE`;
       const nombre = await tx.elementPersonnel.count({ where: { utilisateurId } });
       if (nombre >= ELEMENTS_LISTE_MAX) {
         throw new ErreurApi(
