@@ -121,6 +121,21 @@ export function ajouterMessage(messages: readonly Message[], message: Message): 
   );
 }
 
+/**
+ * Corps de l'événement temps réel `message:supprime` (T03.3) : l'auteur a retiré ce message du
+ * groupe. Relu par le mobile avant de toucher à la liste.
+ */
+export const schemaMessageSupprime = z.object({
+  groupeId: schemaIdentifiant,
+  messageId: schemaIdentifiant,
+});
+export type MessageSupprime = z.infer<typeof schemaMessageSupprime>;
+
+/** Retire un message de la liste (supprimé par son auteur, T03.3) ; absent, rien ne change. */
+export function retirerMessage(messages: readonly Message[], messageId: string): Message[] {
+  return messages.filter((m) => m.id !== messageId);
+}
+
 /** Remplace un message déjà présent (sondage voté, T03.4) ; absent, la liste est rendue telle quelle. */
 export function remplacerMessage(messages: readonly Message[], message: Message): Message[] {
   return messages.map((m) => (m.id === message.id ? message : m));

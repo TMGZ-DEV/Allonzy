@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : le ticket demande un compteur de pays « exposé dans l'API du profil » à partir des voyages terminés, sans dire quel jour fait foi, ni si un groupe quitté compte, ni où l'afficher.
 
 **Choix retenus**
+
 - Champ `paysVisites` ajouté au type `Profil` : rendu par `GET/POST/PUT /profil`, `PUT /profil/centres-interet` et `GET /auth/moi` (que lit l'écran « Mon profil »). Ajout de champ seulement, aucun contrat existant ne casse.
 - Calculé à chaque lecture (`apps/api/src/profil/voyages.ts`), pas stocké : il suit tout seul un nouveau voyage, un départ ou une suppression de groupe.
 - Voyage terminé : date de fin avant le jour UTC du serveur, comme les disponibilités. Un écart d'un jour autour de minuit est accepté.

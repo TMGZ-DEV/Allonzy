@@ -3,6 +3,7 @@
 **Problème** : les nombres à virgule flottante faussent les calculs de dépenses (0,1 + 0,2 ≠ 0,3).
 
 **Choix retenu**
+
 - Montants stockés, calculés et échangés en entiers de centimes (`montantCentimes: 1250` pour 12,50 €), jamais en décimaux.
 - La devise (code ISO 4217, ex. `EUR`) accompagne toujours le montant ; un groupe a une devise.
 - Saisie : 2 décimales au plus, converties en centimes à la validation.

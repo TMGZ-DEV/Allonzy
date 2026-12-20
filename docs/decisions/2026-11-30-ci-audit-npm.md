@@ -3,6 +3,7 @@
 **Problème** : une PR ne doit pas arriver sur `develop` avec un formatage, des types, des tests ou une dépendance cassés.
 
 **Choix retenu**
+
 - Workflow `.github/workflows/verification-pr.yml` sur chaque PR vers `develop` : `npm ci`, format:check, lint, typecheck, tests (avec un PostgreSQL 17 jetable), puis `npm audit --audit-level=critical`.
 - Seuil de l'audit à `critical`.
 

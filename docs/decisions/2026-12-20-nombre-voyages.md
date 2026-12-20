@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : le ticket demande un compteur de voyages terminés sur le profil, sans dire où l'afficher ni comment le relier au compteur de pays (T01.4).
 
 **Choix retenus**
+
 - Champ `voyages` ajouté au type `Profil`, rendu partout où `paysVisites` l'est (`/profil`, `/profil/centres-interet`, `/auth/moi`). Ajout de champ seulement.
 - Un seul calcul (`compterVoyages` dans `apps/api/src/profil/voyages.ts`) rend les deux compteurs à partir des mêmes voyages terminés : même jour UTC, même règle du groupe quitté avant la fin. Une seule requête par lecture du profil.
 - Un voyage = un groupe : deux groupes au même endroit comptent deux voyages.

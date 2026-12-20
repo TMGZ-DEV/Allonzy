@@ -5,7 +5,11 @@ import { AppState } from 'react-native';
 
 import { URL_API } from '../config';
 import { cles } from '../donnees/cles';
-import { ajouterMessageAuCache, remplacerMessageAuCache } from '../donnees/requetes';
+import {
+  ajouterMessageAuCache,
+  remplacerMessageAuCache,
+  retirerMessageDuCache,
+} from '../donnees/requetes';
 import { useSession } from '../session/session';
 import { ConnexionTempsReel, type FabriqueSocket, type RappelsTempsReel } from './connexion';
 
@@ -36,6 +40,10 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
     // Sondage voté : ses résultats se mettent à jour dans la conversation affichée.
     messageModifie: (message) => {
       remplacerMessageAuCache(cache, message);
+    },
+    // Message retiré par son auteur : il disparaît de la conversation affichée.
+    messageSupprime: (groupeId, messageId) => {
+      retirerMessageDuCache(cache, groupeId, messageId);
     },
     // Élément ajouté par un membre : la liste commune affichée est relue.
     listeModifiee: (groupeId) => {

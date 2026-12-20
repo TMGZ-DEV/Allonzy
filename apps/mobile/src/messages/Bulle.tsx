@@ -21,20 +21,35 @@ export interface BulleProps {
   etat?: EtatEnvoi;
   onReessayer?: () => void;
   onRetirer?: () => void;
+  /** Message enregistré de l'utilisateur : l'appui long propose de le supprimer (T03.3). */
+  onAppuiLong?: () => void;
 }
 
 /**
  * Bulle de la messagerie (maquette docs/design/maquettes/messagerie.svg) : « Hugo · 18:02 »
  * au-dessus des messages des autres, « 09:43 · Envoyé » sous les siens.
  */
-export function Bulle({ contenu, creeLe, auteur, moi, etat, onReessayer, onRetirer }: BulleProps) {
+export function Bulle({
+  contenu,
+  creeLe,
+  auteur,
+  moi,
+  etat,
+  onReessayer,
+  onRetirer,
+  onAppuiLong,
+}: BulleProps) {
   const theme = useTheme();
   const heure = creeLe ? horodatageAffiche(creeLe) : '';
   return (
-    <View
+    <Pressable
       style={{ alignItems: moi ? 'flex-end' : 'flex-start', gap: theme.espacements.xs }}
       accessible
       accessibilityLabel={`${moi ? 'Toi' : auteur}${heure ? `, ${heure}` : ''} : ${contenu}`}
+      onLongPress={onAppuiLong}
+      // Lecteur d'écran : l'appui long devient une action nommée.
+      accessibilityActions={onAppuiLong ? [{ name: 'longpress', label: 'Supprimer' }] : undefined}
+      onAccessibilityAction={onAppuiLong}
     >
       {!moi && (
         <Texte variante="legende" couleur="texteSecondaire">
@@ -83,6 +98,6 @@ export function Bulle({ contenu, creeLe, auteur, moi, etat, onReessayer, onRetir
             {etat === 'envoi' ? 'Envoi…' : `${heure} · Envoyé`}
           </Texte>
         ))}
-    </View>
+    </Pressable>
   );
 }

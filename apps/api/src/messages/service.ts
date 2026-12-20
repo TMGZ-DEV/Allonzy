@@ -55,6 +55,8 @@ export interface OptionsMessages {
   surMessage?: (message: Message) => void;
   /** Diffuse un message modifié (vote à un sondage, T03.4) aux membres connectés du groupe. */
   surModification?: (message: Message) => void;
+  /** Diffuse le retrait d'un message par son auteur (T03.3) aux membres connectés du groupe. */
+  surSuppression?: (groupeId: string, messageId: string) => void;
 }
 
 /**
@@ -155,6 +157,33 @@ export class ServiceMessages {
     const message = versMessage(lu);
     this.options.surModification?.(message);
     return message;
+  }
+
+  /**
+   * Retrait définitif d'un message par son auteur (T03.3), sondage compris (options et votes
+   * partent en cascade), puis diffusion. La condition sur l'auteur est dans la suppression même :
+   * rien ne se glisse entre le contrôle et l'effacement. Message d'un autre membre : 403 ;
+   * inconnu dans ce groupe (ou déjà retiré) : 404, sans dire s'il existe ailleurs.
+   */
+  async supprimer(groupeId: string, auteurId: string, messageId: string): Promise<void> {
+    const { count } = await this.prisma.message.deleteMany({
+      where: { id: messageId, groupeId, auteurId },
+    });
+    if (count === 0) {
+      const existe = await this.prisma.message.findFirst({
+        where: { id: messageId, groupeId },
+        select: { id: true },
+      });
+      if (existe) {
+        throw new ErreurApi(
+          403,
+          'MESSAGE_NON_SUPPRIMABLE',
+          'Seul l’auteur d’un message peut le supprimer.',
+        );
+      }
+      throw new ErreurApi(404, 'MESSAGE_INTROUVABLE', 'Message introuvable.');
+    }
+    this.options.surSuppression?.(groupeId, messageId);
   }
 
   /**

@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : protéger l'API contre les attaques courantes sans gêner l'application native.
 
 **Choix retenus**
+
 - `helmet` avec ses réglages par défaut (l'API ne sert que du JSON).
 - CORS : liste d'origines exactes dans `CORS_ORIGINES` (vide par défaut, `*` refusé), sans `credentials` puisque les jetons passent par l'en-tête `Authorization`. Une requête portant un en-tête `Origin` non listé est refusée en 403 : CORS seul n'empêche que la lecture de la réponse. L'app native n'envoie pas d'`Origin` et n'est pas concernée.
 - Corps JSON seulement, 100 ko au plus (413 au-delà) ; les photos passeront par des URL présignées.

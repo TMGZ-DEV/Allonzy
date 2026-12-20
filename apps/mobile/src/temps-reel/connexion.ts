@@ -4,6 +4,7 @@ import {
   type EvenementsServeur,
   type Message,
   schemaMessage,
+  schemaMessageSupprime,
   schemaSalonGroupe,
 } from '@allonzy/shared';
 import { io, type ManagerOptions, type Socket, type SocketOptions } from 'socket.io-client';
@@ -28,6 +29,8 @@ export interface RappelsTempsReel {
   messageRecu: (message: Message) => void;
   /** Message modifié (sondage voté, T03.4) dans un groupe dont le salon est rejoint. */
   messageModifie: (message: Message) => void;
+  /** Message retiré par son auteur (T03.3) dans un groupe dont le salon est rejoint. */
+  messageSupprime: (groupeId: string, messageId: string) => void;
   /** La liste commune d'un groupe dont le salon est rejoint a changé (T06.1). */
   listeModifiee: (groupeId: string) => void;
   /** Une photo a été ajoutée à la galerie d'un groupe dont le salon est rejoint (T07.1). */
@@ -195,6 +198,12 @@ export class ConnexionTempsReel {
     this.socket.on('message:modifie', (corps) => {
       const lu = schemaMessage.safeParse(corps);
       if (lu.success && this.groupes.has(lu.data.groupeId)) this.rappels.messageModifie(lu.data);
+    });
+    this.socket.on('message:supprime', (corps) => {
+      const lu = schemaMessageSupprime.safeParse(corps);
+      if (lu.success && this.groupes.has(lu.data.groupeId)) {
+        this.rappels.messageSupprime(lu.data.groupeId, lu.data.messageId);
+      }
     });
     this.socket.on('liste:modifiee', (corps) => {
       const lu = schemaSalonGroupe.safeParse(corps);

@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : chaque route d'un groupe doit vérifier l'adhésion sans réécrire le contrôle, ni révéler l'existence d'un groupe à un étranger.
 
 **Choix retenu**
+
 - `apps/api/src/groupes/acces.ts` : `exigerMembre(prisma)` et `exigerAdmin(prisma)`, placés après `exigerAuthentification` sur toute route `/groupes/:groupeId/…` ; `membreCourant(res)` donne l'adhésion (`id`, `groupeId`, `role`).
 - Membre actif = ligne `Membre` avec `partiLe` nul et compte non supprimé (`supprimeLe` nul) : un jeton d'accès encore valide ne suffit plus après un départ ou une suppression.
 - Réponses : 401 sans jeton valide ; 403 `ACCES_REFUSE` pour un non-membre, que le groupe existe ou non ; 403 `ADMIN_REQUIS` pour un membre sur une action d'admin ; 400 si `:groupeId` n'est pas un UUID (`schemaIdentifiant` partagé), pour ne jamais passer une valeur invalide à PostgreSQL.

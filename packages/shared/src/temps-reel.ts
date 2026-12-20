@@ -2,7 +2,7 @@
 import { z } from 'zod';
 
 import { schemaIdentifiant } from './formats';
-import type { Message } from './messages';
+import type { Message, MessageSupprime } from './messages';
 
 /** Chemin Socket.IO, sous le préfixe de l'API. */
 export const CHEMIN_TEMPS_REEL = '/api/v1/temps-reel';
@@ -47,6 +47,8 @@ export interface EvenementsServeur {
   'message:nouveau': (message: Message) => void;
   /** Message modifié dans un groupe dont le client a rejoint le salon : vote à un sondage (T03.4). */
   'message:modifie': (message: Message) => void;
+  /** Message retiré par son auteur dans un groupe dont le client a rejoint le salon (T03.3). */
+  'message:supprime': (corps: MessageSupprime) => void;
   /** La liste commune du groupe a changé (élément ajouté, T06.1) : elle est à relire. */
   'liste:modifiee': (corps: SalonGroupe) => void;
   /** Une photo a été ajoutée à la galerie du groupe (T07.1) : la galerie est à relire. */

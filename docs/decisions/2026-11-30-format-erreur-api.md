@@ -4,6 +4,7 @@
 
 **Choix retenu** : toute réponse d'erreur a le même corps.
 `{ "erreur": { "code": "VALIDATION", "message": "…", "idRequete": "…", "details": [{ "champ": "nom", "message": "…" }] } }`
+
 - `code` : stable, en `MAJUSCULES_SNAKE` français ; c'est lui que le mobile lit, jamais `message`.
 - `message` : phrase lisible ; générique pour une erreur 500, sans détail interne.
 - `idRequete` : relie la réponse aux journaux du serveur.

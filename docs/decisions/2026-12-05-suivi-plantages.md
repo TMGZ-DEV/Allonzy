@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème.** Être prévenu quand l'app ou l'API plante chez un testeur, sans envoyer de donnée personnelle, et sans rien envoyer en local ni dans les tests.
 
 **Choix retenus.**
+
 - Outil : **Sentry**, offre gratuite, région UE (Francfort). GlitchTip auto-hébergé reste possible sans changer le code (même protocole) ; écarté pour l'instant : plusieurs conteneurs de plus à maintenir sur le serveur de développement. Comptes créés par Tomicho (`docs/infra/suivi-plantages.md`).
 - **Aucun SDK** : un petit client partagé (`packages/shared/src/plantages.ts`) envoie au format « envelope » de Sentry avec `fetch`. Raisons : les testeurs utilisent Expo Go, où le SDK natif ne sert pas ; aucune dépendance ; rien n'est collecté sans qu'on l'écrive (ni utilisateur, ni requête, ni fil d'actions, ni appareil au-delà du système).
 - Contenu d'un signalement : type, première ligne du message nettoyée (e-mails, jetons, mots de passe, longues chaînes masqués ; 500 caractères au plus ; code seul pour Prisma, dont les messages recopient les données), pile aux chemins relatifs au dépôt, version, environnement, et pour l'API la méthode et l'id de requête (jamais le chemin, qui peut porter un code d'invitation). Une valeur levée qui n'est pas une `Error` n'est pas envoyée.

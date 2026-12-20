@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème.** Se connecter avec Google sans mot de passe, avec les mêmes jetons de session que l'e-mail, sans attendre la fusion des comptes (#124).
 
 **Choix retenus.**
+
 - Table `IdentiteExterne` (fournisseur GOOGLE ou APPLE, `sujet` = `sub` du jeton, unique par fournisseur) plutôt qu'une colonne sur `Utilisateur` : #123 et #124 la réutilisent.
 - `POST /api/v1/auth/google { jetonIdentite }` : jeton vérifié par `jose` (RS256 seul, clés publiques de Google, émetteur, audience parmi `GOOGLE_CLIENT_IDS`, expiration, `email_verified`), aucune nouvelle dépendance côté API. Mêmes jetons que `/auth/connexion`, même limite par IP.
 - Premier passage : compte sans mot de passe avec l'e-mail de Google et un pseudo provisoire ; l'app enchaîne sur `creer-profil`.

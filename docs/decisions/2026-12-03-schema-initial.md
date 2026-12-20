@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : le ticket exige un plan du schéma validé par Tomicho avant la migration ; en pilote automatique, l'agent tranche.
 
 **Choix retenu**
+
 - Prisma 7.10.1, client généré dans `apps/api/src/generated/` (non versionné), pilote `pg`, identifiants UUID ; `effect` forcé en 3.22.6 (`overrides`) contre la faille ReDoS de la 3.20.0.
 - `Utilisateur` : e-mail en minuscules, unique, effaçable ; pseudo unique sans casse via `pseudoCle` (minuscules ; compte supprimé : `~` + id sans tirets) ; `motDePasseHash` facultatif (algorithme choisi par T13.3) ; `supprimeLe`.
 - `Groupe` : pays ISO 3166-1 alpha-2, devise ISO 4217, jours `date`, fin ≥ début. `Membre` : rôle `ADMIN`/`MEMBRE`, retrait logique `partiLe` (le `leftAt` du ticket), une ligne par personne et par groupe (un retour remet `partiLe` à null), un seul admin actif (index partiel non différable : démoter puis promouvoir dans une transaction).

@@ -20,7 +20,7 @@ export const MESSAGES_PAR_IP = 600;
 export const LECTURES_PAR_IP = 1800;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
-const paramsVote = z.strictObject({ groupeId: schemaIdentifiant, messageId: schemaIdentifiant });
+const paramsMessage = z.strictObject({ groupeId: schemaIdentifiant, messageId: schemaIdentifiant });
 
 /** Messagerie d'un groupe, réservée à ses membres actifs (montée à la racine de l'API). */
 export function routesMessages(
@@ -63,7 +63,10 @@ export function routesMessages(
     limiteur(QUINZE_MINUTES, messagesParIp),
     exigerMembre(prisma),
     async (req, res) => {
-      const { params: p, corps } = entrees(req, { params: paramsVote, corps: schemaVoteSondage });
+      const { params: p, corps } = entrees(req, {
+        params: paramsMessage,
+        corps: schemaVoteSondage,
+      });
       res.json(
         await service.voter(
           membreCourant(res).groupeId,
@@ -72,6 +75,19 @@ export function routesMessages(
           corps.optionId,
         ),
       );
+    },
+  );
+
+  // Retrait d'un message par son auteur (T03.3) : compté avec les envois, c'est une écriture.
+  routes.delete(
+    `${chemin}/:messageId`,
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, messagesParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p } = entrees(req, { params: paramsMessage });
+      await service.supprimer(membreCourant(res).groupeId, utilisateurId(res), p.messageId);
+      res.status(204).end();
     },
   );
 

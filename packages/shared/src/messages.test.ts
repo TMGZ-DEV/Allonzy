@@ -7,11 +7,15 @@ import {
   MESSAGE_MAX,
   OPTION_SONDAGE_MAX,
   remplacerMessage,
+  retirerMessage,
   schemaEnvoiMessage,
   schemaMessage,
+  schemaMessageSupprime,
   schemaVoteSondage,
   voteDe,
 } from './messages';
+
+const a0 = '00000000-0000-4000-8000-000000000000';
 
 const message = (id: string, creeLe: string): Message => ({
   id,
@@ -131,5 +135,19 @@ describe('sondage (T03.4)', () => {
     };
     expect(remplacerMessage([ancien, autre], avecSondage)).toEqual([avecSondage, autre]);
     expect(remplacerMessage([autre], avecSondage)).toEqual([autre]);
+  });
+
+  it('retirerMessage enlève le message retiré, et lui seul', () => {
+    const a = message('00000000-0000-4000-8000-00000000000a', '2026-12-19T10:00:00.000Z');
+    const b = message('00000000-0000-4000-8000-00000000000b', '2026-12-19T10:01:00.000Z');
+    expect(retirerMessage([a, b], a.id)).toEqual([b]);
+    expect(retirerMessage([b], a.id)).toEqual([b]);
+  });
+
+  it('schemaMessageSupprime exige deux identifiants', () => {
+    const corps = { groupeId: a0, messageId: a0 };
+    expect(schemaMessageSupprime.safeParse(corps).success).toBe(true);
+    expect(schemaMessageSupprime.safeParse({ ...corps, messageId: 'x' }).success).toBe(false);
+    expect(schemaMessageSupprime.safeParse({ groupeId: a0 }).success).toBe(false);
   });
 });

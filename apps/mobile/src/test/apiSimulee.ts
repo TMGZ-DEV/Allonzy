@@ -110,6 +110,8 @@ export interface ApiSimulee {
   messagesRecus: [string, string][];
   /** Votes reçus par PUT /groupes/:id/messages/:messageId/vote : [messageId, optionId]. */
   votesRecus: [string, string][];
+  /** Retraits reçus par DELETE /groupes/:id/messages/:messageId : [groupeId, messageId]. */
+  messagesSupprimes: [string, string][];
   /** Propositions d'activité de chaque groupe, la plus récente d'abord. */
   propositions: Map<string, Proposition[]>;
   /** Corps reçus par POST /groupes/:id/propositions : [groupeId, corps]. */
@@ -209,6 +211,7 @@ export function simulerApi(): ApiSimulee {
   const messages: ApiSimulee['messages'] = new Map();
   const messagesRecus: ApiSimulee['messagesRecus'] = [];
   const votesRecus: ApiSimulee['votesRecus'] = [];
+  const messagesSupprimes: ApiSimulee['messagesSupprimes'] = [];
   const pseudosExistants = new Set<string>();
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
   const membres: ApiSimulee['membres'] = new Map();
@@ -630,6 +633,31 @@ export function simulerApi(): ApiSimulee {
             return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Erreur interne.'));
           }
           return Promise.resolve(reponse(201, message));
+        }
+        const retraitMessage = /^\/groupes\/([^/]+)\/messages\/([^/]+)$/.exec(chemin);
+        if (retraitMessage && init?.method === 'DELETE') {
+          const [, groupeId = '', messageId = ''] = retraitMessage;
+          if (etat.messagerieEnPanne === true) {
+            return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Erreur interne.'));
+          }
+          // Comme l'API : seul l'auteur retire son message ; inconnu ou déjà retiré, 404.
+          const vise = messages.get(groupeId)?.find((m) => m.id === messageId);
+          if (!vise) return Promise.resolve(erreur(404, 'MESSAGE_INTROUVABLE', 'Introuvable.'));
+          if (vise.auteur.utilisateurId !== ID_MOI) {
+            return Promise.resolve(
+              erreur(
+                403,
+                'MESSAGE_NON_SUPPRIMABLE',
+                'Seul l’auteur d’un message peut le supprimer.',
+              ),
+            );
+          }
+          messagesSupprimes.push([groupeId, messageId]);
+          messages.set(
+            groupeId,
+            (messages.get(groupeId) ?? []).filter((m) => m.id !== messageId),
+          );
+          return Promise.resolve(reponse(204));
         }
         const vote = /^\/groupes\/([^/]+)\/messages\/([^/]+)\/vote$/.exec(chemin);
         if (vote && init?.method === 'PUT') {
@@ -1248,6 +1276,7 @@ export function simulerApi(): ApiSimulee {
     messages,
     messagesRecus,
     votesRecus,
+    messagesSupprimes,
     propositions,
     propositionsRecues,
     activites,

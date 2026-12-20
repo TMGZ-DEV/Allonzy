@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : marquer un remboursement comme fait demande une nouvelle table et une nouvelle route, et il faut éviter qu'un double appui inverse la dette.
 
 **Choix retenus** :
+
 - Table `Remboursement` (de, à, montant, devise du groupe, auteur du marquage) ; dans les soldes, un remboursement compte comme une dépense de celui qui rembourse dont le bénéficiaire est le seul participant. Le coût total du voyage ne l'inclut pas.
 - `POST /groupes/:groupeId/remboursements` `{ deId, aId, montantCentimes }`, réservé à `deId` ou `aId` (403 sinon), tous deux membres du groupe, même partis (422 sinon).
 - Le montant ne dépasse ni la dette de `deId` ni la créance de `aId` (409 `REMBOURSEMENT_TROP_ELEVE`) ; les remboursements d'un groupe sont sérialisés par un verrou sur la ligne du groupe. Un remboursement partiel est permis par l'API ; l'app ne propose que le virement entier.
