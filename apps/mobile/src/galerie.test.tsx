@@ -245,6 +245,83 @@ describe('détail d’une photo (T07.2)', () => {
   });
 });
 
+describe('sélection de photos (T07.3)', () => {
+  function photoDe(id: string) {
+    return {
+      id,
+      creeLe: '2026-04-01T10:00:00.000Z',
+      auteur: { utilisateurId: SAM, pseudo: 'sam' },
+      url: `https://stockage.test/${id}`,
+      expireLe: '2030-01-01T00:00:00.000Z',
+    };
+  }
+
+  function cochee(libelle: string) {
+    const etat = screen.getByLabelText(libelle).props.accessibilityState as
+      { checked?: boolean } | undefined;
+    return etat?.checked;
+  }
+
+  it('coche et décoche des photos, avec le compteur, puis quitte le mode', async () => {
+    api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b'), photoDe('c')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent.press(await screen.findByText('Sélectionner'));
+    expect(screen.getByText('Aucune photo sélectionnée')).toBeTruthy();
+    expect(cochee('Photo 1 sur 3')).toBe(false);
+
+    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
+    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
+    expect(await screen.findByText('2 photos sélectionnées')).toBeTruthy();
+    expect([cochee('Photo 1 sur 3'), cochee('Photo 2 sur 3'), cochee('Photo 3 sur 3')]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    // Les photos cochées portent une coche visible ; aucune ne s'ouvre en grand.
+    expect(screen.getAllByText('✓')).toHaveLength(2);
+    expect(screen.queryByText('Ajoutée par sam')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
+    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Annuler'));
+    expect(await screen.findByText('Sélectionner')).toBeTruthy();
+    expect(screen.queryByText('✓')).toBeNull();
+    // Hors du mode sélection, la photo s'ouvre de nouveau en grand.
+    await fireEvent.press(screen.getByLabelText('Photo 2 sur 3'));
+    expect(await screen.findByText('Ajoutée par sam')).toBeTruthy();
+  });
+
+  it('entre en mode sélection par un appui long, la photo déjà cochée', async () => {
+    api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent(await screen.findByLabelText('Photo 2 sur 2'), 'longPress');
+    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+    expect(cochee('Photo 2 sur 2')).toBe(true);
+  });
+
+  it('ne compte plus une photo cochée qui a disparu de la galerie', async () => {
+    api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await fireEvent.press(await screen.findByText('Sélectionner'));
+    await waitFor(() => {
+      expect(mockServeur.socket.salons()).toEqual([GROUPE]);
+    });
+    await fireEvent.press(screen.getByLabelText('Photo 1 sur 2'));
+    await fireEvent.press(screen.getByLabelText('Photo 2 sur 2'));
+    expect(await screen.findByText('2 photos sélectionnées')).toBeTruthy();
+
+    api.photosGalerie.set(GROUPE, [photoDe('b')]);
+    await act(() => {
+      mockServeur.socket.recevoir('galerie:modifiee', { groupeId: GROUPE });
+    });
+    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+  });
+});
+
 describe('trierSelection', () => {
   it('reconnaît le format par l’extension quand le type manque', () => {
     const tri = trierSelection([
