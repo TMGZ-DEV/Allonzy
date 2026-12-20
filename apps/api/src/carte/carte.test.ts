@@ -411,10 +411,44 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
       // Chaque arrivée est isolée : une requête par trajet, après découpage des chaînes.
     }
     for (let i = 1; i <= total; i += 1) calculateur.sansRoute.add(30 + i);
+    // Tous les lieux localisés d'abord (le géocodage s'étale sur deux lectures).
+    await carte(a.jeton, g);
+    await carte(a.jeton, g);
 
     const premiere = await trajets(a.jeton, g);
     expect(calculateur.appels).toHaveLength(REQUETES_PAR_LECTURE);
     expect(premiere.some((t) => !t.calcule && t.raison === 'en-attente')).toBe(true);
+
+    // La chaîne entière, déjà connue sans itinéraire, n'est pas redemandée.
+    const longueurChaine = calculateur.appels[0]?.length ?? 0;
+    calculateur.appels = [];
+    await trajets(a.jeton, g);
+    expect(calculateur.appels.every((c) => c.length < longueurChaine)).toBe(true);
+  });
+
+  it('partage le calcul entre deux lectures simultanées du même groupe', async () => {
+    const a = await utilisateur();
+    const b = await utilisateur();
+    const g = await groupe([a, b]);
+    geocodeur.positions.set(lieu('Kobe trajets'), { latitude: 34.69, longitude: 135.19 });
+    geocodeur.positions.set(lieu('Himeji trajets'), { latitude: 34.84, longitude: 134.69 });
+    await activite(g, a.id, 'Kobe', { lieu: lieu('Kobe trajets'), heure: '09:00' });
+    await activite(g, a.id, 'Himeji', { lieu: lieu('Himeji trajets'), heure: '15:00' });
+
+    const [pourA, pourB] = await Promise.all([trajets(a.jeton, g), trajets(b.jeton, g)]);
+    expect(pourA).toEqual(pourB);
+    expect(pourA).toMatchObject([{ calcule: true }]);
+    expect(calculateur.appels).toHaveLength(1);
+  });
+
+  it('préfère « lieu manquant » à « en attente » quand un des lieux ne sera jamais localisé', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    await activite(g, a.id, 'Sans lieu', { heure: '09:00' });
+    await activite(g, a.id, 'Plus tard', { lieu: lieu('Lieu lent'), heure: '15:00' });
+    geocodeur.enPanne = true;
+
+    expect(await trajets(a.jeton, g)).toMatchObject([{ calcule: false, raison: 'lieu-manquant' }]);
   });
 
   it('réserve les trajets aux membres actifs du groupe', async () => {

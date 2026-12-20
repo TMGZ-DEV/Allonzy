@@ -1,7 +1,7 @@
 // Carte des activités du groupe (T10.1), ouverte depuis l'onglet Plus : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
-import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
 import type { LayoutChangeEvent } from 'react-native';
 
@@ -207,5 +207,38 @@ describe('Carte des activités', () => {
     expect(
       screen.getByText('Trajet non calculé : un des deux lieux n’est pas sur la carte'),
     ).toBeTruthy();
+  });
+  it('signale des trajets indisponibles et permet de réessayer', async () => {
+    api.cartes.set('groupe-1', {
+      points: [
+        {
+          source: 'activite',
+          id: 'a-1',
+          titre: 'Kyoto',
+          lieu: 'Kyoto',
+          date: '2027-04-03',
+          heure: '10:00',
+          description: null,
+          latitude: 35.01,
+          longitude: 135.76,
+        },
+      ],
+      sansPosition: [],
+    });
+    const fetchNormal = api.fetch;
+    let enPanne = true;
+    global.fetch = (entree: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      enPanne && new Request(entree).url.endsWith('/trajets')
+        ? Promise.resolve(new Response('{}', { status: 503 }))
+        : fetchNormal(entree, init);
+    await ouvrir();
+    expect(await screen.findByText(/^Trajets indisponibles/, {}, { timeout: 5000 })).toBeTruthy();
+
+    enPanne = false;
+    api.trajets.set('groupe-1', { trajets: [] });
+    await fireEvent.press(screen.getByText('Réessayer'));
+    await waitFor(() => {
+      expect(screen.queryByText(/^Trajets indisponibles/)).toBeNull();
+    });
   });
 });

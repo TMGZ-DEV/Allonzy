@@ -7,6 +7,9 @@ describe('formaterDistance', () => {
     expect(formaterDistance(847)).toBe('850 m');
     expect(formaterDistance(12_345)).toBe('12,3 km');
     expect(formaterDistance(245_600)).toBe('246 km');
+    // L'unité est choisie après l'arrondi.
+    expect(formaterDistance(996)).toBe('1,0 km');
+    expect(formaterDistance(99_960)).toBe('100 km');
   });
 });
 

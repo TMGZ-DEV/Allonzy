@@ -28,6 +28,10 @@ export interface CalculateurItineraire {
 
 export const URL_OSRM = 'https://routing.openstreetmap.de/routed-car';
 const DELAI_ITINERAIRE_MS = 8000;
+/** Taille maximale d'une réponse lue : une réponse démesurée est traitée comme une panne. */
+export const TAILLE_REPONSE_MAX = 2 * 1024 * 1024;
+/** Bornes du schéma de réponse, larges pour 20 trajets en voiture. */
+const POINTS_ETAPE_MAX = 20_000;
 /** Points gardés au plus par tracé : assez pour suivre les routes à l'écran, réponse légère. */
 export const POINTS_TRACE_MAX = 150;
 
@@ -41,9 +45,15 @@ const schemaReponse = z.object({
           z.object({
             distance: z.number().nonnegative(),
             duration: z.number().nonnegative(),
-            steps: z.array(
-              z.object({ geometry: z.object({ coordinates: z.array(schemaCoordonnee) }) }),
-            ),
+            steps: z
+              .array(
+                z.object({
+                  geometry: z.object({
+                    coordinates: z.array(schemaCoordonnee).max(POINTS_ETAPE_MAX),
+                  }),
+                }),
+              )
+              .max(POINTS_ETAPE_MAX),
           }),
         ),
       }),
@@ -111,12 +121,27 @@ export class ItineraireOsrm implements CalculateurItineraire {
       reponse = await (this.options.fetch ?? fetch)(url, {
         headers: { 'User-Agent': AGENT_GEOCODAGE },
         signal: AbortSignal.timeout(DELAI_ITINERAIRE_MS),
+        // Hôte fixe : un détour inattendu est refusé.
+        redirect: 'error',
       });
     } catch {
       throw new ErreurItineraire('OSRM injoignable');
     }
-    const corps = schemaReponse.safeParse(await reponse.json().catch(() => null));
-    if (corps.success && SANS_ITINERAIRE.has(corps.data.code)) return null;
+    if (Number(reponse.headers.get('content-length') ?? 0) > TAILLE_REPONSE_MAX) {
+      throw new ErreurItineraire('OSRM : réponse trop grande');
+    }
+    const texte = await reponse.text().catch(() => '');
+    if (texte.length > TAILLE_REPONSE_MAX) throw new ErreurItineraire('OSRM : réponse trop grande');
+    let json: unknown = null;
+    try {
+      json = JSON.parse(texte);
+    } catch {
+      // Réponse illisible : traitée comme une panne ci-dessous.
+    }
+    const corps = schemaReponse.safeParse(json);
+    // « Pas d'itinéraire » n'est cru que d'OSRM lui-même (200 ou 400), pas d'un relais en erreur.
+    const statutOsrm = reponse.status === 200 || reponse.status === 400;
+    if (statutOsrm && corps.success && SANS_ITINERAIRE.has(corps.data.code)) return null;
     const legs =
       corps.success && corps.data.code === 'Ok' ? corps.data.routes?.[0]?.legs : undefined;
     if (!reponse.ok || legs?.length !== positions.length - 1) {

@@ -12,7 +12,8 @@ import type { ServiceTrajets } from './trajets';
 
 /**
  * Lectures de la carte par quart d'heure, par IP et aussi par compte : chacune peut interroger le
- * géocodage (deux lectures, carte et trajets, par ouverture de l'écran) ; large pour un usage normal, freine un script qui épuiserait notre part de Nominatim.
+ * géocodage (deux lectures, carte et trajets, par ouverture de l'écran) ; large pour un usage
+ * normal, freine un script qui épuiserait notre part de Nominatim et d'OSRM.
  */
 export const LECTURES_CARTE_PAR_IP = 120;
 

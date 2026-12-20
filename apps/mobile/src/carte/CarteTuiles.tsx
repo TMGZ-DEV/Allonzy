@@ -44,8 +44,8 @@ export interface CarteTuilesProps {
 /**
  * Carte OpenStreetMap des activités (T10.1), sans dépendance : tuiles en images, un marqueur par
  * point (activité du calendrier en couleur primaire, proposition en secondaire), tracés des
- * trajets (T10.2) en SVG sous les marqueurs. Cadrée d'abord
- * sur tous les points ; se déplace au doigt, se zoome par les boutons « + » et « − ».
+ * trajets (T10.2) en SVG sous les marqueurs. Cadrée d'abord sur tous les points ; se déplace au
+ * doigt, se zoome par les boutons « + » et « − ».
  */
 export function CarteTuiles({ points, selection, onSelection, traces = [] }: CarteTuilesProps) {
   const theme = useTheme();

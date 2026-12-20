@@ -1,8 +1,10 @@
 /** « 850 m », « 12,3 km » ou « 245 km » : distance d'un trajet (T10.2). */
 export function formaterDistance(metres: number): string {
-  if (metres < 1000) return `${String(Math.round(metres / 10) * 10)} m`;
-  const km = metres / 1000;
-  return `${km < 100 ? km.toFixed(1).replace('.', ',') : String(Math.round(km))} km`;
+  const arrondiM = Math.round(metres / 10) * 10;
+  if (arrondiM < 1000) return `${String(arrondiM)} m`;
+  const dixiemes = Math.round(metres / 100);
+  if (dixiemes < 1000) return `${(dixiemes / 10).toFixed(1).replace('.', ',')} km`;
+  return `${String(Math.round(metres / 1000))} km`;
 }
 
 /** « 1 min », « 25 min » ou « 2 h 05 » : durée estimée d'un trajet (T10.2). */

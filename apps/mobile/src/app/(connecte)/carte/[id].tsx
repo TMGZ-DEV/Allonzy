@@ -11,9 +11,23 @@ import { View } from 'react-native';
 
 import { CarteTuiles, cleDuPoint } from '../../../carte/CarteTuiles';
 import { formaterDistance, formaterDuree } from '../../../carte/format';
-import { Bouton, Carte, ElementListe, Ecran, EtatVide, Texte } from '../../../composants';
+import {
+  Bouton,
+  Carte,
+  ElementListe,
+  Ecran,
+  EtatErreur,
+  EtatVide,
+  Texte,
+} from '../../../composants';
 import { jourCalendrier } from '../../../dates';
-import { EtatRequete, useCarte, useTirerPourRafraichir, useTrajets } from '../../../donnees';
+import {
+  EtatRequete,
+  messageErreur,
+  useCarte,
+  useTirerPourRafraichir,
+  useTrajets,
+} from '../../../donnees';
 
 const RAISONS: Record<RaisonSansPosition, string> = {
   'sans-lieu': 'Aucun lieu indiqué',
@@ -30,7 +44,8 @@ const RAISONS_TRAJET: Record<RaisonTrajetIncalcule, string> = {
 /** « 12,3 km · 25 min en voiture », « Même lieu » ou la raison de l'absence de calcul. */
 function resumeTrajet(trajet: Trajet): string {
   if (!trajet.calcule) return RAISONS_TRAJET[trajet.raison];
-  if (trajet.distanceMetres === 0) return 'Même lieu';
+  // Trace vide : l'API n'a rien demandé, les deux activités sont au même endroit.
+  if (trajet.trace.length === 0) return 'Même lieu';
   return `${formaterDistance(trajet.distanceMetres)} · ${formaterDuree(trajet.dureeSecondes)} en voiture`;
 }
 
@@ -118,6 +133,17 @@ export default function EcranCarte() {
                     )
                   }
                 />
+              ) : null}
+              {trajets.isError && trajets.data === undefined ? (
+                <View>
+                  <Texte variante="titreSection">Trajets</Texte>
+                  <EtatErreur
+                    message={`Trajets indisponibles : ${messageErreur(trajets.error)}`}
+                    onReessayer={() => {
+                      void relireTrajets();
+                    }}
+                  />
+                </View>
               ) : null}
               {sansPosition.length > 0 ? <SansPosition elements={sansPosition} /> : null}
             </View>

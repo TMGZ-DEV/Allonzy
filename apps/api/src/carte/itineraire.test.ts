@@ -85,6 +85,13 @@ describe('ItineraireOsrm', () => {
       () => Promise.reject(new TypeError('réseau')),
       () => Promise.resolve(reponse({ code: 'TooBig' }, 400)),
       () => Promise.resolve(new Response('<html>', { status: 502 })),
+      // « Pas d'itinéraire » renvoyé par un relais en erreur : pas cru.
+      () => Promise.resolve(reponse({ code: 'NoRoute' }, 502)),
+      // Réponse annoncée démesurée.
+      () =>
+        Promise.resolve(
+          new Response('{}', { status: 200, headers: { 'Content-Length': '99999999' } }),
+        ),
       // Moins d'étapes que de paires demandées.
       () => Promise.resolve(reponse({ code: 'Ok', routes: [{ legs: [] }] })),
     ];
