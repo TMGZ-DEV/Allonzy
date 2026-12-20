@@ -277,7 +277,9 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
 
     expect((await valider(admin.jeton, g, {})).status).toBe(400);
     expect((await valider(admin.jeton, g, { cle: 'x', groupeId: g })).status).toBe(400);
-    // T07.10 : une photo sans miniature est refusée.
+    // T07.10 : une photo sans miniature, ou avec sa propre clé comme miniature, est refusée.
+    const meme = `envois/${g}/${randomUUID()}.jpg`;
+    expect((await valider(admin.jeton, g, { cle: meme, cleMiniature: meme })).status).toBe(400);
     expect((await valider(admin.jeton, g, { cle: `envois/${g}/${randomUUID()}.jpg` })).status).toBe(
       400,
     );

@@ -67,10 +67,15 @@ export interface EnvoisGalerie {
  * Corps de POST /groupes/:groupeId/photos : clés d'envoi de la photo et de sa miniature à valider,
  * une fois les deux fichiers déposés.
  */
-export const schemaAjoutPhotoGalerie = z.strictObject({
-  cle: z.string().min(1).max(200),
-  cleMiniature: z.string().min(1).max(200),
-});
+export const schemaAjoutPhotoGalerie = z
+  .strictObject({
+    cle: z.string().min(1).max(200),
+    cleMiniature: z.string().min(1).max(200),
+  })
+  .refine((ajout) => ajout.cle !== ajout.cleMiniature, {
+    message: 'La miniature doit avoir sa propre clé d’envoi.',
+    path: ['cleMiniature'],
+  });
 export type AjoutPhotoGalerie = z.infer<typeof schemaAjoutPhotoGalerie>;
 
 /**
