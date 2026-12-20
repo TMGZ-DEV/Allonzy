@@ -121,4 +121,9 @@ export interface Profil {
   bio: string | null;
   /** Centres d'intérêts choisis (T01.3), dans l'ordre de `CENTRES_INTERET` ; vide par défaut. */
   centresInteret: CentreInteret[];
+  /**
+   * Nombre de pays distincts (code ISO) des voyages terminés (T01.4) : groupes dont la date de
+   * fin est passée et que l'utilisateur n'a pas quittés avant la fin. Calculé à chaque lecture.
+   */
+  paysVisites: number;
 }

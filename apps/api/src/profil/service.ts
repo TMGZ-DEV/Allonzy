@@ -15,6 +15,7 @@ import type { z } from 'zod';
 
 import { Prisma, type PrismaClient, RoleMembre } from '../base';
 import { ErreurApi } from '../erreurs';
+import { compterPaysVisites } from './voyages';
 
 /** Corps de POST ou PUT /profil après validation (prénom et bio vides ramenés à null). */
 type ProfilValide = z.output<typeof schemaCreationProfil>;
@@ -49,6 +50,8 @@ export interface OptionsProfil {
   effacerPhoto?: (utilisateurId: string, cle: string) => Promise<void>;
   /** Efface une photo de galerie (T07.1) dans le stockage, après la suppression. Une erreur est ignorée. */
   effacerPhotoGalerie?: (groupeId: string, cle: string) => Promise<void>;
+  /** Horloge, remplaçable dans les tests : fixe le jour qui sépare les voyages terminés. */
+  maintenant?: () => Date;
 }
 
 export class ServiceProfil {
@@ -64,7 +67,15 @@ export class ServiceProfil {
       select: SELECTION_PROFIL,
     });
     if (!profil) throw sessionInvalide();
-    return { ...profil, centresInteret: centresConnus(profil.centresInteret) };
+    return {
+      ...profil,
+      centresInteret: centresConnus(profil.centresInteret),
+      paysVisites: await compterPaysVisites(
+        this.prisma,
+        utilisateurId,
+        this.options.maintenant?.(),
+      ),
+    };
   }
 
   /**
