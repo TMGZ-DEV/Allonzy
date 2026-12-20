@@ -5,6 +5,8 @@
 export const cles = {
   /** Utilisateur connecté (`GET /auth/moi`). */
   moi: ['moi'] as const,
+  /** Liste personnelle de l'utilisateur connecté (T06.4), la même depuis chaque groupe. */
+  listePersonnelle: ['listePersonnelle'] as const,
   groupes: {
     tous: ['groupes'] as const,
     /** « Mes groupes » : à invalider après la création, l'arrivée ou le départ d'un groupe. */

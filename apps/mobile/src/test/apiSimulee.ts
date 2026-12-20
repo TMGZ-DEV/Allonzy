@@ -8,6 +8,7 @@ import {
   type CreationProposition,
   type Depense,
   type ElementListe,
+  type ElementPersonnel,
   type PhotoGalerie,
   type AjoutPhotoGalerie,
   type Groupe,
@@ -128,6 +129,8 @@ export interface ApiSimulee {
   disponibilitesRetirees: [string, string][];
   /** Éléments de la liste commune de chaque groupe, dans l'ordre d'ajout (GET les ordonne). */
   elementsListe: Map<string, ElementListe[]>;
+  /** Liste personnelle de l'utilisateur connecté (T06.4), dans l'ordre d'ajout (GET l'ordonne). */
+  elementsPersonnels: ElementPersonnel[];
   /** Réponse imposée à POST /groupes/:id/liste/elements (ex. 409 LISTE_PLEINE) ; sinon 201. */
   refusAjoutElement?: { statut: number; code: string; message: string };
   /** Refus imposé aux coches d'élément de liste (sinon 200, ou 404 s'il n'existe pas). */
@@ -223,6 +226,7 @@ export function simulerApi(): ApiSimulee {
   const depensesRecues: ApiSimulee['depensesRecues'] = [];
   const propositions: ApiSimulee['propositions'] = new Map();
   const elementsListe: ApiSimulee['elementsListe'] = new Map();
+  const elementsPersonnels: ApiSimulee['elementsPersonnels'] = [];
   const propositionsRecues: ApiSimulee['propositionsRecues'] = [];
   const activites: ApiSimulee['activites'] = new Map();
   const activitesRecues: ApiSimulee['activitesRecues'] = [];
@@ -806,6 +810,38 @@ export function simulerApi(): ApiSimulee {
           elementsListe.set(groupeId, restants);
           return Promise.resolve(reponse(204));
         }
+        if (chemin === '/liste-personnelle' && (init?.method ?? 'GET') === 'GET') {
+          return Promise.resolve(reponse(200, { elements: ordonnerElements(elementsPersonnels) }));
+        }
+        if (chemin === '/liste-personnelle/elements' && init?.method === 'POST') {
+          const { libelle } = JSON.parse(init.body as string) as { libelle: string };
+          const element: ElementPersonnel = {
+            id: `perso-${String(elementsPersonnels.length + 1)}`,
+            libelle,
+            creeLe: '2026-04-01T09:00:00.000Z',
+            fait: false,
+          };
+          elementsPersonnels.push(element);
+          return Promise.resolve(reponse(201, element));
+        }
+        const elementPerso = /^\/liste-personnelle\/elements\/([^/]+)$/.exec(chemin);
+        if (elementPerso) {
+          const index = elementsPersonnels.findIndex((e) => e.id === elementPerso[1]);
+          const vise = elementsPersonnels[index];
+          if (!vise) {
+            return Promise.resolve(
+              erreur(404, 'ELEMENT_INTROUVABLE', 'Cet élément n’est plus dans la liste.'),
+            );
+          }
+          if (init?.method === 'DELETE') {
+            elementsPersonnels.splice(index, 1);
+            return Promise.resolve(reponse(204));
+          }
+          const { fait } = JSON.parse(init?.body as string) as { fait: boolean };
+          const coche: ElementPersonnel = { ...vise, fait };
+          elementsPersonnels[index] = coche;
+          return Promise.resolve(reponse(200, coche));
+        }
         const photos = /^\/groupes\/([^/]+)\/photos(\/envois)?$/.exec(chemin);
         if (photos) {
           const groupeId = photos[1] ?? '';
@@ -1297,6 +1333,7 @@ export function simulerApi(): ApiSimulee {
     disponibilitesRecues,
     disponibilitesRetirees,
     elementsListe,
+    elementsPersonnels,
     get refusAjoutElement() {
       return etat.refusAjoutElement;
     },

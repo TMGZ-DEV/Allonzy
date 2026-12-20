@@ -133,6 +133,13 @@ export default function Profil() {
       {edition ? null : (
         <>
           <Bouton
+            libelle="Ma liste personnelle"
+            variante="contour"
+            onPress={() => {
+              router.push('/ma-liste');
+            }}
+          />
+          <Bouton
             libelle="Exporter mes données"
             variante="contour"
             chargement={exportEnCours}

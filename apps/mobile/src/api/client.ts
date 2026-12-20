@@ -13,6 +13,8 @@ import type {
   EnvoiMessage,
   ListeDepenses,
   ListeCommune,
+  ListePersonnelle,
+  ElementPersonnel,
   Galerie,
   DemandeEnvoisGalerie,
   EnvoisGalerie,
@@ -415,6 +417,36 @@ export class ClientApi {
       corps: element,
       authentifie: true,
     });
+  }
+
+  /** Liste personnelle de l'utilisateur connecté (T06.4), visible par lui seul. */
+  listePersonnelle(): Promise<ListePersonnelle> {
+    return this.requete<ListePersonnelle>('/liste-personnelle', { authentifie: true });
+  }
+
+  /** Ajoute un élément à sa liste personnelle (T06.4). */
+  ajouterElementPersonnel(element: AjoutElement): Promise<ElementPersonnel> {
+    return this.requete<ElementPersonnel>('/liste-personnelle/elements', {
+      methode: 'POST',
+      corps: element,
+      authentifie: true,
+    });
+  }
+
+  /** Retire un élément de sa liste personnelle (T06.4). */
+  retirerElementPersonnel(elementId: string): Promise<void> {
+    return this.requete<undefined>(`/liste-personnelle/elements/${encodeURIComponent(elementId)}`, {
+      methode: 'DELETE',
+      authentifie: true,
+    });
+  }
+
+  /** Coche ou décoche un élément de sa liste personnelle (T06.4). */
+  cocherElementPersonnel(elementId: string, coche: CocheElement): Promise<ElementPersonnel> {
+    return this.requete<ElementPersonnel>(
+      `/liste-personnelle/elements/${encodeURIComponent(elementId)}`,
+      { methode: 'PATCH', corps: coche, authentifie: true },
+    );
   }
 
   /** Activités du calendrier commun, dans l'ordre chronologique. Réservé aux membres. */

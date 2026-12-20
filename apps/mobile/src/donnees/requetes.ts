@@ -14,6 +14,7 @@ import {
   MINIATURE_TAILLE_MAX,
   PHOTO_TAILLE_MAX,
   type ListeCommune,
+  type ListePersonnelle,
   ordonnerElements,
   type ListeMessages,
   type Message,
@@ -356,6 +357,72 @@ export function useCocherElement(groupeId: string) {
           : liste,
       );
       void client.invalidateQueries({ queryKey: cle });
+    },
+  });
+}
+
+/** Liste personnelle de l'utilisateur connecté (T06.4), la même depuis chaque groupe et le profil. */
+export function useListePersonnelle() {
+  const { client: api } = useSession();
+  return useQuery({ queryKey: cles.listePersonnelle, queryFn: () => api.listePersonnelle() });
+}
+
+/** Ajout d'un élément à la liste personnelle : il apparaît aussitôt dans la liste en cache. */
+export function useAjouterElementPersonnel() {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (element: AjoutElement) => api.ajouterElementPersonnel(element),
+    onSuccess: (element) => {
+      client.setQueryData<ListePersonnelle>(cles.listePersonnelle, (liste) =>
+        liste && !liste.elements.some((e) => e.id === element.id)
+          ? { elements: ordonnerElements([...liste.elements, element]) }
+          : liste,
+      );
+    },
+  });
+}
+
+/**
+ * Retrait d'un élément de la liste personnelle : il disparaît aussitôt de la liste en cache. Déjà
+ * retiré (depuis un autre téléphone) : compte comme retiré.
+ */
+export function useRetirerElementPersonnel() {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (elementId: string) => {
+      try {
+        await api.retirerElementPersonnel(elementId);
+      } catch (err) {
+        if (!(err instanceof ErreurClientApi) || err.code !== 'ELEMENT_INTROUVABLE') throw err;
+      }
+    },
+    onSuccess: (_, elementId) => {
+      client.setQueryData<ListePersonnelle>(cles.listePersonnelle, (liste) =>
+        liste ? { elements: liste.elements.filter((e) => e.id !== elementId) } : liste,
+      );
+    },
+  });
+}
+
+/** Coche ou décoche un élément de la liste personnelle, remis dans l'ordre (cochés en bas). */
+export function useCocherElementPersonnel() {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ elementId, fait }: { elementId: string; fait: boolean }) =>
+      api.cocherElementPersonnel(elementId, { fait }),
+    onSuccess: (element) => {
+      client.setQueryData<ListePersonnelle>(cles.listePersonnelle, (liste) =>
+        liste
+          ? {
+              elements: ordonnerElements(
+                liste.elements.map((e) => (e.id === element.id ? element : e)),
+              ),
+            }
+          : liste,
+      );
     },
   });
 }

@@ -103,6 +103,13 @@ export default function OngletPlus() {
         }}
       />
       <Bouton
+        libelle="Ma liste personnelle"
+        variante="contour"
+        onPress={() => {
+          router.push('/ma-liste');
+        }}
+      />
+      <Bouton
         libelle="Galerie photo"
         variante="contour"
         onPress={() => {
