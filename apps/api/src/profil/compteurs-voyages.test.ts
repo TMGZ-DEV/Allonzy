@@ -1,4 +1,4 @@
-// Tests du nombre de pays visités (T01.4) sur la base de test (voir test/base-de-test.ts).
+// Tests du nombre de pays visités (T01.4) et de voyages (T01.5) sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import type { Profil, UtilisateurConnecte } from '@allonzy/shared';
@@ -21,7 +21,7 @@ const SECRET = 'secret-de-test-'.padEnd(48, 'x');
 /** Horloge du service : le 15 juin 2026 en fin de matinée (UTC). */
 const MAINTENANT = new Date('2026-06-15T10:00:00Z');
 
-describe.skipIf(!url)('pays visités (allonzy_test)', () => {
+describe.skipIf(!url)('pays visités et voyages (allonzy_test)', () => {
   let prisma: PrismaClient;
   let app: Express;
   const jetonsAcces = new JetonsAcces(SECRET);
@@ -103,7 +103,7 @@ describe.skipIf(!url)('pays visités (allonzy_test)', () => {
   it('vaut zéro sans voyage terminé', async () => {
     const moi = await utilisateur();
     await voyage(moi.id, 'FR', '2026-07-01', '2026-07-10');
-    expect((await lire(moi.jeton)).paysVisites).toBe(0);
+    expect(await lire(moi.jeton)).toMatchObject({ paysVisites: 0, voyages: 0 });
   });
 
   it('compte les pays distincts des voyages terminés, sans doublon', async () => {
@@ -115,7 +115,8 @@ describe.skipIf(!url)('pays visités (allonzy_test)', () => {
     await voyage(moi.id, 'ES', '2026-06-13', '2026-06-15'); // finit aujourd'hui : pas terminé
     await voyage(moi.id, 'FR', '2026-08-01', '2026-08-10'); // à venir
     await voyage(autre.id, 'US', '2026-01-01', '2026-01-10'); // pas le mien
-    expect((await lire(moi.jeton)).paysVisites).toBe(2);
+    // Trois voyages terminés (deux au Japon), dans deux pays.
+    expect(await lire(moi.jeton)).toMatchObject({ paysVisites: 2, voyages: 3 });
   });
 
   it('ne compte pas un groupe quitté avant la fin du voyage', async () => {
@@ -123,20 +124,20 @@ describe.skipIf(!url)('pays visités (allonzy_test)', () => {
     await voyage(moi.id, 'DE', '2026-05-01', '2026-05-10', '2026-05-05T09:00:00Z');
     await voyage(moi.id, 'GR', '2026-05-01', '2026-05-10', '2026-05-10T18:00:00Z'); // dernier jour
     await voyage(moi.id, 'PT', '2026-05-01', '2026-05-10', '2026-05-11T00:00:00Z'); // après la fin
-    expect((await lire(moi.jeton)).paysVisites).toBe(1);
+    expect(await lire(moi.jeton)).toMatchObject({ paysVisites: 1, voyages: 1 });
   });
 
   it('se met à jour après un nouveau voyage terminé, et figure dans /auth/moi', async () => {
     const moi = await utilisateur();
     await voyage(moi.id, 'JP', '2020-03-01', '2020-03-10');
-    expect((await lire(moi.jeton)).paysVisites).toBe(1);
+    expect(await lire(moi.jeton)).toMatchObject({ paysVisites: 1, voyages: 1 });
     await voyage(moi.id, 'MA', '2020-04-01', '2020-04-10');
-    expect((await lire(moi.jeton)).paysVisites).toBe(2);
+    expect(await lire(moi.jeton)).toMatchObject({ paysVisites: 2, voyages: 2 });
     const res = await request(app)
       .get('/api/v1/auth/moi')
       .set('Authorization', `Bearer ${moi.jeton}`)
       .expect(200);
-    expect((res.body as UtilisateurConnecte).paysVisites).toBe(2);
+    expect(res.body as UtilisateurConnecte).toMatchObject({ paysVisites: 2, voyages: 2 });
   });
 
   it('refuse un appel sans authentification', async () => {
