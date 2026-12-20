@@ -149,7 +149,7 @@ describe('Disponibilités', () => {
     expect(api.disponibilitesRetirees).toEqual([]);
   });
 
-  it('signale une disponibilité déjà retirée et relit la liste', async () => {
+  it('relit la liste si la disponibilité est déjà retirée', async () => {
     api.disponibilites.set('groupe-1', [dispo('d-2', '2027-04-05', '2027-04-05', ID_MOI, 'lea')]);
     await ouvrir();
     await fireEvent.press(await screen.findByText('Retirer'));
