@@ -18,6 +18,7 @@ import {
   calculerVirements,
   type ListeRemboursements,
   type ListeSoldes,
+  type NouveauRemboursement,
   MESSAGES_PAR_PAGE,
   meilleursCreneaux,
   partsEgales,
@@ -85,6 +86,8 @@ export interface ApiSimulee {
   suppressions: string[];
   /** Soldes imposés (membres partis…) ; sinon calculés depuis `membres` et `depenses`. */
   soldes: Map<string, ListeSoldes>;
+  /** Corps reçus par POST /groupes/:id/remboursements : [groupeId, corps], comptés dans les soldes. */
+  remboursementsRecus: [string, NouveauRemboursement][];
   /** Retraits reçus par DELETE /groupes/:id/membres/:utilisateurId : [groupeId, utilisateurId]. */
   membresRetires: [string, string][];
   /** Transferts reçus par POST /groupes/:id/admin : [groupeId, nouvel administrateur]. */
@@ -225,6 +228,7 @@ export function simulerApi(): ApiSimulee {
     };
   };
   const soldes: ApiSimulee['soldes'] = new Map();
+  const remboursementsRecus: ApiSimulee['remboursementsRecus'] = [];
   const invitations: ApiSimulee['invitations'] = new Map();
   const groupes: ApiSimulee['groupes'] = [];
   const conditionsRecues: number[] = [];
@@ -452,23 +456,59 @@ export function simulerApi(): ApiSimulee {
           if (!liste) {
             return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
+          if (demandeSoldes[2] === 'remboursements' && init?.method === 'POST') {
+            const recu = JSON.parse(init.body as string) as NouveauRemboursement;
+            remboursementsRecus.push([groupeId, recu]);
+            const pseudo = (id: string) => liste.find((m) => m.utilisateurId === id)?.pseudo ?? '?';
+            return Promise.resolve(
+              reponse(201, {
+                id: `remboursement-${String(remboursementsRecus.length)}`,
+                de: { utilisateurId: recu.deId, pseudo: pseudo(recu.deId) },
+                a: { utilisateurId: recu.aId, pseudo: pseudo(recu.aId) },
+                montantCentimes: recu.montantCentimes,
+                devise: 'EUR',
+              }),
+            );
+          }
+          // Remboursements reçus : une dépense de celui qui rembourse, pour le seul bénéficiaire.
+          const transferts = remboursementsRecus
+            .filter(([g]) => g === groupeId)
+            .map(([, r]) => ({
+              payeurId: r.deId,
+              montantCentimes: r.montantCentimes,
+              parts: [{ utilisateurId: r.aId, partCentimes: r.montantCentimes }],
+            }));
+          const imposes = soldes.get(groupeId);
           const calcules = calculerSoldes(
-            liste.map((m) => m.utilisateurId),
-            (depenses.get(groupeId) ?? []).map((d) => ({
-              payeurId: d.payeur.utilisateurId,
-              montantCentimes: d.montantCentimes,
-              parts: d.participants,
-            })),
+            (imposes?.soldes ?? liste).map((m) => m.utilisateurId),
+            [
+              ...(imposes
+                ? []
+                : (depenses.get(groupeId) ?? []).map((d) => ({
+                    payeurId: d.payeur.utilisateurId,
+                    montantCentimes: d.montantCentimes,
+                    parts: d.participants,
+                  }))),
+              ...transferts,
+            ],
           );
-          const corps: ListeSoldes = soldes.get(groupeId) ?? {
-            devise: 'EUR',
-            soldes: liste.map((m) => ({
-              utilisateurId: m.utilisateurId,
-              pseudo: m.pseudo,
-              soldeCentimes: calcules.get(m.utilisateurId) ?? 0,
-              parti: false,
-            })),
-          };
+          const corps: ListeSoldes = imposes
+            ? {
+                devise: imposes.devise,
+                soldes: imposes.soldes.map((m) => ({
+                  ...m,
+                  soldeCentimes: m.soldeCentimes + (calcules.get(m.utilisateurId) ?? 0),
+                })),
+              }
+            : {
+                devise: 'EUR',
+                soldes: liste.map((m) => ({
+                  utilisateurId: m.utilisateurId,
+                  pseudo: m.pseudo,
+                  soldeCentimes: calcules.get(m.utilisateurId) ?? 0,
+                  parti: false,
+                })),
+              };
           if (demandeSoldes[2] === 'soldes') return Promise.resolve(reponse(200, corps));
           const remboursements: ListeRemboursements = {
             devise: corps.devise,
@@ -1051,6 +1091,7 @@ export function simulerApi(): ApiSimulee {
     modificationsRecues,
     suppressions,
     soldes,
+    remboursementsRecus,
     get pasAdmin() {
       return etat.pasAdmin;
     },

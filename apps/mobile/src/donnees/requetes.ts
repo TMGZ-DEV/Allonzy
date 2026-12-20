@@ -19,6 +19,7 @@ import {
   type VoteSondage,
   type ModificationDepense,
   type ModificationProfil,
+  type NouveauRemboursement,
   type SuppressionCompte,
 } from '@allonzy/shared';
 import {
@@ -432,6 +433,19 @@ export function useModifierDepense(groupeId: string, depenseId: string) {
   return useMutation({
     mutationFn: (depense: ModificationDepense) => api.modifierDepense(groupeId, depenseId, depense),
     onSuccess: () => client.invalidateQueries({ queryKey: cles.groupes.depenses(groupeId) }),
+  });
+}
+
+/**
+ * Remboursement marqué effectué (T04.7) : soldes et remboursements (sous la liste des dépenses)
+ * sont relus, même en cas d'échec (un remboursement déjà marqué par l'autre personne disparaît).
+ */
+export function useRembourser(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (remboursement: NouveauRemboursement) => api.rembourser(groupeId, remboursement),
+    onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.depenses(groupeId) }),
   });
 }
 
