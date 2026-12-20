@@ -184,6 +184,7 @@ export function simulerApi(): ApiSimulee {
       bio: null,
       centresInteret: [],
       paysVisites: 0,
+      voyages: 0,
     } as Profil | null,
     pseudosPris: new Set<string>(),
     /** Prénom donné par Apple au premier passage, tant que le profil n'est pas créé. */
@@ -339,6 +340,7 @@ export function simulerApi(): ApiSimulee {
             bio: null,
             centresInteret: [],
             paysVisites: 0,
+            voyages: 0,
           };
           return Promise.resolve(
             reponse(200, {
@@ -364,6 +366,7 @@ export function simulerApi(): ApiSimulee {
           bio: null,
           centresInteret: [],
           paysVisites: 0,
+          voyages: 0,
         };
         etat.profil = { ...profil, centresInteret: corps.centresInteret ?? [] };
         return Promise.resolve(reponse(200, etat.profil));
@@ -431,6 +434,7 @@ export function simulerApi(): ApiSimulee {
           bio: corps.bio ?? null,
           centresInteret: etat.profil?.centresInteret ?? [],
           paysVisites: etat.profil?.paysVisites ?? 0,
+          voyages: etat.profil?.voyages ?? 0,
         };
         return Promise.resolve(reponse(init?.method === 'PUT' ? 200 : 201, etat.profil));
       }

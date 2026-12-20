@@ -253,7 +253,14 @@ describe('rafraîchissement', () => {
     await monter(<EcranMoi />);
     expect(await screen.findByText('lea')).toBeTruthy();
     const avant = appelsMoi();
-    api.profil = { pseudo: 'lea_v', prenom: 'Léa', bio: null, centresInteret: [], paysVisites: 0 };
+    api.profil = {
+      pseudo: 'lea_v',
+      prenom: 'Léa',
+      bio: null,
+      centresInteret: [],
+      paysVisites: 0,
+      voyages: 0,
+    };
 
     await act(tirerPourRafraichir);
     expect(await screen.findByText('lea_v')).toBeTruthy();
@@ -269,7 +276,14 @@ describe('rafraîchissement', () => {
     await monter(<EcranMoi />);
     expect(await screen.findByText('lea')).toBeTruthy();
     const avant = appelsMoi();
-    api.profil = { pseudo: 'lea_v', prenom: 'Léa', bio: null, centresInteret: [], paysVisites: 0 };
+    api.profil = {
+      pseudo: 'lea_v',
+      prenom: 'Léa',
+      bio: null,
+      centresInteret: [],
+      paysVisites: 0,
+      voyages: 0,
+    };
     jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000); // données périmées
 
     await act(() => {

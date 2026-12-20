@@ -20,7 +20,7 @@ import { useSession } from '../../session/session';
 import { useTheme } from '../../theme';
 
 /**
- * Écran « Mon profil » : avatar, pseudo, prénom, bio, nombre de pays visités (T01.4) et centres
+ * Écran « Mon profil » : avatar, pseudo, prénom, bio, nombre de voyages (T01.5) et de pays visités (T01.4) et centres
  * d'intérêts (T01.3), leur modification (mode édition sur le même écran), la déconnexion et la
  * suppression du compte après confirmation (T01.2), l'export de mes données et la politique de
  * confidentialité (T15.7).
@@ -105,12 +105,20 @@ export default function Profil() {
                 </View>
               </View>
               {utilisateur.bio ? <Texte>{utilisateur.bio}</Texte> : null}
-              <Carte>
-                <Texte variante="titreSection">{String(utilisateur.paysVisites)}</Texte>
-                <Texte couleur="texteSecondaire">
-                  {utilisateur.paysVisites > 1 ? 'pays visités' : 'pays visité'}
-                </Texte>
-              </Carte>
+              <View style={{ flexDirection: 'row', gap: theme.espacements.m }}>
+                <Carte style={{ flex: 1 }}>
+                  <Texte variante="titreSection">{String(utilisateur.voyages)}</Texte>
+                  <Texte couleur="texteSecondaire">
+                    {utilisateur.voyages > 1 ? 'voyages' : 'voyage'}
+                  </Texte>
+                </Carte>
+                <Carte style={{ flex: 1 }}>
+                  <Texte variante="titreSection">{String(utilisateur.paysVisites)}</Texte>
+                  <Texte couleur="texteSecondaire">
+                    {utilisateur.paysVisites > 1 ? 'pays visités' : 'pays visité'}
+                  </Texte>
+                </Carte>
+              </View>
               <Bouton
                 libelle="Modifier mon profil"
                 onPress={() => {
