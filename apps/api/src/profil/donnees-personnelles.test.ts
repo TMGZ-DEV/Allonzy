@@ -195,6 +195,22 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
           heure: '14:30',
         },
       });
+      await prisma.disponibilite.create({
+        data: {
+          groupeId: g.id,
+          utilisateurId: moi.id,
+          debut: new Date('2027-04-01'),
+          fin: new Date('2027-04-05'),
+        },
+      });
+      await prisma.disponibilite.create({
+        data: {
+          groupeId: g.id,
+          utilisateurId: autre.id,
+          debut: new Date('2027-04-02'),
+          fin: new Date('2027-04-02'),
+        },
+      });
       await prisma.activiteCalendrier.create({
         data: {
           groupeId: g.id,
@@ -297,6 +313,9 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
           heure: '14:30',
           lieu: null,
         }),
+      ]);
+      expect(donnees.disponibilites).toEqual([
+        expect.objectContaining({ groupeId: g.id, debut: '2027-04-01', fin: '2027-04-05' }),
       ]);
       expect(donnees.photos).toEqual([
         { id: photo.id, groupeId: g.id, creeLe: photo.creeLe.toISOString() },

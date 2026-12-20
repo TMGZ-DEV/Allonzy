@@ -14,6 +14,8 @@ import { creerClientPrisma } from './base';
 import { pagesInvitation } from './invitations/pages';
 import { routesCalendrier } from './calendrier/routes';
 import { ServiceCalendrier } from './calendrier/service';
+import { routesDisponibilites } from './disponibilites/routes';
+import { ServiceDisponibilites } from './disponibilites/service';
 import { routesDepenses } from './depenses/routes';
 import { ServiceDepenses } from './depenses/service';
 import { routesGalerie } from './galerie/routes';
@@ -171,6 +173,7 @@ try {
       api.use(routesMessages(messages, prisma, jetonsAcces));
       api.use(routesPropositions(new ServicePropositions(prisma), prisma, jetonsAcces));
       api.use(routesCalendrier(new ServiceCalendrier(prisma), prisma, jetonsAcces));
+      api.use(routesDisponibilites(new ServiceDisponibilites(prisma), prisma, jetonsAcces));
       const listes = new ServiceListes(prisma, {
         surListeModifiee: (groupeId) => {
           // L'élément est déjà enregistré : une diffusion en échec ne doit pas devenir un 500.

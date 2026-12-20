@@ -134,6 +134,13 @@ export {
   TITRE_ACTIVITE_MAX,
 } from './calendrier';
 export {
+  type AjoutDisponibilite,
+  type Disponibilite,
+  DISPONIBILITES_MAX_PAR_MEMBRE,
+  type ListeDisponibilites,
+  schemaAjoutDisponibilite,
+} from './disponibilites';
+export {
   type CreationProposition,
   DESCRIPTION_PROPOSITION_MAX,
   LIEU_PROPOSITION_MAX,

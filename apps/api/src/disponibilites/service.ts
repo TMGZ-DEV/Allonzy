@@ -1,0 +1,90 @@
+import {
+  type Disponibilite,
+  DISPONIBILITES_MAX_PAR_MEMBRE,
+  type ListeDisponibilites,
+  type schemaAjoutDisponibilite,
+} from '@allonzy/shared';
+import type { z } from 'zod';
+
+import type { PrismaClient } from '../base';
+import { ErreurApi } from '../erreurs';
+
+/** Corps de POST /groupes/:groupeId/disponibilites après validation. */
+type DisponibiliteValide = z.output<typeof schemaAjoutDisponibilite>;
+
+/** Champs lus pour renvoyer une disponibilité : du membre, seulement l'identifiant et le pseudo. */
+const SELECTION = {
+  id: true,
+  debut: true,
+  fin: true,
+  creeLe: true,
+  utilisateur: { select: { id: true, pseudo: true } },
+} as const;
+
+interface DisponibiliteLue {
+  id: string;
+  debut: Date;
+  fin: Date;
+  creeLe: Date;
+  utilisateur: { id: string; pseudo: string };
+}
+
+// Colonnes `date` lues à minuit UTC : le jour AAAA-MM-JJ est celui enregistré.
+const jour = (date: Date) => date.toISOString().slice(0, 10);
+
+function versDisponibilite(d: DisponibiliteLue): Disponibilite {
+  return {
+    id: d.id,
+    debut: jour(d.debut),
+    fin: jour(d.fin),
+    membre: { utilisateurId: d.utilisateur.id, pseudo: d.utilisateur.pseudo },
+    creeLe: d.creeLe.toISOString(),
+  };
+}
+
+/** Disponibilités des membres d'un groupe (T09.1). L'appartenance au groupe est vérifiée par la route. */
+export class ServiceDisponibilites {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  /** 409 si le membre a déjà `DISPONIBILITES_MAX_PAR_MEMBRE` disponibilités dans ce groupe. */
+  async ajouter(
+    groupeId: string,
+    utilisateurId: string,
+    { debut, fin }: DisponibiliteValide,
+  ): Promise<Disponibilite> {
+    // shortcut: compte puis écrit sans verrou ; deux ajouts simultanés dépassent la borne d'un, sans gravité.
+    const nombre = await this.prisma.disponibilite.count({ where: { groupeId, utilisateurId } });
+    if (nombre >= DISPONIBILITES_MAX_PAR_MEMBRE) {
+      throw new ErreurApi(
+        409,
+        'DISPONIBILITES_TROP_NOMBREUSES',
+        `Tu as déjà ${String(DISPONIBILITES_MAX_PAR_MEMBRE)} disponibilités dans ce groupe.`,
+      );
+    }
+    const disponibilite = await this.prisma.disponibilite.create({
+      data: {
+        groupeId,
+        utilisateurId,
+        debut: new Date(`${debut}T00:00:00Z`),
+        fin: new Date(`${fin}T00:00:00Z`),
+      },
+      select: SELECTION,
+    });
+    return versDisponibilite(disponibilite);
+  }
+
+  /** Disponibilités des membres actifs du groupe, dans l'ordre chronologique. */
+  async lister(groupeId: string): Promise<ListeDisponibilites> {
+    // shortcut: sans pagination, bornée par DISPONIBILITES_MAX_PAR_MEMBRE et le nombre de membres.
+    const disponibilites = await this.prisma.disponibilite.findMany({
+      where: {
+        groupeId,
+        // Un membre parti (ou retiré) n'est plus du voyage : ses disponibilités ne comptent plus.
+        utilisateur: { groupes: { some: { groupeId, partiLe: null } } },
+      },
+      orderBy: [{ debut: 'asc' }, { fin: 'asc' }, { creeLe: 'asc' }, { id: 'asc' }],
+      select: SELECTION,
+    });
+    return { disponibilites: disponibilites.map(versDisponibilite) };
+  }
+}
