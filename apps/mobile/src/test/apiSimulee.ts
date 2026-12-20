@@ -112,6 +112,8 @@ export interface ApiSimulee {
   disponibilites: Map<string, Disponibilite[]>;
   /** Corps reçus par POST /groupes/:id/disponibilites : [groupeId, corps]. */
   disponibilitesRecues: [string, AjoutDisponibilite][];
+  /** Retraits reçus par DELETE /groupes/:id/disponibilites/:disponibiliteId : [groupeId, disponibiliteId]. */
+  disponibilitesRetirees: [string, string][];
   /** Éléments de la liste commune de chaque groupe, du plus ancien au plus récent. */
   elementsListe: Map<string, ElementListe[]>;
   /** Réponse imposée à POST /groupes/:id/liste/elements (ex. 409 LISTE_PLEINE) ; sinon 201. */
@@ -196,6 +198,7 @@ export function simulerApi(): ApiSimulee {
   const activitesRecues: ApiSimulee['activitesRecues'] = [];
   const disponibilites: ApiSimulee['disponibilites'] = new Map();
   const disponibilitesRecues: ApiSimulee['disponibilitesRecues'] = [];
+  const disponibilitesRetirees: ApiSimulee['disponibilitesRetirees'] = [];
   const propositionsSupprimees: ApiSimulee['propositionsSupprimees'] = [];
   const activitesSupprimees: ApiSimulee['activitesSupprimees'] = [];
   const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
@@ -723,6 +726,37 @@ export function simulerApi(): ApiSimulee {
           disponibilites.set(groupeId, triees);
           return Promise.resolve(reponse(201, creee));
         }
+        const retraitDisponibilite = /^\/groupes\/([^/]+)\/disponibilites\/([^/]+)$/.exec(chemin);
+        if (retraitDisponibilite && init?.method === 'DELETE') {
+          const groupeId = retraitDisponibilite[1] ?? '';
+          const disponibiliteId = retraitDisponibilite[2] ?? '';
+          const liste = disponibilites.get(groupeId) ?? [];
+          const visee = liste.find((d) => d.id === disponibiliteId);
+          if (!visee) {
+            return Promise.resolve(
+              erreur(
+                404,
+                'DISPONIBILITE_INTROUVABLE',
+                'Cette disponibilité n’est plus dans le groupe.',
+              ),
+            );
+          }
+          if (visee.membre.utilisateurId !== ID_MOI) {
+            return Promise.resolve(
+              erreur(
+                403,
+                'DISPONIBILITE_NON_SUPPRIMABLE',
+                'Tu ne peux retirer que tes propres disponibilités.',
+              ),
+            );
+          }
+          disponibilitesRetirees.push([groupeId, disponibiliteId]);
+          disponibilites.set(
+            groupeId,
+            liste.filter((d) => d.id !== disponibiliteId),
+          );
+          return Promise.resolve(reponse(204));
+        }
         const retraitActivite = /^\/groupes\/([^/]+)\/activites\/([^/]+)$/.exec(chemin);
         if (retraitActivite && init?.method === 'DELETE') {
           const groupeId = retraitActivite[1] ?? '';
@@ -1016,6 +1050,7 @@ export function simulerApi(): ApiSimulee {
     activitesRecues,
     disponibilites,
     disponibilitesRecues,
+    disponibilitesRetirees,
     elementsListe,
     get refusAjoutElement() {
       return etat.refusAjoutElement;

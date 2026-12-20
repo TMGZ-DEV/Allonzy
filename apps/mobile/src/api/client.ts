@@ -427,6 +427,14 @@ export class ClientApi {
     });
   }
 
+  /** Retire une disponibilité du membre connecté (T09.2). Réservé à son auteur. */
+  retirerDisponibilite(groupeId: string, disponibiliteId: string): Promise<void> {
+    return this.requete<undefined>(
+      `/groupes/${encodeURIComponent(groupeId)}/disponibilites/${encodeURIComponent(disponibiliteId)}`,
+      { methode: 'DELETE', authentifie: true },
+    );
+  }
+
   /** Propositions d'activité du groupe, la plus récente d'abord. Réservé aux membres. */
   propositions(groupeId: string): Promise<ListePropositions> {
     return this.requete<ListePropositions>(

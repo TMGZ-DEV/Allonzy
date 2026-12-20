@@ -1,15 +1,24 @@
 import { type Disponibilite, schemaAjoutDisponibilite } from '@allonzy/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import { ErreurClientApi } from '../../../api';
-import { Bouton, Carte, ChampSaisie, Ecran, EtatVide, Texte } from '../../../composants';
+import {
+  Bouton,
+  Carte,
+  ChampSaisie,
+  Ecran,
+  EtatVide,
+  SuppressionConfirmee,
+  Texte,
+} from '../../../composants';
 import { periodeAffichee, versJour } from '../../../dates';
 import {
   EtatRequete,
   useAjouterDisponibilite,
   useDisponibilites,
   useMoi,
+  useRetirerDisponibilite,
   useTirerPourRafraichir,
 } from '../../../donnees';
 
@@ -17,7 +26,8 @@ const MESSAGE_DATE = 'Date au format JJ/MM/AAAA';
 
 /**
  * Disponibilités du groupe (T09.1), ouvertes depuis l'onglet Plus : chacun ajoute un jour ou une
- * plage de jours où il peut partir, et voit celles de tous les membres, regroupées par membre.
+ * plage de jours où il peut partir, retire les siennes (T09.2) et voit celles de tous les membres,
+ * regroupées par membre.
  */
 export default function EcranDisponibilites() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -47,7 +57,7 @@ export default function EcranDisponibilites() {
               message="Ajoute les tiennes : le groupe verra quand chacun peut partir."
             />
           ) : (
-            <ParMembre disponibilites={liste} />
+            <ParMembre groupeId={id} disponibilites={liste} />
           )
         }
       </EtatRequete>
@@ -55,9 +65,19 @@ export default function EcranDisponibilites() {
   );
 }
 
-/** Les disponibilités regroupées par membre (les miennes d'abord), chaque période dans l'ordre reçu. */
-function ParMembre({ disponibilites }: { disponibilites: Disponibilite[] }) {
+/**
+ * Les disponibilités regroupées par membre (les miennes d'abord), chaque période dans l'ordre reçu ;
+ * les miennes ont un bouton « Retirer », avec confirmation.
+ */
+function ParMembre({
+  groupeId,
+  disponibilites,
+}: {
+  groupeId: string;
+  disponibilites: Disponibilite[];
+}) {
   const moiId = useMoi().data?.id;
+  const retrait = useRetirerDisponibilite(groupeId);
   const membres = new Map<string, { pseudo: string; periodes: Disponibilite[] }>();
   for (const d of disponibilites) {
     const membre = membres.get(d.membre.utilisateurId);
@@ -71,7 +91,18 @@ function ParMembre({ disponibilites }: { disponibilites: Disponibilite[] }) {
         <Carte key={utilisateurId}>
           <Texte variante="titreCarte">{utilisateurId === moiId ? 'Toi' : pseudo}</Texte>
           {periodes.map((p) => (
-            <Texte key={p.id}>{periodeAffichee(p.debut, p.fin)}</Texte>
+            <Fragment key={p.id}>
+              <Texte>{periodeAffichee(p.debut, p.fin)}</Texte>
+              <SuppressionConfirmee
+                autorisee={utilisateurId === moiId}
+                libelle="Retirer"
+                question={`Retirer « ${periodeAffichee(p.debut, p.fin)} » ?`}
+                consequence="Elle disparaîtra des disponibilités de tout le groupe."
+                confirmer="Oui, retirer"
+                chargement={retrait.isPending && retrait.variables === p.id}
+                supprimer={() => retrait.mutateAsync(p.id)}
+              />
+            </Fragment>
           ))}
         </Carte>
       ))}
