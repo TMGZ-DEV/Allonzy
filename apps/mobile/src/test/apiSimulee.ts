@@ -19,6 +19,7 @@ import {
   type ListeRemboursements,
   type ListeSoldes,
   MESSAGES_PAR_PAGE,
+  meilleursCreneaux,
   partsEgales,
   type Profil,
   type Proposition,
@@ -699,6 +700,21 @@ export function simulerApi(): ApiSimulee {
           );
           activites.set(groupeId, triees);
           return Promise.resolve(reponse(201, creee));
+        }
+        const demandeCreneaux = /^\/groupes\/([^/]+)\/disponibilites\/creneaux$/.exec(chemin);
+        if (demandeCreneaux && (init?.method ?? 'GET') === 'GET') {
+          const groupeId = demandeCreneaux[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const dureeMin = Number(new URLSearchParams(chaineRequete).get('dureeMin') ?? '2');
+          // Jour fixe : les disponibilités des tests sont toutes après.
+          const creneaux = meilleursCreneaux(
+            disponibilites.get(groupeId) ?? [],
+            dureeMin,
+            '2026-12-01',
+          );
+          return Promise.resolve(reponse(200, { dureeMin, creneaux }));
         }
         const demandeDisponibilites = /^\/groupes\/([^/]+)\/disponibilites$/.exec(chemin);
         if (demandeDisponibilites) {

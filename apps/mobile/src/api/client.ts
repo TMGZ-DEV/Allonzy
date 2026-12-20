@@ -4,6 +4,7 @@ import type {
   AjoutDisponibilite,
   CreationActivite,
   Disponibilite,
+  ListeCreneaux,
   ListeDisponibilites,
   ListeActivites,
   CreationDepense,
@@ -411,6 +412,14 @@ export class ClientApi {
   disponibilites(groupeId: string): Promise<ListeDisponibilites> {
     return this.requete<ListeDisponibilites>(
       `/groupes/${encodeURIComponent(groupeId)}/disponibilites`,
+      { authentifie: true },
+    );
+  }
+
+  /** Meilleurs créneaux à venir d'au moins `dureeMin` jours, les mieux classés d'abord (T09.3). Réservé aux membres. */
+  creneaux(groupeId: string, dureeMin: number): Promise<ListeCreneaux> {
+    return this.requete<ListeCreneaux>(
+      `/groupes/${encodeURIComponent(groupeId)}/disponibilites/creneaux?dureeMin=${String(dureeMin)}`,
       { authentifie: true },
     );
   }

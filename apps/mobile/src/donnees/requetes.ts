@@ -357,6 +357,18 @@ export function useDisponibilites(groupeId: string) {
   });
 }
 
+/**
+ * Meilleurs créneaux du groupe (T09.3). Leur clé est sous celle des disponibilités : un ajout ou un
+ * retrait, qui invalide celle-ci, relit aussi le classement.
+ */
+export function useCreneaux(groupeId: string, dureeMin: number) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: [...cles.groupes.disponibilites(groupeId), 'creneaux', dureeMin],
+    queryFn: () => api.creneaux(groupeId, dureeMin),
+  });
+}
+
 /** Nouvelle disponibilité du membre connecté : la liste du groupe est à relire. */
 export function useAjouterDisponibilite(groupeId: string) {
   const { client: api } = useSession();

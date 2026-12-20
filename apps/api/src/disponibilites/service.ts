@@ -1,7 +1,9 @@
 import {
   type Disponibilite,
   DISPONIBILITES_MAX_PAR_MEMBRE,
+  type ListeCreneaux,
   type ListeDisponibilites,
+  meilleursCreneaux,
   type schemaAjoutDisponibilite,
 } from '@allonzy/shared';
 import type { z } from 'zod';
@@ -44,7 +46,10 @@ function versDisponibilite(d: DisponibiliteLue): Disponibilite {
 
 /** Disponibilités des membres d'un groupe (T09.1, T09.2). L'appartenance au groupe est vérifiée par la route. */
 export class ServiceDisponibilites {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly maintenant: () => Date = () => new Date(),
+  ) {}
 
   /** 409 si le membre a déjà `DISPONIBILITES_MAX_PAR_MEMBRE` disponibilités dans ce groupe. */
   async ajouter(
@@ -86,6 +91,17 @@ export class ServiceDisponibilites {
       select: SELECTION,
     });
     return { disponibilites: disponibilites.map(versDisponibilite) };
+  }
+
+  /**
+   * Meilleurs créneaux à venir du groupe (T09.3), recalculés à chaque lecture à partir des
+   * disponibilités des membres actifs : un ajout ou un retrait se voit à la lecture suivante.
+   */
+  async creneaux(groupeId: string, dureeMin: number): Promise<ListeCreneaux> {
+    const { disponibilites } = await this.lister(groupeId);
+    // shortcut: « aujourd'hui » en UTC ; entre minuit et 1 h ou 2 h à Paris, la veille compte encore.
+    const aujourdhui = jour(this.maintenant());
+    return { dureeMin, creneaux: meilleursCreneaux(disponibilites, dureeMin, aujourdhui) };
   }
 
   /**

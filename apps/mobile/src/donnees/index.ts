@@ -17,6 +17,7 @@ export {
   useCreerActivite,
   useSupprimerActivite,
   useAjouterDisponibilite,
+  useCreneaux,
   useDisponibilites,
   useRetirerDisponibilite,
   useCreerProposition,
