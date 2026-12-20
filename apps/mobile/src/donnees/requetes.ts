@@ -1,12 +1,14 @@
 import {
   ajouterMessage,
   CODE_REVOCATION_APPLE_REQUISE,
+  type AjoutElement,
   type AjoutMembre,
   type CreationDepense,
   type CreationGroupe,
   type CreationProfil,
   type CreationProposition,
   type EnvoiMessage,
+  type ListeCommune,
   type ListeMessages,
   type Message,
   remplacerMessage,
@@ -258,6 +260,27 @@ export function useListeCommune(groupeId: string) {
   return useQuery({
     queryKey: cles.groupes.listeCommune(groupeId),
     queryFn: () => api.listeCommune(groupeId),
+  });
+}
+
+/**
+ * Ajout d'un élément à la liste commune (T06.1) : il apparaît aussitôt dans la liste en cache,
+ * puis la liste est relue (ajouts des autres membres arrivés entre-temps).
+ */
+export function useAjouterElement(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  const cle = cles.groupes.listeCommune(groupeId);
+  return useMutation({
+    mutationFn: (element: AjoutElement) => api.ajouterElement(groupeId, element),
+    onSuccess: (element) => {
+      client.setQueryData<ListeCommune>(cle, (liste) =>
+        liste && !liste.elements.some((e) => e.id === element.id)
+          ? { ...liste, elements: [...liste.elements, element] }
+          : liste,
+      );
+      return client.invalidateQueries({ queryKey: cle });
+    },
   });
 }
 

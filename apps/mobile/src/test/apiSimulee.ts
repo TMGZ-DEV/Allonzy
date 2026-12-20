@@ -3,6 +3,7 @@ import {
   type CreationDepense,
   type CreationProposition,
   type Depense,
+  type ElementListe,
   type Groupe,
   type MembreGroupe,
   type Message,
@@ -98,6 +99,10 @@ export interface ApiSimulee {
   propositions: Map<string, Proposition[]>;
   /** Corps reçus par POST /groupes/:id/propositions : [groupeId, corps]. */
   propositionsRecues: [string, CreationProposition][];
+  /** Éléments de la liste commune de chaque groupe, du plus ancien au plus récent. */
+  elementsListe: Map<string, ElementListe[]>;
+  /** Réponse imposée à POST /groupes/:id/liste/elements (ex. 409 LISTE_PLEINE) ; sinon 201. */
+  refusAjoutElement?: { statut: number; code: string; message: string };
   /** Suppressions reçues par DELETE /groupes/:id/propositions/:propositionId : [groupeId, propositionId]. */
   propositionsSupprimees: [string, string][];
   /**
@@ -142,6 +147,7 @@ export function simulerApi(): ApiSimulee {
     suppressionEnPanne: false,
     compteApple: false,
     messagerieEnPanne: false as ApiSimulee['messagerieEnPanne'],
+    refusAjoutElement: undefined as ApiSimulee['refusAjoutElement'],
   };
   const corpsSuppression: unknown[] = [];
   const messages: ApiSimulee['messages'] = new Map();
@@ -157,6 +163,7 @@ export function simulerApi(): ApiSimulee {
   const depenses: ApiSimulee['depenses'] = new Map();
   const depensesRecues: ApiSimulee['depensesRecues'] = [];
   const propositions: ApiSimulee['propositions'] = new Map();
+  const elementsListe: ApiSimulee['elementsListe'] = new Map();
   const propositionsRecues: ApiSimulee['propositionsRecues'] = [];
   const propositionsSupprimees: ApiSimulee['propositionsSupprimees'] = [];
   const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
@@ -543,8 +550,31 @@ export function simulerApi(): ApiSimulee {
             return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
           return Promise.resolve(
-            reponse(200, { id: `liste-${groupeId}`, groupeId, creeLe: '2026-04-01T08:00:00.000Z' }),
+            reponse(200, {
+              id: `liste-${groupeId}`,
+              groupeId,
+              creeLe: '2026-04-01T08:00:00.000Z',
+              elements: [...(elementsListe.get(groupeId) ?? [])],
+            }),
           );
+        }
+        const ajoutElement = /^\/groupes\/([^/]+)\/liste\/elements$/.exec(chemin);
+        if (ajoutElement && init?.method === 'POST') {
+          const groupeId = ajoutElement[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const refus = etat.refusAjoutElement;
+          if (refus) return Promise.resolve(erreur(refus.statut, refus.code, refus.message));
+          const { libelle } = JSON.parse(init.body as string) as { libelle: string };
+          const existants = elementsListe.get(groupeId) ?? [];
+          const element: ElementListe = {
+            id: `element-${String(existants.length + 1)}`,
+            libelle,
+            creeLe: '2026-04-01T09:00:00.000Z',
+          };
+          elementsListe.set(groupeId, [...existants, element]);
+          return Promise.resolve(reponse(201, element));
         }
         const demandePropositions = /^\/groupes\/([^/]+)\/propositions$/.exec(chemin);
         if (demandePropositions) {
@@ -808,6 +838,13 @@ export function simulerApi(): ApiSimulee {
     votesRecus,
     propositions,
     propositionsRecues,
+    elementsListe,
+    get refusAjoutElement() {
+      return etat.refusAjoutElement;
+    },
+    set refusAjoutElement(valeur) {
+      etat.refusAjoutElement = valeur;
+    },
     propositionsSupprimees,
     get messagerieEnPanne() {
       return etat.messagerieEnPanne;
