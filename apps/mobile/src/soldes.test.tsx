@@ -1,4 +1,4 @@
-// Soldes du groupe (T04.4) et remboursements (T04.6) dans l'onglet Dépenses : vraies routes, API simulée.
+// Soldes du groupe (T04.4), remboursements (T04.6) et remboursements effectués (T04.7) dans l'onglet Dépenses : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -49,6 +49,7 @@ describe('Soldes du groupe', () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
     await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
     expect(await screen.findByText(/^Tout le monde est à 0,00\s€\.$/)).toBeTruthy();
+    expect(screen.getByText('Comptes soldés')).toBeTruthy();
     expect(screen.getByText('Toi')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Dépenses' }));
@@ -133,5 +134,82 @@ describe('Remboursements', () => {
     // lea a payé 10 € pour trois : sam et tom lui doivent 3,33 € chacun.
     expect(await screen.findByText(/^sam te doit 3,33\s€$/)).toBeTruthy();
     expect(screen.getByText(/^tom te doit 3,33\s€$/)).toBeTruthy();
+  });
+});
+
+describe('Remboursement effectué', () => {
+  beforeEach(() => {
+    api.soldes.set('groupe-1', {
+      devise: 'EUR',
+      soldes: [
+        { utilisateurId: ID_MOI, pseudo: 'lea', soldeCentimes: -1000, parti: false },
+        { utilisateurId: SAM, pseudo: 'sam', soldeCentimes: 1500, parti: false },
+        { utilisateurId: TOM, pseudo: 'tom', soldeCentimes: -500, parti: false },
+      ],
+    });
+  });
+
+  it('marque son remboursement après confirmation, puis annonce des comptes soldés', async () => {
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+    expect(await screen.findByText(/^Tu dois 10,00\s€ à sam$/)).toBeTruthy();
+    // Seule la ligne qui concerne lea porte l'action ; tom doit à sam sans elle.
+    expect(screen.getByText(/^tom doit 5,00\s€ à sam$/)).toBeTruthy();
+    expect(screen.getAllByText('Marquer comme remboursé')).toHaveLength(1);
+    expect(screen.queryByText('Comptes soldés')).toBeNull();
+
+    await fireEvent.press(screen.getByText('Marquer comme remboursé'));
+    expect(
+      screen.getByText(/^Marquer ce remboursement de 10,00\s€ comme effectué \?$/),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByText('Oui, c’est remboursé'));
+
+    expect(await screen.findByText(montant('+', '5,00'))).toBeTruthy();
+    expect(api.remboursementsRecus).toEqual([
+      ['groupe-1', { deId: ID_MOI, aId: SAM, montantCentimes: 1000 }],
+    ]);
+    expect(screen.queryByText(/^Tu dois/)).toBeNull();
+    expect(screen.queryByText('Marquer comme remboursé')).toBeNull();
+    expect(screen.getByText('à jour')).toBeTruthy();
+  });
+
+  it('montre « Comptes soldés » quand le dernier remboursement est marqué', async () => {
+    api.soldes.set('groupe-1', {
+      devise: 'EUR',
+      soldes: [
+        { utilisateurId: ID_MOI, pseudo: 'lea', soldeCentimes: 700, parti: false },
+        { utilisateurId: SAM, pseudo: 'sam', soldeCentimes: -700, parti: false },
+        { utilisateurId: TOM, pseudo: 'tom', soldeCentimes: 0, parti: false },
+      ],
+    });
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+    // Le bénéficiaire aussi peut marquer le remboursement.
+    expect(await screen.findByText(/^sam te doit 7,00\s€$/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Marquer comme remboursé'));
+    await fireEvent.press(screen.getByText('Oui, c’est remboursé'));
+
+    expect(await screen.findByText('Comptes soldés')).toBeTruthy();
+    expect(screen.getByText('Aucun remboursement à faire : les comptes sont soldés.')).toBeTruthy();
+    expect(api.remboursementsRecus).toEqual([
+      ['groupe-1', { deId: SAM, aId: ID_MOI, montantCentimes: 700 }],
+    ]);
+  });
+
+  it('affiche le refus de l’API et relit les soldes', async () => {
+    api.remboursementRefuse = true;
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
+    await fireEvent.press(await screen.findByText('Marquer comme remboursé'));
+    const lectures = api.fetch.mock.calls.length;
+    await fireEvent.press(screen.getByText('Oui, c’est remboursé'));
+
+    expect(await screen.findByText('Ce remboursement dépasse ce qui reste à payer.')).toBeTruthy();
+    expect(api.remboursementsRecus).toEqual([]);
+    expect(
+      api.fetch.mock.calls
+        .slice(lectures)
+        .some(([url]) => (url as string).endsWith('/groupes/groupe-1/soldes')),
+    ).toBe(true);
   });
 });

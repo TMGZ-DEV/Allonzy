@@ -263,6 +263,10 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
         },
       });
 
+      const recu = await prisma.remboursement.create({
+        data: { groupeId: g.id, deId: autre.id, aId: moi.id, montantCentimes: 300, devise: 'JPY' },
+      });
+
       const res = await request(app)
         .get('/api/v1/profil/export')
         .set('Authorization', `Bearer ${moi.jeton}`)
@@ -316,6 +320,16 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       ]);
       expect(donnees.disponibilites).toEqual([
         expect.objectContaining({ groupeId: g.id, debut: '2027-04-01', fin: '2027-04-05' }),
+      ]);
+      expect(donnees.remboursements).toEqual([
+        {
+          id: recu.id,
+          groupeId: g.id,
+          montantCentimes: 300,
+          devise: 'JPY',
+          faitParMoi: false,
+          creeLe: recu.creeLe.toISOString(),
+        },
       ]);
       expect(donnees.photos).toEqual([
         { id: photo.id, groupeId: g.id, creeLe: photo.creeLe.toISOString() },

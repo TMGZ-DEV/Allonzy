@@ -45,6 +45,7 @@ export {
   usePropositions,
   useRemboursements,
   useSoldes,
+  useRembourser,
   useSupprimerDepense,
   useSupprimerProposition,
   useTirerPourRafraichir,

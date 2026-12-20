@@ -199,3 +199,33 @@ export interface ListeRemboursements {
   devise: string;
   remboursements: Virement<MembreRemboursement>[];
 }
+
+/**
+ * Corps de POST /groupes/:groupeId/remboursements (T04.7) : `deId` a remboursé `montantCentimes`
+ * à `aId`, dans la devise du groupe. Seuls `deId` ou `aId` peuvent le marquer ; le montant ne
+ * dépasse ni ce que `deId` doit ni ce que `aId` doit recevoir.
+ */
+export const schemaRemboursement = z
+  .strictObject({
+    deId: schemaIdentifiant,
+    aId: schemaIdentifiant,
+    montantCentimes: z
+      .number('Indique un montant')
+      .int('2 décimales au plus')
+      .positive('Le montant doit être supérieur à zéro')
+      .max(MONTANT_MAX_CENTIMES, 'Montant trop élevé'),
+  })
+  .refine((r) => r.deId !== r.aId, {
+    message: 'On ne se rembourse pas soi-même',
+    path: ['aId'],
+  });
+export type NouveauRemboursement = z.input<typeof schemaRemboursement>;
+
+/** Remboursement enregistré, réponse de POST /groupes/:groupeId/remboursements. */
+export interface RemboursementEffectue {
+  id: string;
+  de: { utilisateurId: string; pseudo: string };
+  a: { utilisateurId: string; pseudo: string };
+  montantCentimes: number;
+  devise: string;
+}

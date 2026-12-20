@@ -157,4 +157,13 @@ export interface ExportDonnees {
   photos: { id: string; groupeId: string; creeLe: string }[];
   /** Mes disponibilités dans les groupes (T09.1) : jours AAAA-MM-JJ, bornes incluses. */
   disponibilites: { id: string; groupeId: string; debut: string; fin: string; creeLe: string }[];
+  /** Les remboursements effectués (T04.7) que j'ai faits ou reçus. */
+  remboursements: {
+    id: string;
+    groupeId: string;
+    montantCentimes: number;
+    devise: string;
+    faitParMoi: boolean;
+    creeLe: string;
+  }[];
 }

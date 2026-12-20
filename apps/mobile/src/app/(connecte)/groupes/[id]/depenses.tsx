@@ -16,6 +16,7 @@ import {
   Ecran,
   EtatVide,
   Segments,
+  SuppressionConfirmee,
   Texte,
 } from '../../../../composants';
 import { jourAffiche } from '../../../../dates';
@@ -23,6 +24,7 @@ import {
   EtatRequete,
   useDepenses,
   useMoi,
+  useRembourser,
   useRemboursements,
   useSoldes,
   useTirerPourRafraichir,
@@ -70,7 +72,7 @@ export default function OngletDepenses() {
           <EtatRequete requete={soldes}>{(liste) => <Soldes liste={liste} />}</EtatRequete>
           <Texte variante="titreSection">Remboursements</Texte>
           <EtatRequete requete={remboursements}>
-            {(liste) => <Remboursements liste={liste} />}
+            {(liste) => <Remboursements groupeId={id} liste={liste} />}
           </EtatRequete>
         </View>
       ) : (
@@ -120,16 +122,22 @@ export default function OngletDepenses() {
 
 /**
  * Solde de chaque membre, dans l'ordre d'arrivée : positif, il doit recevoir ; négatif, il doit
- * rembourser. Le signe est toujours écrit, la couleur ne fait que le doubler.
+ * rembourser. Le signe est toujours écrit, la couleur ne fait que le doubler. Tous à zéro : le
+ * groupe affiche « Comptes soldés » (T04.7).
  */
 function Soldes({ liste: { devise, soldes } }: { liste: ListeSoldes }) {
   const moiId = useMoi().data?.id;
   return (
     <View>
       {soldes.every((s) => s.soldeCentimes === 0) && (
-        <Texte variante="corps" couleur="texteSecondaire">
-          {`Tout le monde est à ${formaterSolde(0, devise)}.`}
-        </Texte>
+        <Carte>
+          <Texte variante="titreCarte" couleur="succes">
+            Comptes soldés
+          </Texte>
+          <Texte variante="corps" couleur="texteSecondaire">
+            {`Tout le monde est à ${formaterSolde(0, devise)}.`}
+          </Texte>
+        </Carte>
       )}
       {soldes.map((s) => {
         const moi = s.utilisateurId === moiId;
@@ -168,10 +176,17 @@ function Soldes({ liste: { devise, soldes } }: { liste: ListeSoldes }) {
 
 /**
  * Qui doit combien à qui, en un minimum de virements : une ligne « A doit X € à B » par virement,
- * tutoyée quand l'utilisateur connecté est concerné.
+ * tutoyée quand l'utilisateur connecté est concerné ; il peut alors le marquer effectué (T04.7).
  */
-function Remboursements({ liste: { devise, remboursements } }: { liste: ListeRemboursements }) {
+function Remboursements({
+  groupeId,
+  liste: { devise, remboursements },
+}: {
+  groupeId: string;
+  liste: ListeRemboursements;
+}) {
   const moiId = useMoi().data?.id;
+  const marquage = useRembourser(groupeId);
   if (remboursements.length === 0) {
     return (
       <Texte variante="corps" couleur="texteSecondaire">
@@ -190,17 +205,34 @@ function Remboursements({ liste: { devise, remboursements } }: { liste: ListeRem
               ? `${de.pseudo} te doit ${somme}`
               : `${de.pseudo} doit ${somme} à ${a.pseudo}`;
         const partis = [de, a].filter((m) => m.parti).map((m) => m.pseudo);
+        const virement = { deId: de.utilisateurId, aId: a.utilisateurId, montantCentimes };
         return (
-          <ElementListe
-            key={`${de.utilisateurId}-${a.utilisateurId}`}
-            gauche={<Avatar nom={de.pseudo} />}
-            titre={phrase}
-            sousTitre={
-              partis.length === 0
-                ? undefined
-                : `${partis.join(' et ')} ${partis.length > 1 ? 'ont' : 'a'} quitté le groupe`
-            }
-          />
+          <View key={`${de.utilisateurId}-${a.utilisateurId}`}>
+            <ElementListe
+              gauche={<Avatar nom={de.pseudo} />}
+              titre={phrase}
+              sousTitre={
+                partis.length === 0
+                  ? undefined
+                  : `${partis.join(' et ')} ${partis.length > 1 ? 'ont' : 'a'} quitté le groupe`
+              }
+            />
+            <SuppressionConfirmee
+              autorisee={moiId === de.utilisateurId || moiId === a.utilisateurId}
+              libelle="Marquer comme remboursé"
+              question={`Marquer ce remboursement de ${somme} comme effectué ?`}
+              consequence="Les soldes de tout le groupe seront mis à jour."
+              confirmer="Oui, c’est remboursé"
+              chargement={
+                marquage.isPending &&
+                marquage.variables.deId === virement.deId &&
+                marquage.variables.aId === virement.aId
+              }
+              supprimer={async () => {
+                await marquage.mutateAsync(virement);
+              }}
+            />
+          </View>
         );
       })}
     </View>

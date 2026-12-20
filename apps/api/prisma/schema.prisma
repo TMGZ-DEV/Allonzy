@@ -58,20 +58,23 @@ model Utilisateur {
   conditionsVersion     Int?
   conditionsAccepteesLe DateTime? @db.Timestamptz(3)
 
-  jetons         JetonRafraichissement[] @relation("JetonsUtilisateur")
-  jetonsEmail    JetonEmail[]
-  groupes        Membre[]
-  invitations    Invitation[]
-  identites      IdentiteExterne[]
-  depensesPayees Depense[]               @relation("DepensesPayees")
-  depensesCreees Depense[]               @relation("DepensesCreees")
-  participations Participation[]
-  messages       Message[]
-  votesSondage   VoteSondage[]
-  propositions   PropositionActivite[]
-  photos         Photo[]
-  activites      ActiviteCalendrier[]
-  disponibilites Disponibilite[]
+  jetons                JetonRafraichissement[] @relation("JetonsUtilisateur")
+  jetonsEmail           JetonEmail[]
+  groupes               Membre[]
+  invitations           Invitation[]
+  identites             IdentiteExterne[]
+  depensesPayees        Depense[]               @relation("DepensesPayees")
+  depensesCreees        Depense[]               @relation("DepensesCreees")
+  participations        Participation[]
+  messages              Message[]
+  votesSondage          VoteSondage[]
+  propositions          PropositionActivite[]
+  photos                Photo[]
+  activites             ActiviteCalendrier[]
+  disponibilites        Disponibilite[]
+  rembourses            Remboursement[]         @relation("RemboursementsFaits")
+  recus                 Remboursement[]         @relation("RemboursementsRecus")
+  remboursementsMarques Remboursement[]         @relation("RemboursementsMarques")
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -112,6 +115,7 @@ model Groupe {
   photos         Photo[]
   activites      ActiviteCalendrier[]
   disponibilites Disponibilite[]
+  remboursements Remboursement[]
 }
 
 model Membre {
@@ -226,6 +230,31 @@ model Participation {
 
   @@unique([depenseId, utilisateurId])
   @@index([utilisateurId])
+}
+
+/// Remboursement effectué (T04.7) : un transfert de `deId` vers `aId`, compté dans les soldes
+/// comme une dépense de `deId` dont `aId` est le seul participant. En SQL seulement (migration
+/// 20261227090000_remboursements) : montant positif, deux personnes distinctes.
+model Remboursement {
+  id              String   @id @default(uuid()) @db.Uuid
+  groupeId        String   @db.Uuid
+  deId            String   @db.Uuid
+  aId             String   @db.Uuid
+  /// Montant en centimes, dans la devise du groupe.
+  montantCentimes Int
+  devise          String   @db.Char(3)
+  /// Compte qui l'a marqué effectué (`deId` ou `aId`) ; null s'il a été effacé depuis.
+  creeParId       String?  @db.Uuid
+  creeLe          DateTime @default(now()) @db.Timestamptz(3)
+
+  groupe  Groupe       @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  de      Utilisateur  @relation("RemboursementsFaits", fields: [deId], references: [id], onDelete: Restrict)
+  a       Utilisateur  @relation("RemboursementsRecus", fields: [aId], references: [id], onDelete: Restrict)
+  creePar Utilisateur? @relation("RemboursementsMarques", fields: [creeParId], references: [id], onDelete: SetNull)
+
+  @@index([groupeId])
+  @@index([deId])
+  @@index([aId])
 }
 
 /// Message de la messagerie d'un groupe (T03.1). En SQL seulement (migration

@@ -26,6 +26,8 @@ import type {
   ListeRemboursements,
   ListeSoldes,
   ModificationDepense,
+  NouveauRemboursement,
+  RemboursementEffectue,
   AdhesionInvitation,
   AjoutElement,
   AjoutMembre,
@@ -263,6 +265,17 @@ export class ClientApi {
     return this.requete<ListeRemboursements>(
       `/groupes/${encodeURIComponent(groupeId)}/remboursements`,
       { authentifie: true },
+    );
+  }
+
+  /** Marque un remboursement effectué (T04.7) : réservé à celui qui rembourse ou qui reçoit. */
+  rembourser(
+    groupeId: string,
+    remboursement: NouveauRemboursement,
+  ): Promise<RemboursementEffectue> {
+    return this.requete<RemboursementEffectue>(
+      `/groupes/${encodeURIComponent(groupeId)}/remboursements`,
+      { methode: 'POST', corps: remboursement, authentifie: true },
     );
   }
 
