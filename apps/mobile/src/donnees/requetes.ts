@@ -252,6 +252,15 @@ export function useCreerDepense(groupeId: string) {
   });
 }
 
+/** Liste commune du groupe, la même pour tous ses membres (T06.3). */
+export function useListeCommune(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.listeCommune(groupeId),
+    queryFn: () => api.listeCommune(groupeId),
+  });
+}
+
 /** Propositions d'activité du groupe, la plus récente d'abord (T05.1). */
 export function usePropositions(groupeId: string) {
   const { client: api } = useSession();
