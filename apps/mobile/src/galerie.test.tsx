@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import type * as Preparation from './galerie/preparation';
 import { trierSelection } from './galerie/preparation';
+import type { PhotoReduite } from './photos/reduction';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 import { ServeurTempsReelSimule } from './test/serveurTempsReelSimule';
 
@@ -40,18 +41,22 @@ jest.mock('expo-image-picker', () => ({
   UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
 }));
 
-// Conversion et lecture du fichier simulées : le JPEG converti pèse 1 234 octets.
+// Réduction (T07.10) et lecture du fichier simulées : la photo réduite pèse 1 234 octets, sa
+// miniature 123.
 const mockConversions: string[] = [];
 let mockTaille = 1234;
+jest.mock('./photos/reduction', () => ({
+  reduirePhoto: (uri: string): Promise<PhotoReduite> => {
+    mockConversions.push(uri);
+    return Promise.resolve({ photo: `${uri}.reduite.jpg`, miniature: `${uri}.miniature.jpg` });
+  },
+}));
 jest.mock('./galerie/preparation', () => {
   const vrai = jest.requireActual<typeof Preparation>('./galerie/preparation');
   return {
     ...vrai,
-    convertirEnJpeg: (uri: string) => {
-      mockConversions.push(uri);
-      return Promise.resolve(`${uri}.converti.jpg`);
-    },
-    lireFichier: () => Promise.resolve({ size: mockTaille } as Blob),
+    lireFichier: (uri: string) =>
+      Promise.resolve({ size: uri.endsWith('.miniature.jpg') ? 123 : mockTaille } as Blob),
   };
 });
 
@@ -121,7 +126,7 @@ describe('Galerie photo', () => {
     expect(await screen.findByText(/pas accès à ce groupe/)).toBeTruthy();
   });
 
-  it('ajoute JPG, PNG et HEIC convertis en JPEG, puis les affiche', async () => {
+  it('ajoute JPG, PNG et HEIC réduits en JPEG avec leur miniature, puis les affiche', async () => {
     mockSelection = {
       canceled: false,
       assets: [photo('plage.jpg'), photo('carte.png'), photo('temple.heic')],
@@ -135,12 +140,21 @@ describe('Galerie photo', () => {
       'file:///photos/carte.png',
       'file:///photos/temple.heic',
     ]);
-    // Tout part en JPEG, avec la taille du fichier converti.
+    // Tout part en JPEG : chaque photo réduite, puis sa miniature (T07.10).
     expect(api.depotsPhotos.map((d) => [d.type, d.taille])).toEqual([
       ['image/jpeg', 1234],
+      ['image/jpeg', 123],
       ['image/jpeg', 1234],
+      ['image/jpeg', 123],
       ['image/jpeg', 1234],
+      ['image/jpeg', 123],
     ]);
+    // Chaque photo est validée avec la clé de sa miniature.
+    expect(api.ajoutsPhotos[0]).toEqual({
+      cle: 'envois/groupe-1/envoi-0.jpg',
+      cleMiniature: 'envois/groupe-1/envoi-1.jpg',
+    });
+    expect(api.ajoutsPhotos).toHaveLength(3);
     expect(await screen.findByLabelText('Photo 1 sur 3')).toBeTruthy();
   });
 
@@ -175,7 +189,7 @@ describe('Galerie photo', () => {
     expect(api.appels().some((c) => c.endsWith('/photos/envois'))).toBe(false);
   });
 
-  it('refuse une photo devenue trop lourde après conversion, sans rien envoyer', async () => {
+  it('refuse une photo encore trop lourde après réduction, sans rien envoyer', async () => {
     mockTaille = 10 * 1024 * 1024 + 1;
     mockSelection = { canceled: false, assets: [photo('lourde.jpg')] };
     await renderRouter(routes, { initialUrl: '/galerie/groupe-1' });
@@ -212,6 +226,10 @@ describe('Galerie photo', () => {
         auteur: { utilisateurId: SAM, pseudo: 'sam' },
         url: 'https://stockage.test/lecture-sam',
         expireLe: '2030-01-01T00:00:00.000Z',
+        miniature: {
+          url: 'https://stockage.test/miniature-sam',
+          expireLe: '2030-01-01T00:00:00.000Z',
+        },
       },
     ]);
     await act(() => {
@@ -231,6 +249,10 @@ describe('détail d’une photo (T07.2)', () => {
         auteur: { utilisateurId: ID_MOI, pseudo: 'lea' },
         url: 'https://stockage.test/lecture-moi',
         expireLe: '2030-01-01T00:00:00.000Z',
+        miniature: {
+          url: 'https://stockage.test/miniature-moi',
+          expireLe: '2030-01-01T00:00:00.000Z',
+        },
       },
       {
         id: 'photo-sam',
@@ -238,12 +260,24 @@ describe('détail d’une photo (T07.2)', () => {
         auteur: { utilisateurId: SAM, pseudo: 'sam' },
         url: 'https://stockage.test/lecture-sam',
         expireLe: '2030-01-01T00:00:00.000Z',
+        miniature: {
+          url: 'https://stockage.test/miniature-sam',
+          expireLe: '2030-01-01T00:00:00.000Z',
+        },
       },
     ]);
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
 
-    await fireEvent.press(await screen.findByLabelText('Photo 2 sur 2'));
+    // T07.10 : la grille montre les miniatures, le détail la photo complète.
+    const vignette = await screen.findByLabelText('Photo 2 sur 2');
+    expect((vignette.children[0] as { props: object }).props).toMatchObject({
+      source: { uri: 'https://stockage.test/miniature-sam' },
+    });
+    await fireEvent.press(vignette);
     expect(await screen.findByText('Ajoutée par sam')).toBeTruthy();
+    expect(screen.getByLabelText('Photo ajoutée par sam').props).toMatchObject({
+      source: { uri: 'https://stockage.test/lecture-sam' },
+    });
     expect(screen.getByText(/^Ajoutée le 1 \S+ 2025 à 10:30$/)).toBeTruthy();
     expect(screen.getByLabelText('Photo ajoutée par sam')).toBeTruthy();
 
@@ -267,6 +301,10 @@ describe('sélection de photos (T07.3)', () => {
       auteur: { utilisateurId: SAM, pseudo: 'sam' },
       url: `https://stockage.test/${id}`,
       expireLe: '2030-01-01T00:00:00.000Z',
+      miniature: {
+        url: `https://stockage.test/miniature-${id}`,
+        expireLe: '2030-01-01T00:00:00.000Z',
+      },
     };
   }
 

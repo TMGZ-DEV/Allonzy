@@ -10,7 +10,8 @@ import {
   type CreationActivite,
   type CreationProposition,
   type EnvoiMessage,
-  type EnvoiPhoto,
+  type EnvoiPhotoGalerie,
+  MINIATURE_TAILLE_MAX,
   PHOTO_TAILLE_MAX,
   type ListeCommune,
   ordonnerElements,
@@ -34,7 +35,8 @@ import {
 import { useCallback, useState } from 'react';
 
 import { ErreurClientApi } from '../api';
-import { convertirEnJpeg, lireFichier, MESSAGE_TAILLE, type Refus } from '../galerie/preparation';
+import { lireFichier, MESSAGE_TAILLE, type Refus } from '../galerie/preparation';
+import { reduirePhoto } from '../photos/reduction';
 import { telechargerEtPartager } from '../galerie/telechargement';
 import { useSession } from '../session/session';
 import { cles } from './cles';
@@ -642,8 +644,9 @@ export function useTelechargerPhotos(groupeId: string) {
 }
 
 /**
- * Ajout de photos à la galerie (T07.1) : conversion en JPEG, une URL d'envoi par photo, dépôt
- * direct sur le stockage, puis validation par l'API. Une photo refusée n'arrête pas les autres.
+ * Ajout de photos à la galerie (T07.1) : réduction en JPEG avec une miniature (T07.10), une URL
+ * d'envoi par fichier, dépôt direct sur le stockage, puis validation par l'API. Une photo refusée
+ * n'arrête pas les autres.
  */
 export function useAjouterPhotos(groupeId: string) {
   const { client: api } = useSession();
@@ -651,25 +654,32 @@ export function useAjouterPhotos(groupeId: string) {
   return useMutation({
     mutationFn: async (photos: PhotoAEnvoyer[]): Promise<BilanEnvoi> => {
       const refus: Refus[] = [];
-      const fichiers: { nom: string; contenu: Blob }[] = [];
+      const fichiers: { nom: string; contenu: Blob; miniature: Blob }[] = [];
       for (const photo of photos) {
         let contenu: Blob;
+        let miniature: Blob;
         try {
-          contenu = await lireFichier(await convertirEnJpeg(photo.uri));
+          const reduite = await reduirePhoto(photo.uri);
+          contenu = await lireFichier(reduite.photo);
+          miniature = await lireFichier(reduite.miniature);
         } catch {
           refus.push({ nom: photo.nom, message: 'photo illisible.' });
           continue;
         }
-        // Le ré-encodage peut faire grossir un fichier proche de la limite : contrôle après coup.
-        if (contenu.size > PHOTO_TAILLE_MAX)
+        // Garde-fou : une photo réduite ne devrait jamais approcher les limites de l'API.
+        if (contenu.size > PHOTO_TAILLE_MAX || miniature.size > MINIATURE_TAILLE_MAX)
           refus.push({ nom: photo.nom, message: MESSAGE_TAILLE });
-        else fichiers.push({ nom: photo.nom, contenu });
+        else fichiers.push({ nom: photo.nom, contenu, miniature });
       }
       if (fichiers.length === 0) return { ajoutees: 0, refus };
-      let envois: EnvoiPhoto[];
+      let envois: EnvoiPhotoGalerie[];
       try {
         ({ envois } = await api.preparerEnvoisGalerie(groupeId, {
-          photos: fichiers.map((f) => ({ type: 'image/jpeg', taille: f.contenu.size })),
+          photos: fichiers.map((f) => ({
+            type: 'image/jpeg',
+            taille: f.contenu.size,
+            tailleMiniature: f.miniature.size,
+          })),
         }));
       } catch (err) {
         // Aucune URL d'envoi : chaque photo restante est refusée avec la raison donnée par l'API.
@@ -688,7 +698,11 @@ export function useAjouterPhotos(groupeId: string) {
         }
         try {
           await api.deposerPhoto(envoi.url, 'image/jpeg', fichier.contenu);
-          await api.ajouterPhotoGalerie(groupeId, { cle: envoi.cle });
+          await api.deposerPhoto(envoi.miniature.url, 'image/jpeg', fichier.miniature);
+          await api.ajouterPhotoGalerie(groupeId, {
+            cle: envoi.cle,
+            cleMiniature: envoi.miniature.cle,
+          });
           ajoutees += 1;
         } catch (err) {
           refus.push({ nom: fichier.nom, message: messageDe(err) });

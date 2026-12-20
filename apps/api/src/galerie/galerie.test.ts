@@ -1,4 +1,4 @@
-// Tests de la galerie photo d'un groupe (T07.1) sur la base de test (voir test/base-de-test.ts).
+// Tests de la galerie photo d'un groupe (T07.1, miniatures T07.10) sur la base de test (voir test/base-de-test.ts).
 // Le stockage Garage est simulé ; ses contrôles réels sont testés dans photos/stockage.test.ts.
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
@@ -63,6 +63,14 @@ const stockage: StockageGalerie = {
     const nouvelle = cle.replace(/^envois\//, 'groupes/');
     return Promise.resolve({ cle: nouvelle, type: 'image/jpeg' as const, taille: 1234 });
   }),
+  validerMiniature: vi.fn((groupeId: string, cle: string) =>
+    cle.includes('refus') || !cle.startsWith(`envois/${groupeId}/`)
+      ? Promise.reject(
+          new ErreurApi(400, 'PHOTO_INVALIDE', 'La miniature doit être un JPEG de 1 Mo au plus.'),
+        )
+      : Promise.resolve(),
+  ),
+  abandonnerEnvoi: vi.fn(() => Promise.resolve()),
   supprimer: vi.fn(() => Promise.resolve()),
   urlLecture: vi.fn((_groupeId: string, cle: string) =>
     Promise.resolve({ url: `https://s3.test/get/${cle}`, expireLe: EXPIRE }),
@@ -171,8 +179,8 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
 
     const demande = await demander(membre.jeton, g, {
       photos: [
-        { type: 'image/jpeg', taille: 300_000 },
-        { type: 'image/png', taille: 10 * 1024 * 1024 },
+        { type: 'image/jpeg', taille: 300_000, tailleMiniature: 30_000 },
+        { type: 'image/png', taille: 10 * 1024 * 1024, tailleMiniature: 1024 * 1024 },
       ],
     });
     expect(demande.status).toBe(201);
@@ -183,7 +191,11 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     surGalerieModifiee.mockClear();
     const ajoutees: PhotoGalerie[] = [];
     for (const envoi of envois) {
-      const res = await valider(membre.jeton, g, { cle: envoi.cle });
+      expect(envoi.miniature.cle).toMatch(new RegExp(`^envois/${g}/.+\\.jpg$`));
+      const res = await valider(membre.jeton, g, {
+        cle: envoi.cle,
+        cleMiniature: envoi.miniature.cle,
+      });
       expect(res.status).toBe(201);
       ajoutees.push(res.body as PhotoGalerie);
     }
@@ -195,7 +207,17 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
       auteur: { utilisateurId: membre.id, pseudo: membre.pseudo },
       url: expect.stringContaining(`groupes/${g}/`) as string,
       expireLe: EXPIRE,
+      miniature: {
+        url: expect.stringMatching(new RegExp(`groupes/${g}/[^/]+\\.min\\.jpg$`)) as string,
+        expireLe: EXPIRE,
+      },
     });
+    // T07.10 : la miniature est validée à côté de la photo, celle de l'envoi correspondant.
+    expect(stockage.validerMiniature).toHaveBeenCalledWith(
+      g,
+      envois[0]?.miniature.cle,
+      expect.stringMatching(/^groupes\//),
+    );
 
     // L'autre membre voit les deux photos, la dernière ajoutée en premier.
     const vue = await lire(admin.jeton, g);
@@ -221,13 +243,17 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
   it('refuse plus de 10 photos par envoi, un type non accepté, une taille trop grande et les champs inconnus', async () => {
     const admin = await utilisateur();
     const g = await groupe([admin]);
-    const photo = { type: 'image/jpeg', taille: 1000 };
+    const photo = { type: 'image/jpeg', taille: 1000, tailleMiniature: 100 };
     for (const corps of [
       { photos: Array.from({ length: 11 }, () => photo) },
       { photos: [] },
-      { photos: [{ type: 'image/heic', taille: 1000 }] },
-      { photos: [{ type: 'image/gif', taille: 1000 }] },
-      { photos: [{ type: 'image/jpeg', taille: 10 * 1024 * 1024 + 1 }] },
+      { photos: [{ ...photo, type: 'image/heic' }] },
+      { photos: [{ ...photo, type: 'image/gif' }] },
+      { photos: [{ ...photo, taille: 10 * 1024 * 1024 + 1 }] },
+      // T07.10 : miniature obligatoire, de 1 Mo au plus.
+      { photos: [{ type: 'image/jpeg', taille: 1000 }] },
+      { photos: [{ ...photo, tailleMiniature: 1024 * 1024 + 1 }] },
+      { photos: [{ ...photo, tailleMiniature: 0 }] },
       { photos: [photo], nom: 'x.jpg' },
     ]) {
       const res = await demander(admin.jeton, g, corps);
@@ -240,7 +266,10 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
   it('refuse un fichier non autorisé avec un message clair, sans créer de photo', async () => {
     const admin = await utilisateur();
     const g = await groupe([admin]);
-    const res = await valider(admin.jeton, g, { cle: `envois/${g}/refus.jpg` });
+    const res = await valider(admin.jeton, g, {
+      cle: `envois/${g}/refus.jpg`,
+      cleMiniature: `envois/${g}/${randomUUID()}.jpg`,
+    });
     expect(res.status).toBe(400);
     expect(code(res)).toBe('PHOTO_INVALIDE');
     expect((res.body as CorpsErreur).erreur.message).toMatch(/JPEG ou un PNG de 10 Mo au plus/);
@@ -248,15 +277,61 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
 
     expect((await valider(admin.jeton, g, {})).status).toBe(400);
     expect((await valider(admin.jeton, g, { cle: 'x', groupeId: g })).status).toBe(400);
+    // T07.10 : une photo sans miniature, ou avec sa propre clé comme miniature, est refusée.
+    const meme = `envois/${g}/${randomUUID()}.jpg`;
+    expect((await valider(admin.jeton, g, { cle: meme, cleMiniature: meme })).status).toBe(400);
+    expect((await valider(admin.jeton, g, { cle: `envois/${g}/${randomUUID()}.jpg` })).status).toBe(
+      400,
+    );
+  });
+
+  it('refuse une photo dont la miniature est refusée et efface la photo déjà copiée (T07.10)', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    vi.mocked(stockage.supprimer).mockClear();
+    const res = await valider(admin.jeton, g, {
+      cle: `envois/${g}/${randomUUID()}.jpg`,
+      cleMiniature: `envois/${g}/refus.jpg`,
+    });
+    expect(res.status).toBe(400);
+    expect((res.body as CorpsErreur).erreur.message).toMatch(/miniature/);
+    expect(stockage.supprimer).toHaveBeenCalledWith(g, expect.stringMatching(/^groupes\//));
+    expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(0);
+  });
+
+  it('efface la miniature déposée quand la photo est refusée (T07.10)', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const cleMiniature = `envois/${g}/${randomUUID()}.jpg`;
+    vi.mocked(stockage.abandonnerEnvoi).mockClear();
+    const res = await valider(admin.jeton, g, { cle: `envois/${g}/refus.jpg`, cleMiniature });
+    expect(res.status).toBe(400);
+    expect(stockage.abandonnerEnvoi).toHaveBeenCalledWith(g, cleMiniature);
+  });
+
+  it('sert la photo elle-même comme miniature pour une photo ajoutée avant T07.10', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    await prisma.photo.create({
+      data: {
+        groupeId: g,
+        auteurId: admin.id,
+        cle: `groupes/${g}/${randomUUID()}.jpg`,
+        type: 'image/jpeg',
+        taille: 10,
+      },
+    });
+    const [photo] = ((await lire(admin.jeton, g)).body as Galerie).photos;
+    expect(photo?.miniature).toEqual({ url: photo?.url, expireLe: photo?.expireLe });
   });
 
   it('refuse une clé déjà ajoutée (409) sans effacer le fichier de la première photo', async () => {
     const admin = await utilisateur();
     const g = await groupe([admin]);
-    const cle = `envois/${g}/${randomUUID()}.jpg`;
-    expect((await valider(admin.jeton, g, { cle })).status).toBe(201);
+    const ajout = { cle: `envois/${g}/${randomUUID()}.jpg`, cleMiniature: `envois/${g}/m.jpg` };
+    expect((await valider(admin.jeton, g, ajout)).status).toBe(201);
     vi.mocked(stockage.supprimer).mockClear();
-    const doublon = await valider(admin.jeton, g, { cle });
+    const doublon = await valider(admin.jeton, g, ajout);
     expect(doublon.status).toBe(409);
     expect(code(doublon)).toBe('PHOTO_DEJA_AJOUTEE');
     expect(stockage.supprimer).not.toHaveBeenCalled();
@@ -277,19 +352,25 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     });
     const deux = await demander(admin.jeton, g, {
       photos: [
-        { type: 'image/jpeg', taille: 10 },
-        { type: 'image/jpeg', taille: 10 },
+        { type: 'image/jpeg', taille: 10, tailleMiniature: 10 },
+        { type: 'image/jpeg', taille: 10, tailleMiniature: 10 },
       ],
     });
     expect(deux.status).toBe(409);
     expect(code(deux)).toBe('GALERIE_PLEINE');
-    const une = await demander(admin.jeton, g, { photos: [{ type: 'image/jpeg', taille: 10 }] });
+    const une = await demander(admin.jeton, g, {
+      photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }],
+    });
     expect(une.status).toBe(201);
     const { envois } = une.body as EnvoisGalerie;
     // Une seconde clé validée alors que la galerie s'est remplie entre-temps : refusée, effacée.
-    expect((await valider(admin.jeton, g, { cle: envois[0]?.cle })).status).toBe(201);
+    const premier = { cle: envois[0]?.cle, cleMiniature: envois[0]?.miniature.cle };
+    expect((await valider(admin.jeton, g, premier)).status).toBe(201);
     vi.mocked(stockage.supprimer).mockClear();
-    const tard = await valider(admin.jeton, g, { cle: `envois/${g}/${randomUUID()}.jpg` });
+    const tard = await valider(admin.jeton, g, {
+      cle: `envois/${g}/${randomUUID()}.jpg`,
+      cleMiniature: `envois/${g}/${randomUUID()}.jpg`,
+    });
     expect(code(tard)).toBe('GALERIE_PLEINE');
     expect(stockage.supprimer).toHaveBeenCalledTimes(1);
     expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(PHOTOS_GROUPE_MAX);
@@ -299,15 +380,22 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     const [admin, intrus, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
     const g = await groupe([admin], [parti]);
     const { envois } = (
-      await demander(admin.jeton, g, { photos: [{ type: 'image/jpeg', taille: 10 }] })
+      await demander(admin.jeton, g, {
+        photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }],
+      })
     ).body as EnvoisGalerie;
 
     for (const compte of [intrus, parti]) {
       expect(code(await lire(compte.jeton, g))).toBe('ACCES_REFUSE');
       expect(
-        code(await demander(compte.jeton, g, { photos: [{ type: 'image/jpeg', taille: 10 }] })),
+        code(
+          await demander(compte.jeton, g, {
+            photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }],
+          }),
+        ),
       ).toBe('ACCES_REFUSE');
-      expect(code(await valider(compte.jeton, g, { cle: envois[0]?.cle }))).toBe('ACCES_REFUSE');
+      const ajout = { cle: envois[0]?.cle, cleMiniature: envois[0]?.miniature.cle };
+      expect(code(await valider(compte.jeton, g, ajout))).toBe('ACCES_REFUSE');
     }
     expect((await request(app).get(`/api/v1/groupes/${g}/photos`)).status).toBe(401);
     expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(0);
@@ -518,7 +606,7 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     const envoi = await demander(
       admin.jeton,
       g,
-      { photos: [{ type: 'image/jpeg', taille: 10 }] },
+      { photos: [{ type: 'image/jpeg', taille: 10, tailleMiniature: 10 }] },
       sansStockage,
     );
     expect(envoi.status).toBe(503);

@@ -359,14 +359,17 @@ model ElementListe {
 /// Photo de la galerie d'un groupe (T07.1). Le fichier est sur Garage, sous `cle`
 /// (`groupes/<groupeId>/<uuid>.jpg|png`), vérifié par l'API avant l'enregistrement.
 model Photo {
-  id       String   @id @default(uuid()) @db.Uuid
-  groupeId String   @db.Uuid
+  id        String   @id @default(uuid()) @db.Uuid
+  groupeId  String   @db.Uuid
   /// Auteur ; compte supprimé (T01.2) : ses photos sont effacées (base et Garage).
-  auteurId String   @db.Uuid
-  cle      String   @unique @db.VarChar(200)
-  type     String   @db.VarChar(20)
-  taille   Int
-  creeLe   DateTime @default(now()) @db.Timestamptz(3)
+  auteurId  String   @db.Uuid
+  cle       String   @unique @db.VarChar(200)
+  type      String   @db.VarChar(20)
+  taille    Int
+  /// Miniature JPEG rangée à côté de la photo (clé `<nom>.min.jpg`, T07.10) ; faux pour les
+  /// photos ajoutées avant T07.10, servies alors en taille réelle dans la grille.
+  miniature Boolean  @default(false)
+  creeLe    DateTime @default(now()) @db.Timestamptz(3)
 
   groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
   auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)

@@ -1,6 +1,6 @@
-// Préparation des photos de la galerie (T07.1) : contrôle de la sélection, puis conversion en JPEG.
+// Préparation des photos de la galerie (T07.1) : contrôle de la sélection, puis lecture des
+// fichiers réduits (réduction et conversion en JPEG : photos/reduction.ts, T07.10).
 import { PHOTO_TAILLE_MAX, PHOTOS_PAR_ENVOI } from '@allonzy/shared';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { ImagePickerAsset } from 'expo-image-picker';
 
 /** Photo écartée avant ou pendant l'envoi, avec la raison à montrer. */
@@ -67,17 +67,7 @@ export function trierSelection(photos: ImagePickerAsset[]): {
   return { acceptees, refus };
 }
 
-/**
- * Ré-encode la photo en JPEG : convertit le HEIC (et le PNG) et retire les métadonnées, dont la
- * position GPS. La réduction de taille viendra avec T07.10.
- */
-export async function convertirEnJpeg(uri: string): Promise<string> {
-  const image = await ImageManipulator.manipulate(uri).renderAsync();
-  const resultat = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
-  return resultat.uri;
-}
-
-/** Lit le fichier local converti, pour l'envoyer tel quel au stockage. */
+/** Lit le fichier local réduit, pour l'envoyer tel quel au stockage. */
 export async function lireFichier(uri: string): Promise<Blob> {
   const reponse = await fetch(uri);
   return reponse.blob();

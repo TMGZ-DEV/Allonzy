@@ -166,7 +166,8 @@ function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[]
               style={{ width: '33.333%', padding: theme.espacements.xs / 2 }}
             >
               <Image
-                source={{ uri: photo.url }}
+                // Miniature dans la grille (T07.10) ; la photo complète s'ouvre au toucher.
+                source={{ uri: photo.miniature.url }}
                 resizeMode="cover"
                 style={{
                   aspectRatio: 1,
