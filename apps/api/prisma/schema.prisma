@@ -71,6 +71,7 @@ model Utilisateur {
   propositions   PropositionActivite[]
   photos         Photo[]
   activites      ActiviteCalendrier[]
+  disponibilites Disponibilite[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -102,14 +103,15 @@ model Groupe {
   creeLe    DateTime @default(now()) @db.Timestamptz(3)
   modifieLe DateTime @updatedAt @db.Timestamptz(3)
 
-  membres      Membre[]
-  invitations  Invitation[]
-  depenses     Depense[]
-  messages     Message[]
-  propositions PropositionActivite[]
-  liste        ListeCommune?
-  photos       Photo[]
-  activites    ActiviteCalendrier[]
+  membres        Membre[]
+  invitations    Invitation[]
+  depenses       Depense[]
+  messages       Message[]
+  propositions   PropositionActivite[]
+  liste          ListeCommune?
+  photos         Photo[]
+  activites      ActiviteCalendrier[]
+  disponibilites Disponibilite[]
 }
 
 model Membre {
@@ -359,4 +361,22 @@ model ActiviteCalendrier {
 
   @@index([groupeId, date, heure])
   @@index([auteurId])
+}
+
+/// Disponibilité d'un membre pour partir (T09.1) : un jour ou une plage de jours, bornes incluses.
+/// En SQL seulement (migration 20261226090000_disponibilites) : fin postérieure ou égale au début.
+model Disponibilite {
+  id            String   @id @default(uuid()) @db.Uuid
+  groupeId      String   @db.Uuid
+  /// Compte supprimé (T01.2) : ses disponibilités sont effacées.
+  utilisateurId String   @db.Uuid
+  debut         DateTime @db.Date
+  fin           DateTime @db.Date
+  creeLe        DateTime @default(now()) @db.Timestamptz(3)
+
+  groupe      Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  @@index([groupeId, debut])
+  @@index([utilisateurId])
 }

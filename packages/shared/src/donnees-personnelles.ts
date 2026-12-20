@@ -155,4 +155,6 @@ export interface ExportDonnees {
   }[];
   /** Les photos que j'ai ajoutées aux galeries (T07.1), sans le fichier lui-même. */
   photos: { id: string; groupeId: string; creeLe: string }[];
+  /** Mes disponibilités dans les groupes (T09.1) : jours AAAA-MM-JJ, bornes incluses. */
+  disponibilites: { id: string; groupeId: string; debut: string; fin: string; creeLe: string }[];
 }

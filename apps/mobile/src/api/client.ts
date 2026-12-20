@@ -1,7 +1,10 @@
 import { CODE_MISE_A_JOUR_REQUISE, ENTETE_VERSION_APP } from '@allonzy/shared';
 import type {
   Activite,
+  AjoutDisponibilite,
   CreationActivite,
+  Disponibilite,
+  ListeDisponibilites,
   ListeActivites,
   CreationDepense,
   CreationProposition,
@@ -402,6 +405,26 @@ export class ClientApi {
       `/groupes/${encodeURIComponent(groupeId)}/activites/${encodeURIComponent(activiteId)}`,
       { methode: 'DELETE', authentifie: true },
     );
+  }
+
+  /** Disponibilités des membres actifs du groupe, dans l'ordre chronologique (T09.1). Réservé aux membres. */
+  disponibilites(groupeId: string): Promise<ListeDisponibilites> {
+    return this.requete<ListeDisponibilites>(
+      `/groupes/${encodeURIComponent(groupeId)}/disponibilites`,
+      { authentifie: true },
+    );
+  }
+
+  /** Ajoute un jour ou une plage de jours de disponibilité du membre connecté (T09.1). */
+  ajouterDisponibilite(
+    groupeId: string,
+    disponibilite: AjoutDisponibilite,
+  ): Promise<Disponibilite> {
+    return this.requete<Disponibilite>(`/groupes/${encodeURIComponent(groupeId)}/disponibilites`, {
+      methode: 'POST',
+      corps: disponibilite,
+      authentifie: true,
+    });
   }
 
   /** Propositions d'activité du groupe, la plus récente d'abord. Réservé aux membres. */

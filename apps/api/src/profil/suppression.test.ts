@@ -193,8 +193,19 @@ describe.skipIf(!url)('suppression du compte (allonzy_test)', () => {
       select: { id: true },
     });
     await prisma.message.create({ data: { groupeId: g, auteurId: moi.id, contenu: 'Salut' } });
+    const jour = new Date('2027-04-02');
+    await prisma.disponibilite.createMany({
+      data: [
+        { groupeId: g, utilisateurId: moi.id, debut: jour, fin: jour },
+        { groupeId: g, utilisateurId: admin.id, debut: jour, fin: jour },
+      ],
+    });
 
     await supprimer(moi.jeton).expect(204);
+
+    // Disponibilités (T09.1) : celles du compte supprimé sont effacées, pas celles des autres.
+    expect(await prisma.disponibilite.count({ where: { groupeId: g } })).toBe(1);
+    expect(await prisma.disponibilite.count({ where: { utilisateurId: moi.id } })).toBe(0);
 
     expect((await role(g, moi.id)).partiLe).not.toBeNull();
     expect((await role(g, admin.id)).role).toBe(RoleMembre.ADMIN);

@@ -2,6 +2,8 @@
 import {
   type CreationDepense,
   type Activite,
+  type AjoutDisponibilite,
+  type Disponibilite,
   type CreationActivite,
   type CreationProposition,
   type Depense,
@@ -106,6 +108,10 @@ export interface ApiSimulee {
   activites: Map<string, Activite[]>;
   /** Corps reçus par POST /groupes/:id/activites : [groupeId, corps]. */
   activitesRecues: [string, CreationActivite][];
+  /** Disponibilités des membres de chaque groupe, dans l'ordre chronologique (T09.1). */
+  disponibilites: Map<string, Disponibilite[]>;
+  /** Corps reçus par POST /groupes/:id/disponibilites : [groupeId, corps]. */
+  disponibilitesRecues: [string, AjoutDisponibilite][];
   /** Éléments de la liste commune de chaque groupe, du plus ancien au plus récent. */
   elementsListe: Map<string, ElementListe[]>;
   /** Réponse imposée à POST /groupes/:id/liste/elements (ex. 409 LISTE_PLEINE) ; sinon 201. */
@@ -188,6 +194,8 @@ export function simulerApi(): ApiSimulee {
   const propositionsRecues: ApiSimulee['propositionsRecues'] = [];
   const activites: ApiSimulee['activites'] = new Map();
   const activitesRecues: ApiSimulee['activitesRecues'] = [];
+  const disponibilites: ApiSimulee['disponibilites'] = new Map();
+  const disponibilitesRecues: ApiSimulee['disponibilitesRecues'] = [];
   const propositionsSupprimees: ApiSimulee['propositionsSupprimees'] = [];
   const activitesSupprimees: ApiSimulee['activitesSupprimees'] = [];
   const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
@@ -689,6 +697,32 @@ export function simulerApi(): ApiSimulee {
           activites.set(groupeId, triees);
           return Promise.resolve(reponse(201, creee));
         }
+        const demandeDisponibilites = /^\/groupes\/([^/]+)\/disponibilites$/.exec(chemin);
+        if (demandeDisponibilites) {
+          const groupeId = demandeDisponibilites[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          if ((init?.method ?? 'GET') === 'GET') {
+            return Promise.resolve(
+              reponse(200, { disponibilites: disponibilites.get(groupeId) ?? [] }),
+            );
+          }
+          const recu = JSON.parse(init?.body as string) as AjoutDisponibilite;
+          disponibilitesRecues.push([groupeId, recu]);
+          const creee: Disponibilite = {
+            id: `disponibilite-${String(disponibilitesRecues.length)}`,
+            debut: recu.debut,
+            fin: recu.fin,
+            membre: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
+            creeLe: new Date().toISOString(),
+          };
+          const triees = [...(disponibilites.get(groupeId) ?? []), creee].sort((x, y) =>
+            `${x.debut} ${x.fin}`.localeCompare(`${y.debut} ${y.fin}`),
+          );
+          disponibilites.set(groupeId, triees);
+          return Promise.resolve(reponse(201, creee));
+        }
         const retraitActivite = /^\/groupes\/([^/]+)\/activites\/([^/]+)$/.exec(chemin);
         if (retraitActivite && init?.method === 'DELETE') {
           const groupeId = retraitActivite[1] ?? '';
@@ -980,6 +1014,8 @@ export function simulerApi(): ApiSimulee {
     propositionsRecues,
     activites,
     activitesRecues,
+    disponibilites,
+    disponibilitesRecues,
     elementsListe,
     get refusAjoutElement() {
       return etat.refusAjoutElement;

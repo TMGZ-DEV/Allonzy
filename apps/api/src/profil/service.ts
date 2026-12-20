@@ -118,8 +118,8 @@ export class ServiceProfil {
    *   (T02.7) ; un groupe sans autre membre actif est supprimé avec ses données ;
    * - l'utilisateur quitte tous ses groupes par retrait logique (`partiLe`, comme T02.3) :
    *   ses dépenses et ses messages restent, sous le pseudo « Ancien membre » ;
-   * - e-mail, mot de passe, prénom, bio, photo, photos ajoutées aux galeries (T07.1) et comptes
-   *   Google ou Apple sont effacés ;
+   * - e-mail, mot de passe, prénom, bio, photo, photos ajoutées aux galeries (T07.1),
+   *   disponibilités (T09.1) et comptes Google ou Apple sont effacés ;
    *   les sessions sont fermées (jetons révoqués, jetons d'accès refusés par `supprimeLe`).
    * La ligne de l'utilisateur est gardée : dépenses, parts et messages la référencent.
    * Avant : l'accès Apple est révoqué chez Apple (T15.7) ; après : les photos sont effacées de Garage.
@@ -158,6 +158,8 @@ export class ServiceProfil {
         select: { groupeId: true, cle: true },
       });
       await tx.photo.deleteMany({ where: { auteurId: utilisateurId } });
+      // Disponibilités (T09.1) : personnelles et sans usage une fois le membre parti.
+      await tx.disponibilite.deleteMany({ where: { utilisateurId } });
 
       const adhesions = await tx.membre.findMany({
         where: { utilisateurId, partiLe: null },
@@ -268,7 +270,7 @@ export class ServiceProfil {
       },
     });
     if (!compte) throw sessionInvalide();
-    const [adhesions, depenses, messages, votes, propositions, activites, photos] =
+    const [adhesions, depenses, messages, votes, propositions, activites, photos, disponibilites] =
       await Promise.all([
         this.prisma.membre.findMany({
           where: { utilisateurId },
@@ -359,6 +361,11 @@ export class ServiceProfil {
           orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
           select: { id: true, groupeId: true, creeLe: true },
         }),
+        this.prisma.disponibilite.findMany({
+          where: { utilisateurId },
+          orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+          select: { id: true, groupeId: true, debut: true, fin: true, creeLe: true },
+        }),
       ]);
     return {
       exporteLe: iso(new Date()),
@@ -417,6 +424,12 @@ export class ServiceProfil {
         creeLe: iso(a.creeLe),
       })),
       photos: photos.map((p) => ({ ...p, creeLe: iso(p.creeLe) })),
+      disponibilites: disponibilites.map((d) => ({
+        ...d,
+        debut: jour(d.debut),
+        fin: jour(d.fin),
+        creeLe: iso(d.creeLe),
+      })),
     };
   }
 
