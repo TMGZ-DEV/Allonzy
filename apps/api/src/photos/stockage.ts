@@ -15,6 +15,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   type DemandeEnvoiPhoto,
   type EnvoiPhoto,
+  MINIATURE_TAILLE_MAX,
   PHOTO_TAILLE_MAX,
   schemaIdentifiant,
   type TypePhoto,
@@ -68,8 +69,18 @@ export function typeReel(octets: Uint8Array): TypePhoto | undefined {
 // Envoi déposé sous `envois/`, photo validée copiée sous `groupes/` : l'URL d'envoi, encore valable
 // quelques minutes, ne peut donc jamais écraser une photo déjà vérifiée.
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const FORMAT_CLE = new RegExp(`^(envois|groupes|profils)/(${UUID})/(${UUID}\\.(?:jpg|png))$`);
+// Miniature d'une photo de groupe (T07.10) : `<uuid>.min.jpg`, à côté de `<uuid>.jpg|png`.
+const FORMAT_CLE = new RegExp(
+  `^(envois|groupes|profils)/(${UUID})/(${UUID}(?:\\.min)?\\.(?:jpg|png))$`,
+);
 type Dossier = 'envois' | 'groupes' | 'profils';
+
+/** Clé de la miniature d'une photo de groupe : rangée à côté, toujours en JPEG (T07.10). */
+export function cleMiniature(clePhoto: string): string {
+  return clePhoto.replace(/\.(?:jpg|png)$/, '.min.jpg');
+}
+
+const estMiniature = (nom: string) => nom.endsWith('.min.jpg');
 
 const photoInvalide = (message: string) => new ErreurApi(400, 'PHOTO_INVALIDE', message);
 const photoIntrouvable = () => new ErreurApi(404, 'NON_TROUVE', 'Photo introuvable.');
@@ -135,9 +146,42 @@ export class StockagePhotos {
    */
   async validerEnvoi(groupeId: string, cleEnvoi: string): Promise<PhotoValidee> {
     const nom = this.verifierCle(groupeId, cleEnvoi, 'envois');
+    return this.valider(cleEnvoi, `groupes/${groupeId}/${nom}`, {
+      typeAttendu: nom.endsWith('.png') ? 'image/png' : 'image/jpeg',
+      tailleMax: PHOTO_TAILLE_MAX,
+      message: 'La photo doit être un JPEG ou un PNG de 10 Mo au plus.',
+    });
+  }
+
+  /**
+   * Valide la miniature déposée pour une photo déjà validée du groupe (T07.10) : un JPEG de 1 Mo
+   * au plus, copié à côté de la photo (`cleMiniature`). Un fichier refusé est effacé.
+   */
+  async validerMiniature(groupeId: string, cleEnvoi: string, clePhoto: string): Promise<void> {
+    this.verifierCle(groupeId, clePhoto, 'groupes');
+    this.verifierCle(groupeId, cleEnvoi, 'envois');
+    await this.valider(cleEnvoi, cleMiniature(clePhoto), {
+      typeAttendu: 'image/jpeg',
+      tailleMax: MINIATURE_TAILLE_MAX,
+      message: 'La miniature doit être un JPEG de 1 Mo au plus.',
+    });
+  }
+
+  /** Efface un envoi du groupe qui ne sera pas validé (photo refusée, miniature orpheline). */
+  async abandonnerEnvoi(groupeId: string, cleEnvoi: string): Promise<void> {
+    this.verifierCle(groupeId, cleEnvoi, 'envois');
+    await this.effacer(cleEnvoi);
+  }
+
+  /** Contrôle le fichier déposé sous `cleEnvoi`, le copie sous `cle` et efface l'envoi. */
+  private async valider(
+    cleEnvoi: string,
+    cle: string,
+    attendu: { typeAttendu: TypePhoto; tailleMax: number; message: string },
+  ): Promise<PhotoValidee> {
     const refuser = async (): Promise<never> => {
       await this.effacer(cleEnvoi);
-      throw photoInvalide('La photo doit être un JPEG ou un PNG de 10 Mo au plus.');
+      throw photoInvalide(attendu.message);
     };
 
     // Une seule lecture : les 16 premiers octets, la taille totale (Content-Range) et l'ETag.
@@ -154,13 +198,11 @@ export class StockagePhotos {
     const debut = (await lecture.Body?.transformToByteArray()) ?? new Uint8Array();
     const taille = Number(/\/(\d+)$/.exec(lecture.ContentRange ?? '')?.[1] ?? 0);
     const type = typeReel(debut);
-    const typeAttendu = nom.endsWith('.png') ? 'image/png' : 'image/jpeg';
-    if (taille < 1 || taille > PHOTO_TAILLE_MAX || type !== typeAttendu || !lecture.ETag) {
+    if (taille < 1 || taille > attendu.tailleMax || type !== attendu.typeAttendu || !lecture.ETag) {
       return refuser();
     }
 
     // Copie conditionnée à l'ETag lu : un fichier remplacé entre-temps n'est pas copié.
-    const cle = `groupes/${groupeId}/${nom}`;
     try {
       await this.interne.send(
         new CopyObjectCommand({
@@ -210,10 +252,12 @@ export class StockagePhotos {
     return lecture.Body as AsyncIterable<Uint8Array>;
   }
 
-  /** Supprime une photo validée du groupe. */
+  /** Supprime une photo validée du groupe, et sa miniature si elle en a une (T07.10). */
   async supprimer(groupeId: string, cle: string): Promise<void> {
-    this.verifierCle(groupeId, cle, 'groupes');
+    const nom = this.verifierCle(groupeId, cle, 'groupes');
     await this.effacer(cle);
+    // Effacer une clé absente ne fait rien (S3) : pas besoin de savoir si la miniature existe.
+    if (!estMiniature(nom)) await this.effacer(cleMiniature(cle));
   }
 
   /**
@@ -235,6 +279,8 @@ export class StockagePhotos {
     if (morceaux?.[1] !== dossier || morceaux[2] !== proprietaire || !morceaux[3]) {
       throw photoIntrouvable();
     }
+    // Une miniature n'existe que sous `groupes/`, créée par l'API : jamais déposée ni de profil.
+    if (dossier !== 'groupes' && estMiniature(morceaux[3])) throw photoIntrouvable();
     return morceaux[3];
   }
 

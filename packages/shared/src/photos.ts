@@ -1,5 +1,5 @@
 // Contrat des photos entre l'API et l'application mobile.
-// Le téléphone réduit et convertit chaque photo en JPEG avant l'envoi (HEIC compris, voir T07.10) ;
+// Le téléphone réduit et convertit chaque photo en JPEG avant l'envoi (HEIC compris, T07.10) ;
 // l'API n'accepte donc que JPEG et PNG.
 import { z } from 'zod';
 
@@ -10,6 +10,12 @@ export type TypePhoto = (typeof TYPES_PHOTO)[number];
 
 /** Taille maximale d'une photo envoyée : 10 Mo (T07.1 ; une photo réduite par T07.10 pèse environ 300 Ko). */
 export const PHOTO_TAILLE_MAX = 10 * 1024 * 1024;
+/** Taille maximale d'une miniature (JPEG de 300 px de large, environ 30 Ko ; T07.10). */
+export const MINIATURE_TAILLE_MAX = 1024 * 1024;
+/** Largeur maximale d'une photo réduite par le téléphone avant l'envoi (T07.10). */
+export const PHOTO_LARGEUR_MAX = 1600;
+/** Largeur d'une miniature (T07.10). */
+export const MINIATURE_LARGEUR = 300;
 /** Photos au plus par envoi dans la galerie (T07.1). */
 export const PHOTOS_PAR_ENVOI = 10;
 /** Photos au plus dans la galerie d'un groupe : borne le stockage occupé par un groupe. */
@@ -35,20 +41,35 @@ export interface EnvoiPhoto extends UrlPhoto {
   cle: string;
 }
 
+/** Photo de la galerie annoncée, avec la taille de sa miniature JPEG (T07.10). */
+export const schemaDemandeEnvoiPhotoGalerie = schemaDemandeEnvoiPhoto.extend({
+  tailleMiniature: z.number().int().min(1).max(MINIATURE_TAILLE_MAX),
+});
+export type DemandeEnvoiPhotoGalerie = z.infer<typeof schemaDemandeEnvoiPhotoGalerie>;
+
 /** Corps de POST /groupes/:groupeId/photos/envois : de 1 à 10 photos annoncées (T07.1). */
 export const schemaDemandeEnvoisGalerie = z.strictObject({
-  photos: z.array(schemaDemandeEnvoiPhoto).min(1).max(PHOTOS_PAR_ENVOI),
+  photos: z.array(schemaDemandeEnvoiPhotoGalerie).min(1).max(PHOTOS_PAR_ENVOI),
 });
 export type DemandeEnvoisGalerie = z.infer<typeof schemaDemandeEnvoisGalerie>;
 
-/** Réponse de POST /groupes/:groupeId/photos/envois : une URL d'envoi par photo, dans l'ordre. */
-export interface EnvoisGalerie {
-  envois: EnvoiPhoto[];
+/** Envoi d'une photo de la galerie : la photo, puis sa miniature (toujours en JPEG, T07.10). */
+export interface EnvoiPhotoGalerie extends EnvoiPhoto {
+  miniature: EnvoiPhoto;
 }
 
-/** Corps de POST /groupes/:groupeId/photos : clé d'envoi à valider, une fois le fichier déposé. */
+/** Réponse de POST /groupes/:groupeId/photos/envois : une URL d'envoi par photo, dans l'ordre. */
+export interface EnvoisGalerie {
+  envois: EnvoiPhotoGalerie[];
+}
+
+/**
+ * Corps de POST /groupes/:groupeId/photos : clés d'envoi de la photo et de sa miniature à valider,
+ * une fois les deux fichiers déposés.
+ */
 export const schemaAjoutPhotoGalerie = z.strictObject({
   cle: z.string().min(1).max(200),
+  cleMiniature: z.string().min(1).max(200),
 });
 export type AjoutPhotoGalerie = z.infer<typeof schemaAjoutPhotoGalerie>;
 
@@ -58,6 +79,8 @@ export type AjoutPhotoGalerie = z.infer<typeof schemaAjoutPhotoGalerie>;
  * photos sont effacées avec lui.
  */
 export interface PhotoGalerie extends UrlPhoto {
+  /** Miniature pour les listes et la grille (T07.10) ; photo ajoutée avant T07.10 : la photo elle-même. */
+  miniature: UrlPhoto;
   id: string;
   creeLe: string;
   auteur: { utilisateurId: string; pseudo: string };

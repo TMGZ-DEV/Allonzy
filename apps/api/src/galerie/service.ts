@@ -11,13 +11,19 @@ import {
 
 import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
-import type { StockagePhotos } from '../photos/stockage';
+import { cleMiniature, type StockagePhotos } from '../photos/stockage';
 import { ecrireZip, type EntreeZip, tailleZip } from '../photos/zip';
 
 /** Ce que la galerie utilise du stockage : simulé dans les tests. */
 export type StockageGalerie = Pick<
   StockagePhotos,
-  'preparerEnvoi' | 'validerEnvoi' | 'urlLecture' | 'supprimer' | 'lire'
+  | 'preparerEnvoi'
+  | 'validerEnvoi'
+  | 'validerMiniature'
+  | 'abandonnerEnvoi'
+  | 'urlLecture'
+  | 'supprimer'
+  | 'lire'
 >;
 
 /**
@@ -42,6 +48,7 @@ function nomFichier(photo: { type: string; creeLe: Date }, rang: number): string
 const champsPhoto = {
   id: true,
   cle: true,
+  miniature: true,
   creeLe: true,
   auteur: { select: { id: true, pseudo: true } },
 } as const;
@@ -49,6 +56,7 @@ const champsPhoto = {
 interface PhotoLue {
   id: string;
   cle: string;
+  miniature: boolean;
   creeLe: Date;
   auteur: { id: string; pseudo: string };
 }
@@ -68,8 +76,9 @@ export interface EvenementsGalerie {
 /**
  * Galerie photo d'un groupe (T07.1). L'appartenance au groupe est vérifiée par la route ; le
  * stockage contrôle en plus que chaque clé appartient au groupe donné.
- * Envoi en trois temps : URL présignées (`preparerEnvois`), dépôt direct sur Garage par le mobile,
- * puis validation de chaque fichier (`ajouter`), qui seule crée la photo en base.
+ * Envoi en trois temps : URL présignées (`preparerEnvois`, photo et miniature), dépôt direct sur
+ * Garage par le mobile, puis validation de chaque photo et de sa miniature (`ajouter`), qui seule
+ * crée la photo en base.
  */
 export class ServiceGalerie {
   constructor(
@@ -89,24 +98,47 @@ export class ServiceGalerie {
     return this.stockage;
   }
 
-  /** Une URL d'envoi par photo annoncée, dans le même ordre. */
+  /** Une URL d'envoi par photo annoncée et une pour sa miniature JPEG, dans le même ordre. */
   async preparerEnvois(groupeId: string, { photos }: DemandeEnvoisGalerie): Promise<EnvoisGalerie> {
     const stockage = this.exigerStockage();
     // Pas d'URL d'envoi au-delà de la borne : rien ne peut être déposé pour une galerie pleine.
     const nombre = await this.prisma.photo.count({ where: { groupeId } });
     if (nombre + photos.length > PHOTOS_GROUPE_MAX) throw galeriePleine();
-    const envois = await Promise.all(photos.map((p) => stockage.preparerEnvoi(groupeId, p)));
+    const envois = await Promise.all(
+      photos.map(async ({ type, taille, tailleMiniature }) => ({
+        ...(await stockage.preparerEnvoi(groupeId, { type, taille })),
+        miniature: await stockage.preparerEnvoi(groupeId, {
+          type: 'image/jpeg',
+          taille: tailleMiniature,
+        }),
+      })),
+    );
     return { envois };
   }
 
-  /** Valide un fichier déposé (type réel, taille) et l'ajoute à la galerie du groupe. */
+  /**
+   * Valide une photo déposée et sa miniature (type réel, taille), puis l'ajoute à la galerie du
+   * groupe. L'une refusée, l'autre est effacée : une photo n'entre jamais sans sa miniature.
+   */
   async ajouter(
     groupeId: string,
     auteurId: string,
-    { cle }: AjoutPhotoGalerie,
+    { cle, cleMiniature: envoiMiniature }: AjoutPhotoGalerie,
   ): Promise<PhotoGalerie> {
     const stockage = this.exigerStockage();
-    const valide = await stockage.validerEnvoi(groupeId, cle);
+    let valide;
+    try {
+      valide = await stockage.validerEnvoi(groupeId, cle);
+    } catch (err) {
+      await stockage.abandonnerEnvoi(groupeId, envoiMiniature).catch(() => undefined);
+      throw err;
+    }
+    try {
+      await stockage.validerMiniature(groupeId, envoiMiniature, valide.cle);
+    } catch (err) {
+      await stockage.supprimer(groupeId, valide.cle).catch(() => undefined);
+      throw err;
+    }
     let photo;
     try {
       // Verrou sur la ligne du groupe : deux ajouts simultanés comptent l'un après l'autre.
@@ -116,7 +148,14 @@ export class ServiceGalerie {
           throw galeriePleine();
         }
         return tx.photo.create({
-          data: { groupeId, auteurId, cle: valide.cle, type: valide.type, taille: valide.taille },
+          data: {
+            groupeId,
+            auteurId,
+            cle: valide.cle,
+            type: valide.type,
+            taille: valide.taille,
+            miniature: true,
+          },
           select: champsPhoto,
         });
       });
@@ -125,7 +164,7 @@ export class ServiceGalerie {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         throw new ErreurApi(409, 'PHOTO_DEJA_AJOUTEE', 'Cette photo est déjà dans la galerie.');
       }
-      // Photo refusée après la copie : le fichier n'est référencé nulle part, il est effacé.
+      // Photo refusée après la copie : ses fichiers ne sont référencés nulle part, ils sont effacés.
       await stockage.supprimer(groupeId, valide.cle).catch(() => undefined);
       throw err;
     }
@@ -197,8 +236,13 @@ export class ServiceGalerie {
     photo: PhotoLue,
   ): Promise<PhotoGalerie> {
     const { url, expireLe } = await stockage.urlLecture(groupeId, photo.cle);
+    // Photo ajoutée avant T07.10 : pas de miniature, la grille affiche la photo elle-même.
+    const miniature = photo.miniature
+      ? await stockage.urlLecture(groupeId, cleMiniature(photo.cle))
+      : { url, expireLe };
     return {
       id: photo.id,
+      miniature,
       creeLe: photo.creeLe.toISOString(),
       auteur: { utilisateurId: photo.auteur.id, pseudo: photo.auteur.pseudo },
       url,

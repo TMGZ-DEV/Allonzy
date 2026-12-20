@@ -9,12 +9,18 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { PHOTO_TAILLE_MAX, schemaDemandeEnvoiPhoto } from '@allonzy/shared';
+import { MINIATURE_TAILLE_MAX, PHOTO_TAILLE_MAX, schemaDemandeEnvoiPhoto } from '@allonzy/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { chargerConfig } from '../config';
 import { ErreurApi } from '../erreurs';
-import { configStockage, type ConfigStockage, StockagePhotos, typeReel } from './stockage';
+import {
+  cleMiniature,
+  configStockage,
+  type ConfigStockage,
+  StockagePhotos,
+  typeReel,
+} from './stockage';
 
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(60).fill(1)]);
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -150,6 +156,35 @@ describe('StockagePhotos sans réseau', () => {
     }
   });
 
+  it('range la miniature à côté de la photo, en JPEG (T07.10)', () => {
+    const id = randomUUID();
+    expect(cleMiniature(`groupes/${GROUPE}/${id}.jpg`)).toBe(`groupes/${GROUPE}/${id}.min.jpg`);
+    expect(cleMiniature(`groupes/${GROUPE}/${id}.png`)).toBe(`groupes/${GROUPE}/${id}.min.jpg`);
+  });
+
+  it("n'accepte une clé de miniature que sous groupes/, jamais comme envoi ni ailleurs", async () => {
+    const miniature = `envois/${GROUPE}/${randomUUID()}.min.jpg`;
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, miniature))).toBe('404 NON_TROUVE');
+    expect(await codeErreur(stockage.abandonnerEnvoi(GROUPE, miniature))).toBe('404 NON_TROUVE');
+    const photo = `groupes/${GROUPE}/${nom()}`;
+    expect(await codeErreur(stockage.validerMiniature(GROUPE, miniature, photo))).toBe(
+      '404 NON_TROUVE',
+    );
+    // Envoi ou photo d'un autre groupe : refusés avant toute lecture du stockage.
+    const envoiAutre = `envois/${AUTRE_GROUPE}/${nom()}`;
+    expect(await codeErreur(stockage.validerMiniature(GROUPE, envoiAutre, photo))).toBe(
+      '404 NON_TROUVE',
+    );
+    expect(await codeErreur(stockage.abandonnerEnvoi(GROUPE, envoiAutre))).toBe('404 NON_TROUVE');
+    const photoAutre = `groupes/${AUTRE_GROUPE}/${nom()}`;
+    expect(
+      await codeErreur(stockage.validerMiniature(GROUPE, `envois/${GROUPE}/${nom()}`, photoAutre)),
+    ).toBe('404 NON_TROUVE');
+    // La miniature d'une photo du groupe est lisible, au type JPEG.
+    const lecture = new URL((await stockage.urlLecture(GROUPE, cleMiniature(photo))).url);
+    expect(lecture.searchParams.get('response-content-type')).toBe('image/jpeg');
+  });
+
   it("n'efface jamais comme photo de profil une clé d'un autre compte ou d'un groupe", async () => {
     for (const cle of [
       `profils/${AUTRE_GROUPE}/${nom()}`,
@@ -253,6 +288,50 @@ describe.skipIf(!garage)('StockagePhotos sur Garage', () => {
     await stockage.supprimer(GROUPE, photo.cle);
     expect((await fetch((await stockage.urlLecture(GROUPE, photo.cle)).url)).status).toBe(404);
     expect(await codeErreur(stockage.lire(GROUPE, photo.cle))).toBe('404 NON_TROUVE');
+  });
+
+  it('valide la miniature à côté de la photo et la supprime avec elle (T07.10)', async () => {
+    const envoi = await stockage.preparerEnvoi(GROUPE, { type: 'image/png', taille: PNG.length });
+    const mini = await stockage.preparerEnvoi(GROUPE, { type: 'image/jpeg', taille: JPEG.length });
+    expect((await envoyer(envoi.url, PNG, 'image/png')).status).toBe(200);
+    expect((await envoyer(mini.url, JPEG, 'image/jpeg')).status).toBe(200);
+    const photo = await stockage.validerEnvoi(GROUPE, envoi.cle);
+    await stockage.validerMiniature(GROUPE, mini.cle, photo.cle);
+    const cle = cleMiniature(photo.cle);
+    const lecture = await fetch((await stockage.urlLecture(GROUPE, cle)).url);
+    expect(lecture.status).toBe(200);
+    expect(new Uint8Array(await lecture.arrayBuffer())).toEqual(JPEG);
+    // L'envoi de la miniature est effacé une fois copié.
+    expect(await codeErreur(stockage.validerMiniature(GROUPE, mini.cle, photo.cle))).toBe(
+      '404 NON_TROUVE',
+    );
+
+    await stockage.supprimer(GROUPE, photo.cle);
+    expect((await fetch((await stockage.urlLecture(GROUPE, cle)).url)).status).toBe(404);
+  });
+
+  it('refuse et efface une miniature qui n’est pas un JPEG ou dépasse 1 Mo', async () => {
+    const photo = `groupes/${GROUPE}/${randomUUID()}.jpg`;
+    const png = `envois/${GROUPE}/${randomUUID()}.jpg`;
+    await interne.send(new PutObjectCommand({ Bucket: garage?.bucket, Key: png, Body: PNG }));
+    expect(await codeErreur(stockage.validerMiniature(GROUPE, png, photo))).toBe(
+      '400 PHOTO_INVALIDE',
+    );
+    const grosse = `envois/${GROUPE}/${randomUUID()}.jpg`;
+    const corps = new Uint8Array(MINIATURE_TAILLE_MAX + 1);
+    corps.set(JPEG);
+    await interne.send(new PutObjectCommand({ Bucket: garage?.bucket, Key: grosse, Body: corps }));
+    expect(await codeErreur(stockage.validerMiniature(GROUPE, grosse, photo))).toBe(
+      '400 PHOTO_INVALIDE',
+    );
+    expect(await codeErreur(stockage.validerMiniature(GROUPE, grosse, photo))).toBe(
+      '404 NON_TROUVE',
+    );
+    // Un envoi abandonné est effacé.
+    const abandon = `envois/${GROUPE}/${randomUUID()}.jpg`;
+    await interne.send(new PutObjectCommand({ Bucket: garage?.bucket, Key: abandon, Body: JPEG }));
+    await stockage.abandonnerEnvoi(GROUPE, abandon);
+    expect(await codeErreur(stockage.validerEnvoi(GROUPE, abandon))).toBe('404 NON_TROUVE');
   });
 
   it('efface la photo de profil du compte (suppression du compte)', async () => {
