@@ -437,6 +437,15 @@ export function useCarte(groupeId: string) {
   });
 }
 
+/** Trajets entre activités consécutives du calendrier (T10.2) : calculés par l'API. */
+export function useTrajets(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.trajets(groupeId),
+    queryFn: () => api.trajets(groupeId),
+  });
+}
+
 /** Activités du calendrier commun du groupe, dans l'ordre chronologique (T08.1). */
 export function useActivites(groupeId: string) {
   const { client: api } = useSession();

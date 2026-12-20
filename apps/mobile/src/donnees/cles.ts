@@ -29,6 +29,8 @@ export const cles = {
     activites: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'activites'] as const,
     /** Sous le détail : carte des activités (T10.1), relue à chaque ouverture de l'écran. */
     carte: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'carte'] as const,
+    /** Sous le détail : trajets entre activités du calendrier (T10.2). */
+    trajets: (idGroupe: string) => [...cles.groupes.detail(idGroupe), 'trajets'] as const,
     /** Sous le détail : disponibilités des membres (T09.1), relues après un ajout ou un retrait. */
     disponibilites: (idGroupe: string) =>
       [...cles.groupes.detail(idGroupe), 'disponibilites'] as const,
