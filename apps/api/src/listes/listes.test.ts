@@ -230,6 +230,24 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
     expect(code(res)).toBe('LISTE_PLEINE');
   });
 
+  it('ne dépasse pas la borne quand des ajouts arrivent ensemble', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const { id } = (await lire(a.jeton, g)).body as ListeCommune;
+    await prisma.elementListe.createMany({
+      data: Array.from({ length: ELEMENTS_LISTE_MAX - 2 }, (_, i) => ({
+        listeId: id,
+        libelle: `Élément ${String(i)}`,
+      })),
+    });
+    const statuts = (
+      await Promise.all(Array.from({ length: 5 }, () => ajouter(a.jeton, g, { libelle: 'Pain' })))
+    ).map((r) => r.status);
+    expect(statuts.filter((s) => s === 201)).toHaveLength(2);
+    expect(statuts.filter((s) => s === 409)).toHaveLength(3);
+    expect(await prisma.elementListe.count({ where: { listeId: id } })).toBe(ELEMENTS_LISTE_MAX);
+  });
+
   it('limite le nombre d’ajouts par IP', async () => {
     const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
       api.use(routesListes(new ServiceListes(prisma), prisma, jetonsAcces, 1));

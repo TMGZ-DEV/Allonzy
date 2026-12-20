@@ -6,7 +6,7 @@ import {
 } from '@allonzy/shared';
 import type { z } from 'zod';
 
-import type { PrismaClient } from '../base';
+import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
 
 /** Corps de POST /groupes/:groupeId/liste/elements après validation. */
@@ -31,18 +31,26 @@ export class ServiceListes {
   ) {}
 
   /**
-   * Identifiant de la liste commune du groupe, créée au premier besoin : tout groupe en a une,
-   * quelle que soit la façon dont il a été créé (application, démo, groupes antérieurs à T06.3).
-   * L'upsert sur la clé unique `groupeId` devient un `INSERT … ON CONFLICT` : deux premiers
-   * accès simultanés obtiennent la même liste.
+   * La liste commune du groupe, créée au premier besoin : tout groupe en a une, quelle que soit
+   * la façon dont il a été créé (application, démo, groupes antérieurs à T06.3). Deux premiers
+   * accès simultanés obtiennent la même liste : l'upsert devient d'ordinaire un
+   * `INSERT … ON CONFLICT`, et un conflit d'unicité restant est résolu en relisant la liste.
    */
-  private assurer(groupeId: string) {
-    return this.prisma.listeCommune.upsert({
-      where: { groupeId },
-      create: { groupeId },
-      update: {},
-      select: { id: true, groupeId: true, creeLe: true },
-    });
+  private async assurer(groupeId: string) {
+    const selection = { id: true, groupeId: true, creeLe: true } as const;
+    try {
+      return await this.prisma.listeCommune.upsert({
+        where: { groupeId },
+        create: { groupeId },
+        update: {},
+        select: selection,
+      });
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
+        throw err;
+      }
+      return this.prisma.listeCommune.findUniqueOrThrow({ where: { groupeId }, select: selection });
+    }
   }
 
   /** La liste commune du groupe et ses éléments, du plus ancien au plus récent. */
@@ -59,19 +67,22 @@ export class ServiceListes {
   /** Ajoute un élément à la liste commune du groupe ; 409 si elle est pleine. */
   async ajouter(groupeId: string, { libelle }: AjoutValide): Promise<ElementListe> {
     const liste = await this.assurer(groupeId);
-    // shortcut: compter puis créer n'est pas atomique ; deux ajouts simultanés peuvent dépasser
-    // la borne d'un élément, sans conséquence (elle ne sert qu'à borner la réponse).
-    const nombre = await this.prisma.elementListe.count({ where: { listeId: liste.id } });
-    if (nombre >= ELEMENTS_LISTE_MAX) {
-      throw new ErreurApi(
-        409,
-        'LISTE_PLEINE',
-        `La liste compte déjà ${String(ELEMENTS_LISTE_MAX)} éléments.`,
-      );
-    }
-    const element = await this.prisma.elementListe.create({
-      data: { listeId: liste.id, libelle },
-      select: SELECTION_ELEMENT,
+    // Verrou sur la ligne de la liste : deux ajouts simultanés comptent l'un après l'autre,
+    // la borne ne peut pas être dépassée.
+    const element = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "ListeCommune" WHERE "id" = ${liste.id}::uuid FOR UPDATE`;
+      const nombre = await tx.elementListe.count({ where: { listeId: liste.id } });
+      if (nombre >= ELEMENTS_LISTE_MAX) {
+        throw new ErreurApi(
+          409,
+          'LISTE_PLEINE',
+          `La liste compte déjà ${String(ELEMENTS_LISTE_MAX)} éléments.`,
+        );
+      }
+      return tx.elementListe.create({
+        data: { listeId: liste.id, libelle },
+        select: SELECTION_ELEMENT,
+      });
     });
     this.evenements.surListeModifiee?.(groupeId);
     return versElement(element);

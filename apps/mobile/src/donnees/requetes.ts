@@ -279,7 +279,8 @@ export function useAjouterElement(groupeId: string) {
           ? { ...liste, elements: [...liste.elements, element] }
           : liste,
       );
-      return client.invalidateQueries({ queryKey: cle });
+      // Sans attendre la relecture : le champ se libère dès l'élément enregistré.
+      void client.invalidateQueries({ queryKey: cle });
     },
   });
 }
