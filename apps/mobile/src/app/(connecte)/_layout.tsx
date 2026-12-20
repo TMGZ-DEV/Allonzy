@@ -7,7 +7,8 @@ import { useSession } from '../../session/session';
 
 /**
  * Partie « connecté » : sans session, retour à l'accueil (bienvenue), sans retour arrière possible.
- * Tant que le profil n'est pas créé, tout écran mène à sa création. Ensuite, une invitation
+ * Tant que la version en vigueur des conditions d'utilisation n'est pas acceptée (nouveau compte,
+ * ou conditions changées), tout écran mène à leur acceptation (T15.8). Puis, tant que le profil n'est pas créé, tout écran mène à sa création. Ensuite, une invitation
  * gardée pendant l'inscription (voir `invitation/[code]`) ramène à son lien pour rejoindre le groupe.
  */
 export default function DispositionConnectee() {
@@ -21,7 +22,15 @@ export default function DispositionConnectee() {
   if (!utilisateur) {
     return <UtilisateurIndisponible />;
   }
-  const surCreation = segments.at(-1) === 'creer-profil';
+  const ecran = segments.at(-1);
+  if (!utilisateur.conditionsAcceptees) {
+    return ecran === 'accepter-conditions' ? (
+      <Stack screenOptions={{ headerShown: false }} />
+    ) : (
+      <Redirect href="/accepter-conditions" />
+    );
+  }
+  const surCreation = ecran === 'creer-profil';
   if (!utilisateur.profilCree && !surCreation) {
     return <Redirect href="/creer-profil" />;
   }

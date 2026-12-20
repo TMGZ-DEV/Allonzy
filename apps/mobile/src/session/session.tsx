@@ -25,6 +25,8 @@ export interface Session {
    */
   utilisateur: UtilisateurConnecte | null;
   creerProfil: (profil: CreationProfil) => Promise<void>;
+  /** Accepte les conditions d'utilisation lues (T15.8) puis lève la demande d'acceptation. */
+  accepterConditions: (version: number) => Promise<void>;
   modifierProfil: (profil: ModificationProfil) => Promise<void>;
   /** Nouvel essai de lecture de l'utilisateur ; vrai si elle a réussi. */
   relireUtilisateur: () => Promise<boolean>;
@@ -117,6 +119,10 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
         const lu = await lireUtilisateur(client);
         setUtilisateur(lu);
         return lu !== null;
+      },
+      accepterConditions: async (version) => {
+        await client.accepterConditions(version);
+        setUtilisateur((avant) => (avant ? { ...avant, conditionsAcceptees: true } : avant));
       },
       creerProfil: async (profil) => {
         const cree = await client.creerProfil(profil);

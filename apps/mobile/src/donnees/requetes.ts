@@ -72,6 +72,16 @@ export function useExporterDonnees() {
   return useMutation({ mutationFn: () => client.exporterDonnees() });
 }
 
+/** Acceptation des conditions d'utilisation (T15.8) : met à jour la session puis l'utilisateur. */
+export function useAccepterConditions() {
+  const { accepterConditions } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (version: number) => accepterConditions(version),
+    onSuccess: () => client.invalidateQueries({ queryKey: cles.moi }),
+  });
+}
+
 /** Création du profil : met à jour la session puis rafraîchit l'utilisateur connecté. */
 export function useCreerProfil() {
   const { creerProfil } = useSession();

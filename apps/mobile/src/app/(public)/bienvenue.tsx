@@ -39,6 +39,12 @@ export default function Bienvenue() {
           router.push('/confidentialite');
         }}
       />
+      <Lien
+        libelle="Conditions d’utilisation"
+        onPress={() => {
+          router.push('/conditions');
+        }}
+      />
     </Ecran>
   );
 }

@@ -5,6 +5,7 @@ export { EtatRequete } from './EtatRequete';
 export { FournisseurDonnees, suivrePremierPlan } from './FournisseurDonnees';
 export {
   ajouterMessageAuCache,
+  useAccepterConditions,
   useAccepterInvitation,
   useAjouterMembre,
   useQuitterGroupe,
