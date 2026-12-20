@@ -45,8 +45,7 @@ export const schemaEnvoiMessage = z
       .min(SONDAGE_OPTIONS_MIN, `${String(SONDAGE_OPTIONS_MIN)} options au moins`)
       .max(SONDAGE_OPTIONS_MAX, `${String(SONDAGE_OPTIONS_MAX)} options au plus`)
       .refine(
-        (options) =>
-          new Set(options.map((o) => o.toLocaleLowerCase('fr'))).size === options.length,
+        (options) => new Set(options.map((o) => o.toLocaleLowerCase('fr'))).size === options.length,
         'Deux options sont identiques',
       )
       .optional(),

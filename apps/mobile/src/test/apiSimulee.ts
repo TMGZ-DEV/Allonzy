@@ -603,11 +603,19 @@ export function simulerApi(): ApiSimulee {
           if (etat.messagerieEnPanne === 'refus') {
             return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
           }
-          const { id, contenu, options } = JSON.parse(init?.body as string) as {
+          const { id, contenu, options, photoId } = JSON.parse(init?.body as string) as {
             id?: string;
             contenu: string;
             options?: string[];
+            photoId?: string;
           };
+          // Photo jointe (T03.5) : une photo de la galerie simulée du groupe.
+          const photo = photoId
+            ? (photosGalerie.get(groupeId) ?? []).find((p) => p.id === photoId)
+            : undefined;
+          if (photoId && !photo) {
+            return Promise.resolve(erreur(404, 'PHOTO_INTROUVABLE', 'Photo introuvable.'));
+          }
           // Comme l'API : un nouvel essai avec le même identifiant renvoie le message enregistré.
           const deja = messages.get(groupeId)?.find((m) => m.id === id);
           if (deja) return Promise.resolve(reponse(201, deja));
@@ -619,6 +627,10 @@ export function simulerApi(): ApiSimulee {
             creeLe: new Date().toISOString(),
             auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
           };
+          if (photo) {
+            const { id: idPhoto, url, expireLe, miniature } = photo;
+            message.photo = { id: idPhoto, url, expireLe, miniature };
+          }
           if (options) {
             message.sondage = {
               options: options.map((libelle, i) => ({

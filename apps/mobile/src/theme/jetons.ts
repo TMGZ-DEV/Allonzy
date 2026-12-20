@@ -73,6 +73,9 @@ export const tailles = {
   avatar: 44,
   traitFin: 1,
   traitEpais: 2,
+  // shortcut: identite.md ne fixe pas la taille d'une photo de la messagerie (T03.5) ; carré de
+  // 200 pt, qui tient dans une bulle de 80 % sur le plus petit écran (320 pt).
+  photoMessage: 200,
 } as const;
 
 /** Opacités des états d'une commande (appuyée, désactivée). */

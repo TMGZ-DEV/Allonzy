@@ -86,7 +86,10 @@ describe('photo dans un message (T03.5)', () => {
         id: photoId,
         url: 'https://photos.exemple/p.jpg',
         expireLe: '2026-12-19T10:05:00.000Z',
-        miniature: { url: 'https://photos.exemple/p.min.jpg', expireLe: '2026-12-19T10:05:00.000Z' },
+        miniature: {
+          url: 'https://photos.exemple/p.min.jpg',
+          expireLe: '2026-12-19T10:05:00.000Z',
+        },
       },
     });
     expect(lu.success).toBe(true);

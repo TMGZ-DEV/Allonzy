@@ -37,7 +37,7 @@ describe.skipIf(!url)('photo dans la messagerie (allonzy_test)', () => {
   const groupeIds: string[] = [];
   let compteur = 0;
 
-  beforeAll(async () => {
+  beforeAll(() => {
     prisma = preparerBaseDeTest(url);
     const service = new ServiceMessages(prisma, {
       stockage,
@@ -124,7 +124,10 @@ describe.skipIf(!url)('photo dans la messagerie (allonzy_test)', () => {
       id: p.id,
       url: `https://s3.test/get/${p.cle}`,
       expireLe: EXPIRE,
-      miniature: { url: `https://s3.test/get/${p.cle.replace(/\.jpg$/, '.min.jpg')}`, expireLe: EXPIRE },
+      miniature: {
+        url: `https://s3.test/get/${p.cle.replace(/\.jpg$/, '.min.jpg')}`,
+        expireLe: EXPIRE,
+      },
     });
     expect(diffuses.find((m) => m.id === message.id)?.photo?.id).toBe(p.id);
 
@@ -208,7 +211,9 @@ describe.skipIf(!url)('photo dans la messagerie (allonzy_test)', () => {
 
     await prisma.photo.delete({ where: { id: p.id } });
 
-    const lu = await prisma.message.findUniqueOrThrow({ where: { id: (envoi.body as Message).id } });
+    const lu = await prisma.message.findUniqueOrThrow({
+      where: { id: (envoi.body as Message).id },
+    });
     expect(lu.photoId).toBeNull();
   });
 });

@@ -271,7 +271,7 @@ describe('ConnexionTempsReel', () => {
       auteur: { utilisateurId: G2, pseudo: 'hugo' },
     };
 
-    serveur.socket.recevoir('message:nouveau', { ...message, contenu: '' });
+    serveur.socket.recevoir('message:nouveau', { ...message, contenu: 'a'.repeat(2001) });
     serveur.socket.recevoir('message:nouveau', { ...message, groupeId: G2 });
     expect(rappels.messageRecu).not.toHaveBeenCalled();
     serveur.socket.recevoir('message:nouveau', message);
