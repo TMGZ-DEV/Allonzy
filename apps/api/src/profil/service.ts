@@ -70,14 +70,22 @@ export class ServiceProfil {
       throw new ErreurApi(
         409,
         CODE_CONDITIONS_PERIMEES,
-        'Les conditions d’utilisation ont changé : mets l’app à jour pour lire la nouvelle version.',
+        version < CONDITIONS_UTILISATION.version
+          ? 'Les conditions d’utilisation ont changé : mets l’app à jour pour lire la nouvelle version.'
+          : 'Ces conditions d’utilisation ne sont pas encore en vigueur. Réessaie plus tard.',
       );
     }
+    // Version déjà acceptée : la date de la première acceptation est gardée.
     const { count } = await this.prisma.utilisateur.updateMany({
-      where: { id: utilisateurId, supprimeLe: null },
+      where: {
+        id: utilisateurId,
+        supprimeLe: null,
+        // `not` seul exclurait les comptes sans acceptation (NULL en SQL).
+        OR: [{ conditionsVersion: null }, { conditionsVersion: { not: version } }],
+      },
       data: { conditionsVersion: version, conditionsAccepteesLe: new Date() },
     });
-    if (count === 0) throw sessionInvalide();
+    if (count === 0) await this.lire(utilisateurId);
   }
 
   /**

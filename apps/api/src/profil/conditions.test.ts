@@ -1,6 +1,6 @@
 // Tests des conditions d'utilisation (T15.8) : page publique, acceptation à la création du compte
 // (version et date), nouvelle acceptation quand la version change. Base de test pour l'acceptation.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { Express } from 'express';
 import request from 'supertest';
@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   CHEMIN_CONDITIONS,
+  CODE_CONDITIONS_A_ACCEPTER,
   CODE_CONDITIONS_PERIMEES,
   CONDITIONS_UTILISATION,
   type ExportDonnees,
@@ -20,8 +21,11 @@ import { routesAuth } from '../auth/routes';
 import { ServiceAuth } from '../auth/service';
 import type { PrismaClient } from '../base';
 import type { CorpsErreur } from '../erreurs';
+import { routesGroupes } from '../groupes/routes';
+import { ServiceGroupes } from '../groupes/service';
 import { creerJournal } from '../journal';
 import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
+import { exigerConditions } from './conditions';
 import { pagesLegales } from './pages-legales';
 import { routesProfil } from './routes';
 import { ServiceProfil } from './service';
@@ -60,6 +64,18 @@ describe('page publique des conditions d’utilisation', () => {
   });
 });
 
+describe('version des conditions', () => {
+  it('change quand le texte change', () => {
+    // Ce test échoue si le texte change : augmenter `version` et `misAJourLe` (chaque
+    // utilisateur devra accepter la nouvelle version), puis reporter ici la nouvelle empreinte.
+    const empreinte = createHash('sha256')
+      .update(JSON.stringify(CONDITIONS_UTILISATION.sections))
+      .digest('hex')
+      .slice(0, 16);
+    expect({ version: VERSION, empreinte }).toEqual({ version: 1, empreinte: '55b8ce2ac0c21123' });
+  });
+});
+
 describe.skipIf(!url)('acceptation des conditions (allonzy_test)', () => {
   let prisma: PrismaClient;
   let app: Express;
@@ -76,6 +92,8 @@ describe.skipIf(!url)('acceptation des conditions (allonzy_test)', () => {
         routesAuth(new ServiceAuth({ prisma, jetonsAcces, coutBcrypt: 4 }), jetonsAcces),
       );
       api.use('/profil', routesProfil(new ServiceProfil(prisma), jetonsAcces, 1000));
+      api.use(exigerConditions(prisma, jetonsAcces));
+      api.use('/groupes', routesGroupes(new ServiceGroupes(prisma), prisma, jetonsAcces));
     });
   }, 60_000);
 
@@ -171,5 +189,41 @@ describe.skipIf(!url)('acceptation des conditions (allonzy_test)', () => {
     await prisma.utilisateur.update({ where: { id }, data: { supprimeLe: new Date() } });
     const res = await accepter(jeton, { version: VERSION });
     expect(res.status).toBe(401);
+  });
+
+  it('garde la date de la première acceptation si la même version est réacceptée', async () => {
+    const { id, jeton } = await inscrire();
+    await accepter(jeton, { version: VERSION }).expect(204);
+    const premiere = await prisma.utilisateur.findUniqueOrThrow({
+      where: { id },
+      select: { conditionsAccepteesLe: true },
+    });
+    await accepter(jeton, { version: VERSION }).expect(204);
+    const seconde = await prisma.utilisateur.findUniqueOrThrow({
+      where: { id },
+      select: { conditionsAccepteesLe: true },
+    });
+    expect(seconde.conditionsAccepteesLe).toEqual(premiere.conditionsAccepteesLe);
+  });
+
+  it('l’API refuse les autres routes tant que les conditions ne sont pas acceptées', async () => {
+    const { jeton } = await inscrire();
+    const groupes = () =>
+      request(app).get('/api/v1/groupes').set('Authorization', `Bearer ${jeton}`);
+    const refus = await groupes();
+    expect(refus.status).toBe(403);
+    expect(code(refus)).toBe(CODE_CONDITIONS_A_ACCEPTER);
+    // Le profil et le compte restent accessibles : lire, exporter, accepter.
+    await request(app).get('/api/v1/profil').set('Authorization', `Bearer ${jeton}`).expect(200);
+    await accepter(jeton, { version: VERSION }).expect(204);
+    await groupes().expect(200);
+  });
+
+  it('sans jeton valide, le contrôle laisse la route répondre 401', async () => {
+    await request(app).get('/api/v1/groupes').expect(401);
+    await request(app)
+      .get('/api/v1/groupes')
+      .set('Authorization', 'Bearer jeton-invalide')
+      .expect(401);
   });
 });

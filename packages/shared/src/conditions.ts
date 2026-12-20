@@ -73,5 +73,11 @@ export const schemaAcceptationConditions = z.strictObject({
 
 export type AcceptationConditions = z.input<typeof schemaAcceptationConditions>;
 
+/**
+ * Code d'erreur (403) : l'utilisateur connecté n'a pas accepté la version en vigueur ; toute
+ * route hors de /auth et /profil le renvoie jusqu'à l'acceptation.
+ */
+export const CODE_CONDITIONS_A_ACCEPTER = 'CONDITIONS_A_ACCEPTER';
+
 /** Code d'erreur (409) : la version acceptée n'est plus celle en vigueur (app à mettre à jour). */
 export const CODE_CONDITIONS_PERIMEES = 'CONDITIONS_PERIMEES';

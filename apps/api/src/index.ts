@@ -20,6 +20,7 @@ import { routesInvitations } from './invitations/routes';
 import { ServiceInvitations } from './invitations/service';
 import { routesMessages } from './messages/routes';
 import { ServiceMessages } from './messages/service';
+import { exigerConditions } from './profil/conditions';
 import { pagesLegales } from './profil/pages-legales';
 import { revocationApple } from './profil/revocation-apple';
 import { ServiceProfil } from './profil/service';
@@ -114,6 +115,8 @@ try {
           : undefined,
       });
       api.use('/profil', routesProfil(profil, jetonsAcces));
+      // Toutes les routes montées après exigent les conditions d'utilisation acceptées (T15.8).
+      api.use(exigerConditions(prisma, jetonsAcces));
       const groupes = new ServiceGroupes(prisma, {
         surMembreAjoute: (groupeId, id) => {
           if (tempsReel.io) signalerAjout(tempsReel.io, groupeId, id);
