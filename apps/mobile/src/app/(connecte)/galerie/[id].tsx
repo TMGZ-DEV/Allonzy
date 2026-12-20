@@ -57,14 +57,65 @@ export default function EcranGalerie() {
   );
 }
 
-/** Grille de trois colonnes, la photo la plus récente en premier ; une photo touchée s'ouvre en grand. */
+/** Libellé du compteur du mode sélection (T07.3). */
+function libelleSelection(nombre: number): string {
+  if (nombre === 0) return 'Aucune photo sélectionnée';
+  return nombre === 1 ? '1 photo sélectionnée' : `${String(nombre)} photos sélectionnées`;
+}
+
+/**
+ * Grille de trois colonnes, la photo la plus récente en premier ; une photo touchée s'ouvre en grand.
+ * Mode sélection (T07.3) : « Sélectionner » ou un appui long, puis chaque photo touchée se coche.
+ */
 function Grille({ photos }: { photos: PhotoGalerie[] }) {
   const theme = useTheme();
   const [ouverteId, setOuverteId] = useState<string>();
+  const [selection, setSelection] = useState<ReadonlySet<string>>();
   // Retrouvée par identifiant : la photo suit les rafraîchissements (nouvelle URL de lecture).
   const ouverte = photos.find((p) => p.id === ouverteId);
+  // Une photo retirée entre-temps ne compte plus.
+  const nombreSelectionnees = selection ? photos.filter((p) => selection.has(p.id)).length : 0;
+
+  function basculer(photoId: string) {
+    setSelection((actuelle) => {
+      const suivante = new Set(actuelle);
+      if (suivante.has(photoId)) suivante.delete(photoId);
+      else suivante.add(photoId);
+      return suivante;
+    });
+  }
+
   return (
     <>
+      {selection ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: theme.espacements.s,
+          }}
+        >
+          <Texte variante="corpsFort" accessibilityLiveRegion="polite">
+            {libelleSelection(nombreSelectionnees)}
+          </Texte>
+          <Bouton
+            libelle="Annuler"
+            variante="contour"
+            onPress={() => {
+              setSelection(undefined);
+            }}
+          />
+        </View>
+      ) : (
+        <Bouton
+          libelle="Sélectionner"
+          variante="contour"
+          onPress={() => {
+            setSelection(new Set());
+          }}
+        />
+      )}
       <View
         style={{
           flexDirection: 'row',
@@ -72,28 +123,63 @@ function Grille({ photos }: { photos: PhotoGalerie[] }) {
           marginHorizontal: -theme.espacements.xs / 2,
         }}
       >
-        {photos.map((photo, rang) => (
-          <Pressable
-            key={photo.id}
-            accessibilityRole="button"
-            accessibilityLabel={`Photo ${String(rang + 1)} sur ${String(photos.length)}`}
-            accessibilityHint="Ouvre la photo en grand, avec son auteur et sa date d’ajout."
-            onPress={() => {
-              setOuverteId(photo.id);
-            }}
-            style={{ width: '33.333%', padding: theme.espacements.xs / 2 }}
-          >
-            <Image
-              source={{ uri: photo.url }}
-              resizeMode="cover"
-              style={{
-                aspectRatio: 1,
-                borderRadius: theme.rayons.petit,
-                backgroundColor: theme.couleurs.surfaceAlt,
+        {photos.map((photo, rang) => {
+          const cochee = selection?.has(photo.id) ?? false;
+          return (
+            <Pressable
+              key={photo.id}
+              accessibilityRole={selection ? 'checkbox' : 'button'}
+              accessibilityState={selection ? { checked: cochee } : undefined}
+              accessibilityLabel={`Photo ${String(rang + 1)} sur ${String(photos.length)}`}
+              accessibilityHint={
+                selection
+                  ? 'Coche ou décoche la photo.'
+                  : 'Ouvre la photo en grand, avec son auteur et sa date d’ajout. Appui long : sélectionner.'
+              }
+              onPress={() => {
+                if (selection) basculer(photo.id);
+                else setOuverteId(photo.id);
               }}
-            />
-          </Pressable>
-        ))}
+              onLongPress={() => {
+                if (!selection) setSelection(new Set([photo.id]));
+              }}
+              style={{ width: '33.333%', padding: theme.espacements.xs / 2 }}
+            >
+              <Image
+                source={{ uri: photo.url }}
+                resizeMode="cover"
+                style={{
+                  aspectRatio: 1,
+                  borderRadius: theme.rayons.petit,
+                  backgroundColor: theme.couleurs.surfaceAlt,
+                  // Photo cochée : cadre épais de la couleur principale et image atténuée.
+                  borderWidth: cochee ? theme.tailles.traitEpais : 0,
+                  borderColor: theme.couleurs.primaire,
+                  opacity: cochee ? theme.opacites.appui : 1,
+                }}
+              />
+              {cochee ? (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: theme.espacements.s,
+                    right: theme.espacements.s,
+                    minWidth: theme.espacements.xl,
+                    height: theme.espacements.xl,
+                    borderRadius: theme.rayons.rond,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: theme.couleurs.primaire,
+                  }}
+                >
+                  <Texte variante="legende" couleur="surPrimaire">
+                    ✓
+                  </Texte>
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })}
       </View>
       <Modal
         visible={ouverte !== undefined}
