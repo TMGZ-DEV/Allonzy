@@ -22,6 +22,11 @@ export const AGENT_GEOCODAGE = 'Allonzy/0.0 (application de voyages en groupe)';
 /** Politique d'usage : 1 requête par seconde au plus ; marge de 100 ms. */
 export const INTERVALLE_GEOCODAGE_MS = 1100;
 const DELAI_GEOCODAGE_MS = 5000;
+/**
+ * Attente maximale d'un tour dans la file commune à tous les groupes : au-delà, le lieu reste
+ * « en attente » sans attendre. La file est ainsi bornée à quelques requêtes, même sous la charge.
+ */
+export const ATTENTE_MAX_GEOCODAGE_MS = 3000;
 
 const schemaReponse = z.array(
   z.object({
@@ -48,6 +53,9 @@ export class GeocodeurNominatim implements Geocodeur {
   private async attendreTour(): Promise<void> {
     const maintenant = (this.options.maintenant ?? Date.now)();
     const depart = Math.max(maintenant, this.prochainDepart);
+    if (depart - maintenant > ATTENTE_MAX_GEOCODAGE_MS) {
+      throw new ErreurGeocodage('File du géocodage pleine');
+    }
     this.prochainDepart = depart + (this.options.intervalleMs ?? INTERVALLE_GEOCODAGE_MS);
     if (depart > maintenant) {
       const attendre =

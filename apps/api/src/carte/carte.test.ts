@@ -38,11 +38,14 @@ class GeocodeurSimule implements Geocodeur {
   positions = new Map<string, Position>();
   appels: string[] = [];
   enPanne = false;
+  /** Durée d'une recherche, pour simuler des lectures simultanées. */
+  delaiMs = 0;
 
-  localiser(lieu: string, paysCode: string): Promise<Position | null> {
+  async localiser(lieu: string, paysCode: string): Promise<Position | null> {
     this.appels.push(`${paysCode}:${lieu}`);
-    if (this.enPanne) return Promise.reject(new ErreurGeocodage('panne simulée'));
-    return Promise.resolve(this.positions.get(lieu) ?? null);
+    if (this.delaiMs > 0) await new Promise((resoudre) => setTimeout(resoudre, this.delaiMs));
+    if (this.enPanne) throw new ErreurGeocodage('panne simulée');
+    return this.positions.get(lieu) ?? null;
   }
 }
 
@@ -67,6 +70,7 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
     geocodeur.positions.clear();
     geocodeur.appels = [];
     geocodeur.enPanne = false;
+    geocodeur.delaiMs = 0;
   });
 
   afterAll(async () => {
@@ -202,6 +206,20 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
 
     geocodeur.positions.clear();
     expect((await carte(a.jeton, g)).points).toHaveLength(2);
+    expect(geocodeur.appels).toHaveLength(1);
+  });
+
+  it('partage la recherche d’un lieu entre deux lectures simultanées', async () => {
+    const a = await utilisateur();
+    const b = await utilisateur();
+    const g = await groupe([a, b]);
+    geocodeur.positions.set(lieu('Himeji'), { latitude: 34.839, longitude: 134.694 });
+    geocodeur.delaiMs = 200;
+    await activite(g, a.id, 'Château blanc', { lieu: lieu('Himeji') });
+
+    const [pourA, pourB] = await Promise.all([carte(a.jeton, g), carte(b.jeton, g)]);
+    expect(pourA.points).toHaveLength(1);
+    expect(pourB.points).toHaveLength(1);
     expect(geocodeur.appels).toHaveLength(1);
   });
 

@@ -33,6 +33,9 @@ type Resolutions = Map<string, Position | null>;
 
 /** Carte des activités et propositions d'un groupe (T10.1). L'appartenance est vérifiée par la route. */
 export class ServiceCarte {
+  /** Recherches en cours par clé : deux lectures simultanées ne cherchent pas deux fois le même lieu. */
+  private readonly enCours = new Map<string, Promise<Position | null>>();
+
   constructor(
     private readonly prisma: PrismaClient,
     private readonly geocodeur: Geocodeur,
@@ -118,11 +121,22 @@ export class ServiceCarte {
     for (const [cle, lieu] of aChercher.slice(0, NOUVEAUX_LIEUX_PAR_REQUETE)) {
       let position: Position | null;
       try {
-        position = await this.geocodeur.localiser(lieu, paysCode);
+        position = await this.chercher(cle, lieu, paysCode);
       } catch (err) {
         if (err instanceof ErreurGeocodage) break;
         throw err;
       }
+      resolutions.set(cle, position);
+    }
+    return resolutions;
+  }
+
+  /** Géocode un lieu et met le résultat en cache ; une recherche déjà en cours est partagée. */
+  private chercher(cle: string, lieu: string, paysCode: string): Promise<Position | null> {
+    const existante = this.enCours.get(cle);
+    if (existante) return existante;
+    const recherche = (async () => {
+      const position = await this.geocodeur.localiser(lieu, paysCode);
       const valeurs = {
         latitude: position?.latitude ?? null,
         longitude: position?.longitude ?? null,
@@ -133,8 +147,11 @@ export class ServiceCarte {
         create: { cle, ...valeurs },
         update: valeurs,
       });
-      resolutions.set(cle, position);
-    }
-    return resolutions;
+      return position;
+    })().finally(() => {
+      this.enCours.delete(cle);
+    });
+    this.enCours.set(cle, recherche);
+    return recherche;
   }
 }

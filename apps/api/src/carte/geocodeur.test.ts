@@ -1,7 +1,12 @@
 // Tests du géocodeur Nominatim (T10.1), avec un service simulé : aucune requête réelle.
 import { describe, expect, it, vi } from 'vitest';
 
-import { AGENT_GEOCODAGE, ErreurGeocodage, GeocodeurNominatim } from './geocodeur';
+import {
+  AGENT_GEOCODAGE,
+  ATTENTE_MAX_GEOCODAGE_MS,
+  ErreurGeocodage,
+  GeocodeurNominatim,
+} from './geocodeur';
 
 const reponse = (corps: unknown, status = 200) =>
   new Response(JSON.stringify(corps), { status, headers: { 'Content-Type': 'application/json' } });
@@ -73,5 +78,23 @@ describe('GeocodeurNominatim', () => {
     horloge += 10_000;
     await geocodeur.localiser('D', 'FR');
     expect(attentes).toHaveLength(2);
+  });
+
+  it('refuse d’attendre au-delà de quelques secondes : la file commune reste bornée', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(reponse([])));
+    const geocodeur = new GeocodeurNominatim({
+      fetch,
+      maintenant: () => 0,
+      attendre: () => Promise.resolve(),
+    });
+    const tours = Math.floor(ATTENTE_MAX_GEOCODAGE_MS / 1100) + 1;
+    const resultats = await Promise.allSettled(
+      Array.from({ length: tours + 2 }, () => geocodeur.localiser('Paris', 'FR')),
+    );
+    expect(resultats.filter((r) => r.status === 'fulfilled')).toHaveLength(tours);
+    const refus = resultats.filter((r) => r.status === 'rejected');
+    expect(refus).toHaveLength(2);
+    expect(refus.every((r) => r.reason instanceof ErreurGeocodage)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(tours);
   });
 });

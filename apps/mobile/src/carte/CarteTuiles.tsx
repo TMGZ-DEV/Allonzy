@@ -82,6 +82,14 @@ export function CarteTuiles({ points, selection, onSelection }: CarteTuilesProps
     setVue({ zoom, centre: versPixel(centre, zoom) });
   }
 
+  // Points ajoutés ou retirés (rafraîchissement) : la vue est recadrée sur tous, dès ce rendu.
+  const clesPoints = points.map(cleDuPoint).join('|');
+  const [clesCadrees, setClesCadrees] = useState(clesPoints);
+  if (clesCadrees !== clesPoints) {
+    setClesCadrees(clesPoints);
+    if (largeur > 0) cadrerTout(largeur);
+  }
+
   function zoomer(delta: 1 | -1) {
     if (!vue) return;
     const zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, vue.zoom + delta));
@@ -113,7 +121,7 @@ export function CarteTuiles({ points, selection, onSelection }: CarteTuilesProps
       {vue && centre
         ? tuilesVisibles(centre, vue.zoom, largeur, hauteur).map((t) => (
             <Image
-              key={`${String(t.gauche)}:${String(t.haut)}:${String(t.z)}`}
+              key={`${String(t.z)}:${String(t.colonne)}:${String(t.y)}`}
               accessible={false}
               source={{
                 uri: `${URL_TUILES}/${String(t.z)}/${String(t.x)}/${String(t.y)}.png`,

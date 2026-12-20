@@ -26,6 +26,8 @@ export interface Tuile {
   z: number;
   x: number;
   y: number;
+  /** Colonne avant ce retour dans le monde : avec z et y, clé stable pendant un glissement. */
+  colonne: number;
   /** Position de son coin haut gauche dans la vue, en pixels. */
   gauche: number;
   haut: number;
@@ -91,6 +93,7 @@ export function tuilesVisibles(
         // Le monde se répète d'est en ouest : la tuile -1 est la dernière.
         x: ((x % nombre) + nombre) % nombre,
         y,
+        colonne: x,
         gauche: x * COTE_TUILE - gaucheVue,
         haut: y * COTE_TUILE - hautVue,
       });

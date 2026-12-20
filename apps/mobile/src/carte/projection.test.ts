@@ -46,4 +46,10 @@ describe('projection des tuiles', () => {
     const premiere = tuilesVisibles({ x: 1000, y: 1000 }, 5, 256, 256)[0];
     expect(premiere).toMatchObject({ z: 5, x: 3, y: 3, gauche: -(1000 - 128 - 768), haut: -104 });
   });
+
+  it('garde la même colonne à une tuile pendant un glissement', () => {
+    const avant = tuilesVisibles({ x: 1000, y: 1000 }, 5, 256, 256);
+    const apres = tuilesVisibles({ x: 1010, y: 1003 }, 5, 256, 256);
+    expect(apres.map((t) => [t.colonne, t.y])).toEqual(avant.map((t) => [t.colonne, t.y]));
+  });
 });
