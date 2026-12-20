@@ -368,6 +368,19 @@ export function useAjouterDisponibilite(groupeId: string) {
   });
 }
 
+/**
+ * Retrait d'une de mes disponibilités (T09.2) : la liste est relue, même en cas d'échec (une
+ * disponibilité déjà retirée depuis un autre appareil disparaît alors de l'écran).
+ */
+export function useRetirerDisponibilite(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (disponibiliteId: string) => api.retirerDisponibilite(groupeId, disponibiliteId),
+    onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.disponibilites(groupeId) }),
+  });
+}
+
 /** Propositions d'activité du groupe, la plus récente d'abord (T05.1). */
 export function usePropositions(groupeId: string) {
   const { client: api } = useSession();

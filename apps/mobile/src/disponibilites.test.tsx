@@ -1,4 +1,4 @@
-// Disponibilités des membres (T09.1), ouvertes depuis l'onglet Plus : vraies routes, API simulée.
+// Disponibilités des membres (T09.1, retrait T09.2), ouvertes depuis l'onglet Plus : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -37,6 +37,14 @@ beforeEach(async () => {
   ]);
 });
 
+const dispo = (id: string, debut: string, fin: string, utilisateurId: string, pseudo: string) => ({
+  id,
+  debut,
+  fin,
+  membre: { utilisateurId, pseudo },
+  creeLe: '2026-12-01T10:00:00.000Z',
+});
+
 const ouvrir = () => renderRouter(routes, { initialUrl: '/disponibilites/groupe-1' });
 
 describe('Disponibilités', () => {
@@ -47,19 +55,6 @@ describe('Disponibilités', () => {
   });
 
   it('montre les disponibilités de chaque membre, les miennes d’abord', async () => {
-    const dispo = (
-      id: string,
-      debut: string,
-      fin: string,
-      utilisateurId: string,
-      pseudo: string,
-    ) => ({
-      id,
-      debut,
-      fin,
-      membre: { utilisateurId, pseudo },
-      creeLe: '2026-12-01T10:00:00.000Z',
-    });
     api.disponibilites.set('groupe-1', [
       dispo('d-1', '2027-04-01', '2027-04-03', SAM, 'sam'),
       dispo('d-2', '2027-04-05', '2027-04-05', ID_MOI, 'lea'),
@@ -120,5 +115,47 @@ describe('Disponibilités', () => {
     await fireEvent.press(screen.getByText('Ajouter mes disponibilités'));
     expect(await screen.findAllByText('Date au format JJ/MM/AAAA')).toHaveLength(1);
     expect(api.disponibilitesRecues).toEqual([]);
+  });
+
+  it('retire une de mes disponibilités après confirmation, sans bouton sur celles des autres', async () => {
+    api.disponibilites.set('groupe-1', [
+      dispo('d-1', '2027-04-01', '2027-04-03', SAM, 'sam'),
+      dispo('d-2', '2027-04-05', '2027-04-05', ID_MOI, 'lea'),
+      dispo('d-3', '2027-04-08', '2027-04-09', ID_MOI, 'lea'),
+    ]);
+    await ouvrir();
+    expect(await screen.findByText('5 avr. 2027')).toBeTruthy();
+    const [premier, ...autres] = screen.getAllByText('Retirer');
+    expect(autres).toHaveLength(1);
+    if (!premier) throw new Error('bouton Retirer absent');
+    await fireEvent.press(premier);
+    expect(screen.getByText('Retirer « 5 avr. 2027 » ?')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Oui, retirer'));
+    await waitFor(() => {
+      expect(screen.queryByText('5 avr. 2027')).toBeNull();
+    });
+    expect(api.disponibilitesRetirees).toEqual([['groupe-1', 'd-2']]);
+    expect(screen.getByText('8 – 9 avr. 2027')).toBeTruthy();
+    expect(screen.getByText('1 – 3 avr. 2027')).toBeTruthy();
+  });
+
+  it('garde la disponibilité si le retrait est annulé', async () => {
+    api.disponibilites.set('groupe-1', [dispo('d-2', '2027-04-05', '2027-04-05', ID_MOI, 'lea')]);
+    await ouvrir();
+    await fireEvent.press(await screen.findByText('Retirer'));
+    await fireEvent.press(screen.getByText('Annuler'));
+    expect(screen.getByText('5 avr. 2027')).toBeTruthy();
+    expect(screen.queryByText('Oui, retirer')).toBeNull();
+    expect(api.disponibilitesRetirees).toEqual([]);
+  });
+
+  it('relit la liste si la disponibilité est déjà retirée', async () => {
+    api.disponibilites.set('groupe-1', [dispo('d-2', '2027-04-05', '2027-04-05', ID_MOI, 'lea')]);
+    await ouvrir();
+    await fireEvent.press(await screen.findByText('Retirer'));
+    api.disponibilites.set('groupe-1', []);
+    await fireEvent.press(screen.getByText('Oui, retirer'));
+    expect(await screen.findByText('Aucune disponibilité')).toBeTruthy();
+    expect(api.disponibilitesRetirees).toEqual([]);
   });
 });

@@ -9,17 +9,21 @@ import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
 import type { ServiceDisponibilites } from './service';
 
-/** Ajouts par IP et par quart d'heure : large pour un usage normal, freine un script. */
-export const AJOUTS_DISPONIBILITE_PAR_IP = 60;
+/** Écritures par IP et par quart d'heure, compteur propre à chaque route (ajout, retrait) : large pour un usage normal, freine un script. */
+export const ECRITURES_DISPONIBILITE_PAR_IP = 60;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
+const paramsDetail = z.strictObject({
+  groupeId: schemaIdentifiant,
+  disponibiliteId: schemaIdentifiant,
+});
 
-/** Disponibilités des membres d'un groupe (ajout, liste), réservées à ses membres actifs (monté à la racine de l'API). */
+/** Disponibilités des membres d'un groupe (ajout, liste, retrait), réservées à ses membres actifs (monté à la racine de l'API). */
 export function routesDisponibilites(
   service: ServiceDisponibilites,
   prisma: PrismaClient,
   jetonsAcces: JetonsAcces,
-  ajoutsParIp = AJOUTS_DISPONIBILITE_PAR_IP,
+  ecrituresParIp = ECRITURES_DISPONIBILITE_PAR_IP,
 ): Router {
   const routes = Router();
   const chemin = '/groupes/:groupeId/disponibilites';
@@ -27,7 +31,7 @@ export function routesDisponibilites(
   routes.post(
     chemin,
     exigerAuthentification(jetonsAcces),
-    limiteur(QUINZE_MINUTES, ajoutsParIp),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
     exigerMembre(prisma),
     async (req, res) => {
       const { corps } = entrees(req, { params, corps: schemaAjoutDisponibilite });
@@ -44,6 +48,18 @@ export function routesDisponibilites(
     async (req, res) => {
       entrees(req, { params });
       res.json(await service.lister(membreCourant(res).groupeId));
+    },
+  );
+
+  routes.delete(
+    `${chemin}/:disponibiliteId`,
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p } = entrees(req, { params: paramsDetail });
+      await service.retirer(membreCourant(res).groupeId, p.disponibiliteId, utilisateurId(res));
+      res.status(204).end();
     },
   );
 
