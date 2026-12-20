@@ -347,6 +347,25 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
     expect(liste.elements.map((e) => e.libelle)).toEqual(['Pain', 'Lait', 'Œufs']);
   });
 
+  it('garde le premier qui a coché, et répond 404 pour un élément retiré', async () => {
+    const [a, b] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([a, b]);
+    const pain = (await ajouter(a.jeton, g, { libelle: 'Pain' })).body as ElementListe;
+    await cocher(a.jeton, g, pain.id, { fait: true }).expect(200);
+    surListeModifiee.mockClear();
+
+    // B n'a pas encore vu la coche de A : rien ne change, sans nouvel événement.
+    const encore = await cocher(b.jeton, g, pain.id, { fait: true });
+    expect(encore.status).toBe(200);
+    expect((encore.body as ElementListe).faitPar?.utilisateurId).toBe(a.id);
+    expect(surListeModifiee).not.toHaveBeenCalled();
+
+    await retirer(a.jeton, g, pain.id).expect(204);
+    const retire = await cocher(b.jeton, g, pain.id, { fait: false });
+    expect(retire.status).toBe(404);
+    expect(code(retire)).toBe('ELEMENT_INTROUVABLE');
+  });
+
   it('garde l’élément coché quand le compte qui l’a coché disparaît', async () => {
     const [a, b] = [await utilisateur(), await utilisateur()];
     const g = await groupe([a, b]);

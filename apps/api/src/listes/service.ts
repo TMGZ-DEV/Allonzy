@@ -127,7 +127,9 @@ export class ServiceListes {
 
   /**
    * Coche ou décoche un élément de la liste commune du groupe (T06.5) : coché, il porte le membre
-   * qui l'a coché ; décoché, plus personne. 404 s'il n'est pas dans cette liste.
+   * qui l'a coché ; décoché, plus personne. Déjà dans l'état demandé (appui d'un membre qui n'avait
+   * pas encore vu le changement) : rien ne change, le premier qui a coché le reste. 404 s'il n'est
+   * pas dans cette liste.
    */
   async cocher(
     groupeId: string,
@@ -136,17 +138,18 @@ export class ServiceListes {
     { fait }: CocheValide,
   ): Promise<ElementListe> {
     const { count } = await this.prisma.elementListe.updateMany({
-      where: { id: elementId, liste: { groupeId } },
+      where: { id: elementId, liste: { groupeId }, fait: !fait },
       data: { fait, faitParId: fait ? utilisateurId : null },
     });
-    if (count === 0) {
-      throw new ErreurApi(404, 'ELEMENT_INTROUVABLE', 'Cet élément n’est plus dans la liste.');
-    }
-    const element = await this.prisma.elementListe.findUniqueOrThrow({
-      where: { id: elementId },
+    // Relu avec le même filtre : retiré entre-temps, il donne aussi 404.
+    const element = await this.prisma.elementListe.findFirst({
+      where: { id: elementId, liste: { groupeId } },
       select: SELECTION_ELEMENT,
     });
-    this.evenements.surListeModifiee?.(groupeId);
+    if (!element) {
+      throw new ErreurApi(404, 'ELEMENT_INTROUVABLE', 'Cet élément n’est plus dans la liste.');
+    }
+    if (count > 0) this.evenements.surListeModifiee?.(groupeId);
     return versElement(element);
   }
 }

@@ -88,8 +88,8 @@ function Elements({ groupeId, elements }: { groupeId: string; elements: ElementD
         </Texte>
       ) : null}
       {elements.map((e) => {
-        // Un retrait à la fois : `variables` ne garde que le dernier élément visé.
-        const enCours = retrait.isPending;
+        // Une action à la fois (retrait ou coche) : pas de coche d'un élément en cours de retrait.
+        const enCours = retrait.isPending || coche.isPending;
         return (
           <ElementListe
             key={e.id}
@@ -100,6 +100,7 @@ function Elements({ groupeId, elements }: { groupeId: string; elements: ElementD
             // attendant les icônes Lucide.
             gauche={<Texte variante="corpsFort">{e.fait ? '✓' : '○'}</Texte>}
             onPress={() => {
+              if (enCours) return;
               void agir(() => coche.mutateAsync({ elementId: e.id, fait: !e.fait }));
             }}
             droite={

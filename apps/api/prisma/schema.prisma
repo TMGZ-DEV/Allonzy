@@ -339,7 +339,7 @@ model ListeCommune {
   elements ElementListe[]
 }
 
-/// Élément d'une liste commune (T06.1), sans auteur. Coché (T06.5) : `fait`, et le membre
+/// Élément d'une liste commune (T06.1), sans auteur de création. Coché (T06.5) : `fait`, et le membre
 /// qui l'a coché, montré à tous ; null si l'élément n'est pas coché.
 model ElementListe {
   id        String   @id @default(uuid()) @db.Uuid
