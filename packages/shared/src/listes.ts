@@ -18,16 +18,41 @@ export const schemaAjoutElement = z.strictObject({
 });
 export type AjoutElement = z.input<typeof schemaAjoutElement>;
 
-/** Élément d'une liste (à acheter, emporter ou faire). `creeLe` : instant UTC ISO 8601. */
+/** Corps de PATCH /groupes/:groupeId/liste/elements/:elementId : coche ou décoche (T06.5). */
+export const schemaCocheElement = z.strictObject({
+  fait: z.boolean('Indique si l’élément est fait'),
+});
+export type CocheElement = z.input<typeof schemaCocheElement>;
+
+/**
+ * Élément d'une liste (à acheter, emporter ou faire). `creeLe` : instant UTC ISO 8601.
+ * `fait` : coché (T06.5) ; `faitPar` : le membre qui l'a coché, null s'il ne l'est pas
+ * (ou si ce compte n'existe plus).
+ */
 export interface ElementListe {
   id: string;
   libelle: string;
   creeLe: string;
+  fait: boolean;
+  faitPar: { utilisateurId: string; pseudo: string } | null;
+}
+
+/**
+ * Ordre d'affichage d'une liste : les éléments à faire d'abord, les éléments cochés en bas
+ * (T06.5), chaque groupe du plus ancien au plus récent. Le même que celui de l'API.
+ */
+export function ordonnerElements(elements: readonly ElementListe[]): ElementListe[] {
+  return [...elements].sort(
+    (a, b) =>
+      Number(a.fait) - Number(b.fait) ||
+      a.creeLe.localeCompare(b.creeLe) ||
+      a.id.localeCompare(b.id),
+  );
 }
 
 /**
  * Réponse de GET /groupes/:groupeId/liste : la liste commune du groupe, la même pour tous ses
- * membres, avec ses éléments du plus ancien au plus récent. `creeLe` : instant UTC ISO 8601.
+ * membres, avec ses éléments dans l'ordre de `ordonnerElements`. `creeLe` : instant UTC ISO 8601.
  */
 export interface ListeCommune {
   id: string;

@@ -1,4 +1,4 @@
-// Liste commune du groupe (T06.3), ajout (T06.1) et retrait (T06.2) d'éléments, ouverte depuis l'onglet Plus : vraies routes, API simulée.
+// Liste commune du groupe (T06.3), ajout (T06.1), retrait (T06.2) et coche (T06.5) d'éléments, ouverte depuis l'onglet Plus : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -49,6 +49,11 @@ beforeEach(async () => {
   mockServeur.groupesAutorises.add(GROUPE);
 });
 
+/** État annoncé par une ligne à cocher. */
+function cochee(ligne: { props: { accessibilityState?: { checked?: boolean } } }) {
+  return ligne.props.accessibilityState?.checked;
+}
+
 describe('Liste commune', () => {
   it('s’ouvre depuis l’onglet Plus, pour un simple membre aussi', async () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
@@ -65,7 +70,13 @@ describe('Liste commune', () => {
 
   it('ajoute un élément, affiché aussitôt, et vide le champ', async () => {
     api.elementsListe.set('groupe-1', [
-      { id: 'element-0', libelle: 'Adaptateur', creeLe: '2026-04-01T08:30:00.000Z' },
+      {
+        id: 'element-0',
+        libelle: 'Adaptateur',
+        creeLe: '2026-04-01T08:30:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
     ]);
     await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
     expect(await screen.findByText('Adaptateur')).toBeTruthy();
@@ -104,8 +115,20 @@ describe('Liste commune', () => {
 
   it('retire un élément, qui disparaît aussitôt', async () => {
     api.elementsListe.set('groupe-1', [
-      { id: 'element-1', libelle: 'Pain', creeLe: '2026-04-01T08:00:00.000Z' },
-      { id: 'element-2', libelle: 'Lait', creeLe: '2026-04-01T08:30:00.000Z' },
+      {
+        id: 'element-1',
+        libelle: 'Pain',
+        creeLe: '2026-04-01T08:00:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
+      {
+        id: 'element-2',
+        libelle: 'Lait',
+        creeLe: '2026-04-01T08:30:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
     ]);
     await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
     await fireEvent.press(await screen.findByLabelText('Retirer Pain'));
@@ -118,7 +141,13 @@ describe('Liste commune', () => {
 
   it('considère comme retiré un élément déjà retiré par un autre membre', async () => {
     api.elementsListe.set('groupe-1', [
-      { id: 'element-1', libelle: 'Pain', creeLe: '2026-04-01T08:00:00.000Z' },
+      {
+        id: 'element-1',
+        libelle: 'Pain',
+        creeLe: '2026-04-01T08:00:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
     ]);
     await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
     await screen.findByText('Pain');
@@ -130,7 +159,13 @@ describe('Liste commune', () => {
 
   it('affiche le refus de l’API et garde l’élément', async () => {
     api.elementsListe.set('groupe-1', [
-      { id: 'element-1', libelle: 'Pain', creeLe: '2026-04-01T08:00:00.000Z' },
+      {
+        id: 'element-1',
+        libelle: 'Pain',
+        creeLe: '2026-04-01T08:00:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
     ]);
     api.refusRetraitElement = {
       statut: 403,
@@ -146,7 +181,13 @@ describe('Liste commune', () => {
   it('voit disparaître en direct l’élément retiré par un autre membre', async () => {
     api.membres.set(GROUPE, [{ utilisateurId: ID_MOI, pseudo: 'lea', role: 'ADMIN' }]);
     api.elementsListe.set(GROUPE, [
-      { id: 'element-1', libelle: 'Pain', creeLe: '2026-04-01T08:00:00.000Z' },
+      {
+        id: 'element-1',
+        libelle: 'Pain',
+        creeLe: '2026-04-01T08:00:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
     ]);
     await renderRouter(routes, { initialUrl: `/liste/${GROUPE}` });
     await screen.findByText('Pain');
@@ -168,11 +209,103 @@ describe('Liste commune', () => {
       expect(mockServeur.socket.salons()).toEqual([GROUPE]);
     });
     api.elementsListe.set(GROUPE, [
-      { id: 'element-9', libelle: 'Billets de train', creeLe: '2026-04-01T09:00:00.000Z' },
+      {
+        id: 'element-9',
+        libelle: 'Billets de train',
+        creeLe: '2026-04-01T09:00:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
     ]);
     await act(() => {
       mockServeur.socket.recevoir('liste:modifiee', { groupeId: GROUPE });
     });
     expect(await screen.findByText('Billets de train')).toBeTruthy();
+  });
+
+  it('coche un élément à mon nom, qui passe en bas, puis le décoche', async () => {
+    api.elementsListe.set('groupe-1', [
+      {
+        id: 'element-1',
+        libelle: 'Pain',
+        creeLe: '2026-04-01T08:00:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
+      {
+        id: 'element-2',
+        libelle: 'Lait',
+        creeLe: '2026-04-01T08:30:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
+    ]);
+    await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
+    const pain = await screen.findByRole('checkbox', { name: /Pain/ });
+    expect(cochee(pain)).toBe(false);
+    await fireEvent.press(pain);
+    expect(await screen.findByText('Coché par lea')).toBeTruthy();
+    expect(cochee(screen.getByRole('checkbox', { name: /Pain/ }))).toBe(true);
+    expect(screen.getAllByRole('checkbox').map(cochee)).toEqual([false, true]);
+    expect(screen.getAllByText(/^(Pain|Lait)$/).map((t) => t.props.children as string)).toEqual([
+      'Lait',
+      'Pain',
+    ]);
+
+    await fireEvent.press(screen.getByRole('checkbox', { name: /Pain/ }));
+    await waitFor(() => {
+      expect(screen.queryByText('Coché par lea')).toBeNull();
+    });
+    expect(screen.getAllByText(/^(Pain|Lait)$/).map((t) => t.props.children as string)).toEqual([
+      'Pain',
+      'Lait',
+    ]);
+    expect(api.appels().filter((c) => c.endsWith('/liste/elements/element-1'))).toHaveLength(2);
+  });
+
+  it('montre qui a coché un élément, en bas de la liste', async () => {
+    api.elementsListe.set('groupe-1', [
+      {
+        id: 'element-1',
+        libelle: 'Pain',
+        creeLe: '2026-04-01T08:00:00.000Z',
+        fait: true,
+        faitPar: { utilisateurId: SAM, pseudo: 'sam' },
+      },
+      {
+        id: 'element-2',
+        libelle: 'Lait',
+        creeLe: '2026-04-01T08:30:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
+    ]);
+    await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
+    expect(await screen.findByText('Coché par sam')).toBeTruthy();
+    expect(screen.getAllByText(/^(Pain|Lait)$/).map((t) => t.props.children as string)).toEqual([
+      'Lait',
+      'Pain',
+    ]);
+  });
+
+  it('affiche le refus de l’API et laisse l’élément tel quel', async () => {
+    api.elementsListe.set('groupe-1', [
+      {
+        id: 'element-1',
+        libelle: 'Pain',
+        creeLe: '2026-04-01T08:00:00.000Z',
+        fait: false,
+        faitPar: null,
+      },
+    ]);
+    api.refusCocheElement = {
+      statut: 403,
+      code: 'ACCES_REFUSE',
+      message: 'Tu n’as pas accès à ce groupe.',
+    };
+    await renderRouter(routes, { initialUrl: '/liste/groupe-1' });
+    await fireEvent.press(await screen.findByRole('checkbox', { name: /Pain/ }));
+    expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
+    expect(cochee(screen.getByRole('checkbox', { name: /Pain/ }))).toBe(false);
   });
 });

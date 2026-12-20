@@ -21,6 +21,7 @@ import {
   type NouveauRemboursement,
   MESSAGES_PAR_PAGE,
   meilleursCreneaux,
+  ordonnerElements,
   partsEgales,
   type Profil,
   type Proposition,
@@ -120,10 +121,12 @@ export interface ApiSimulee {
   disponibilitesRecues: [string, AjoutDisponibilite][];
   /** Retraits reçus par DELETE /groupes/:id/disponibilites/:disponibiliteId : [groupeId, disponibiliteId]. */
   disponibilitesRetirees: [string, string][];
-  /** Éléments de la liste commune de chaque groupe, du plus ancien au plus récent. */
+  /** Éléments de la liste commune de chaque groupe, dans l'ordre d'ajout (GET les ordonne). */
   elementsListe: Map<string, ElementListe[]>;
   /** Réponse imposée à POST /groupes/:id/liste/elements (ex. 409 LISTE_PLEINE) ; sinon 201. */
   refusAjoutElement?: { statut: number; code: string; message: string };
+  /** Refus imposé aux coches d'élément de liste (sinon 200, ou 404 s'il n'existe pas). */
+  refusCocheElement?: { statut: number; code: string; message: string };
   /** Refus imposé au prochain retrait d'élément de liste (sinon 204, ou 404 s'il n'existe pas). */
   refusRetraitElement?: { statut: number; code: string; message: string };
   /** Photos de la galerie de chaque groupe, les plus récentes d'abord (T07.1). */
@@ -181,6 +184,7 @@ export function simulerApi(): ApiSimulee {
     messagerieEnPanne: false as ApiSimulee['messagerieEnPanne'],
     refusAjoutElement: undefined as ApiSimulee['refusAjoutElement'],
     refusRetraitElement: undefined as ApiSimulee['refusRetraitElement'],
+    refusCocheElement: undefined as ApiSimulee['refusCocheElement'],
     refusAjoutPhoto: undefined as ApiSimulee['refusAjoutPhoto'],
   };
   const photosGalerie: ApiSimulee['photosGalerie'] = new Map();
@@ -651,7 +655,7 @@ export function simulerApi(): ApiSimulee {
               id: `liste-${groupeId}`,
               groupeId,
               creeLe: '2026-04-01T08:00:00.000Z',
-              elements: [...(elementsListe.get(groupeId) ?? [])],
+              elements: ordonnerElements(elementsListe.get(groupeId) ?? []),
             }),
           );
         }
@@ -669,9 +673,39 @@ export function simulerApi(): ApiSimulee {
             id: `element-${String(existants.length + 1)}`,
             libelle,
             creeLe: '2026-04-01T09:00:00.000Z',
+            fait: false,
+            faitPar: null,
           };
           elementsListe.set(groupeId, [...existants, element]);
           return Promise.resolve(reponse(201, element));
+        }
+        const cocheElement = /^\/groupes\/([^/]+)\/liste\/elements\/([^/]+)$/.exec(chemin);
+        if (cocheElement && init?.method === 'PATCH') {
+          const [, groupeId = '', elementId] = cocheElement;
+          const membre = membres.get(groupeId)?.find((m) => m.utilisateurId === ID_MOI);
+          if (!membre) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const refus = etat.refusCocheElement;
+          if (refus) return Promise.resolve(erreur(refus.statut, refus.code, refus.message));
+          const { fait } = JSON.parse(init.body as string) as { fait: boolean };
+          const existants = elementsListe.get(groupeId) ?? [];
+          const vise = existants.find((e) => e.id === elementId);
+          if (!vise) {
+            return Promise.resolve(
+              erreur(404, 'ELEMENT_INTROUVABLE', 'Cet élément n’est plus dans la liste.'),
+            );
+          }
+          const coche: ElementListe = {
+            ...vise,
+            fait,
+            faitPar: fait ? { utilisateurId: ID_MOI, pseudo: membre.pseudo } : null,
+          };
+          elementsListe.set(
+            groupeId,
+            existants.map((e) => (e.id === elementId ? coche : e)),
+          );
+          return Promise.resolve(reponse(200, coche));
         }
         const retraitElement = /^\/groupes\/([^/]+)\/liste\/elements\/([^/]+)$/.exec(chemin);
         if (retraitElement && init?.method === 'DELETE') {
@@ -1126,6 +1160,12 @@ export function simulerApi(): ApiSimulee {
     },
     set refusAjoutElement(valeur) {
       etat.refusAjoutElement = valeur;
+    },
+    get refusCocheElement() {
+      return etat.refusCocheElement;
+    },
+    set refusCocheElement(valeur) {
+      etat.refusCocheElement = valeur;
     },
     get refusRetraitElement() {
       return etat.refusRetraitElement;

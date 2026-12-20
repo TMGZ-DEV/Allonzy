@@ -12,6 +12,7 @@ import { Bouton, ChampSaisie, ElementListe, Ecran, EtatVide, Texte } from '../..
 import {
   EtatRequete,
   useAjouterElement,
+  useCocherElement,
   useListeCommune,
   useRetirerElement,
   useTirerPourRafraichir,
@@ -20,8 +21,8 @@ import { useSalonGroupe } from '../../../temps-reel';
 
 /**
  * Liste commune du groupe (T06.3) : la même pour tous ses membres, ouverte depuis l'onglet Plus.
- * Champ d'ajout en tête (T06.1), « Retirer » sur chaque élément (T06.2) ; les changements des
- * autres membres arrivent par le temps réel.
+ * Champ d'ajout en tête (T06.1), « Retirer » sur chaque élément (T06.2), appui sur la ligne pour
+ * cocher (T06.5) ; les changements des autres membres arrivent par le temps réel.
  */
 export default function EcranListeCommune() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -59,17 +60,19 @@ export default function EcranListeCommune() {
 }
 
 /**
- * Éléments de la liste, chacun avec son action « Retirer », sans confirmation : un élément se
- * rajoute en un geste. L'appui sur la ligne reste libre pour cocher (T06.5).
+ * Éléments de la liste, déjà dans l'ordre de l'API (cochés en bas). Appui sur la ligne : coche ou
+ * décoche (T06.5), avec le pseudo de qui l'a coché. « Retirer », sans confirmation : un élément
+ * se rajoute en un geste.
  */
 function Elements({ groupeId, elements }: { groupeId: string; elements: ElementDeListe[] }) {
   const retrait = useRetirerElement(groupeId);
+  const coche = useCocherElement(groupeId);
   const [erreur, setErreur] = useState<string>();
 
-  async function retirer(elementId: string) {
+  async function agir(action: () => Promise<unknown>) {
     setErreur(undefined);
     try {
-      await retrait.mutateAsync(elementId);
+      await action();
     } catch (err) {
       setErreur(
         err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
@@ -85,12 +88,21 @@ function Elements({ groupeId, elements }: { groupeId: string; elements: ElementD
         </Texte>
       ) : null}
       {elements.map((e) => {
-        // Un retrait à la fois : `variables` ne garde que le dernier élément visé.
-        const enCours = retrait.isPending;
+        // Une action à la fois (retrait ou coche) : pas de coche d'un élément en cours de retrait.
+        const enCours = retrait.isPending || coche.isPending;
         return (
           <ElementListe
             key={e.id}
             titre={e.libelle}
+            sousTitre={e.fait ? `Coché par ${e.faitPar?.pseudo ?? 'un ancien membre'}` : undefined}
+            coche={e.fait}
+            // shortcut: coche en texte, comme le choix des participants d'une dépense, en
+            // attendant les icônes Lucide.
+            gauche={<Texte variante="corpsFort">{e.fait ? '✓' : '○'}</Texte>}
+            onPress={() => {
+              if (enCours) return;
+              void agir(() => coche.mutateAsync({ elementId: e.id, fait: !e.fait }));
+            }}
             droite={
               <Pressable
                 accessibilityRole="button"
@@ -99,7 +111,7 @@ function Elements({ groupeId, elements }: { groupeId: string; elements: ElementD
                 disabled={enCours}
                 hitSlop={12}
                 onPress={() => {
-                  void retirer(e.id);
+                  void agir(() => retrait.mutateAsync(e.id));
                 }}
               >
                 <Texte variante="corpsFort" couleur={enCours ? 'texteSecondaire' : 'erreur'}>
