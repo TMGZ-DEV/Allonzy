@@ -396,6 +396,14 @@ export class ClientApi {
     });
   }
 
+  /** Retire une activité du calendrier (T08.2). Réservé à son auteur et à l'administrateur du groupe. */
+  supprimerActivite(groupeId: string, activiteId: string): Promise<void> {
+    return this.requete<undefined>(
+      `/groupes/${encodeURIComponent(groupeId)}/activites/${encodeURIComponent(activiteId)}`,
+      { methode: 'DELETE', authentifie: true },
+    );
+  }
+
   /** Propositions d'activité du groupe, la plus récente d'abord. Réservé aux membres. */
   propositions(groupeId: string): Promise<ListePropositions> {
     return this.requete<ListePropositions>(

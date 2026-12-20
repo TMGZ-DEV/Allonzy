@@ -118,6 +118,8 @@ export interface ApiSimulee {
   depotsPhotos: { url: string; type: string; taille: number }[];
   /** Refus imposé à chaque POST /groupes/:id/photos (ex. 400 PHOTO_INVALIDE) ; sinon 201. */
   refusAjoutPhoto?: { statut: number; code: string; message: string };
+  /** Retraits reçus par DELETE /groupes/:id/activites/:activiteId : [groupeId, activiteId]. */
+  activitesSupprimees: [string, string][];
   /** Suppressions reçues par DELETE /groupes/:id/propositions/:propositionId : [groupeId, propositionId]. */
   propositionsSupprimees: [string, string][];
   /**
@@ -187,6 +189,7 @@ export function simulerApi(): ApiSimulee {
   const activites: ApiSimulee['activites'] = new Map();
   const activitesRecues: ApiSimulee['activitesRecues'] = [];
   const propositionsSupprimees: ApiSimulee['propositionsSupprimees'] = [];
+  const activitesSupprimees: ApiSimulee['activitesSupprimees'] = [];
   const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
   const suppressions: string[] = [];
   /** Dépense telle que l'API la renverrait pour ce corps, modifiable par son auteur. */
@@ -678,12 +681,40 @@ export function simulerApi(): ApiSimulee {
             description: recu.description ?? null,
             auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
             creeLe: new Date().toISOString(),
+            peutSupprimer: true,
           };
           const triees = [...(activites.get(groupeId) ?? []), creee].sort((x, y) =>
             `${x.date} ${x.heure}`.localeCompare(`${y.date} ${y.heure}`),
           );
           activites.set(groupeId, triees);
           return Promise.resolve(reponse(201, creee));
+        }
+        const retraitActivite = /^\/groupes\/([^/]+)\/activites\/([^/]+)$/.exec(chemin);
+        if (retraitActivite && init?.method === 'DELETE') {
+          const groupeId = retraitActivite[1] ?? '';
+          const activiteId = retraitActivite[2] ?? '';
+          const liste = activites.get(groupeId) ?? [];
+          const visee = liste.find((a) => a.id === activiteId);
+          if (!visee) {
+            return Promise.resolve(
+              erreur(404, 'ACTIVITE_INTROUVABLE', 'Cette activité n’est plus au calendrier.'),
+            );
+          }
+          if (!visee.peutSupprimer) {
+            return Promise.resolve(
+              erreur(
+                403,
+                'ACTIVITE_NON_SUPPRIMABLE',
+                'Seul l’auteur de l’activité ou l’administrateur peut la retirer.',
+              ),
+            );
+          }
+          activitesSupprimees.push([groupeId, activiteId]);
+          activites.set(
+            groupeId,
+            liste.filter((a) => a.id !== activiteId),
+          );
+          return Promise.resolve(reponse(204));
         }
         const demandePropositions = /^\/groupes\/([^/]+)\/propositions$/.exec(chemin);
         if (demandePropositions) {
@@ -963,6 +994,7 @@ export function simulerApi(): ApiSimulee {
       etat.refusRetraitElement = valeur;
     },
     propositionsSupprimees,
+    activitesSupprimees,
     photosGalerie,
     depotsPhotos,
     get refusAjoutPhoto() {

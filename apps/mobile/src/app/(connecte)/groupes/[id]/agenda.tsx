@@ -10,6 +10,7 @@ import {
   useActivites,
   useMoi,
   usePropositions,
+  useSupprimerActivite,
   useSupprimerProposition,
   useTirerPourRafraichir,
 } from '../../../../donnees';
@@ -24,7 +25,8 @@ const VUES = [
 /**
  * Onglet Agenda du groupe, en deux vues : les propositions d'activité des membres (T05.1), la plus
  * récente d'abord avec le nom de son auteur, supprimable par lui ou l'administrateur (T05.2) et
- * ajoutable au calendrier, et le calendrier commun (T08.1), regroupé par jour.
+ * ajoutable au calendrier, et le calendrier commun (T08.1), regroupé par jour, dont chaque activité
+ * peut être retirée par son auteur ou l'administrateur (T08.2).
  */
 export default function OngletAgenda() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -57,7 +59,7 @@ export default function OngletAgenda() {
               <>
                 <Bouton libelle="Ajouter une activité" onPress={ajouterActivite} />
                 {parJour(liste).map(([jour, duJour]) => (
-                  <JourCalendrier key={jour} jour={jour} activites={duJour} />
+                  <JourCalendrier key={jour} groupeId={id} jour={jour} activites={duJour} />
                 ))}
               </>
             )
@@ -99,8 +101,17 @@ function parJour(activites: Activite[]): [string, Activite[]][] {
 }
 
 /** Un jour du calendrier : sa date, puis chaque activité avec son heure, son lieu et son auteur. */
-function JourCalendrier({ jour, activites }: { jour: string; activites: Activite[] }) {
+function JourCalendrier({
+  groupeId,
+  jour,
+  activites,
+}: {
+  groupeId: string;
+  jour: string;
+  activites: Activite[];
+}) {
   const moiId = useMoi().data?.id;
+  const retrait = useSupprimerActivite(groupeId);
   return (
     <>
       <Texte variante="titreSection">{jourCalendrier(jour)}</Texte>
@@ -116,8 +127,94 @@ function JourCalendrier({ jour, activites }: { jour: string; activites: Activite
           <Texte variante="legende" couleur="texteSecondaire">
             {`Ajoutée par ${a.auteur.utilisateurId === moiId ? 'toi' : a.auteur.pseudo}`}
           </Texte>
+          <SuppressionConfirmee
+            autorisee={a.peutSupprimer}
+            libelle="Retirer"
+            question="Retirer cette activité du calendrier ?"
+            consequence="Elle disparaîtra du calendrier de tout le groupe."
+            confirmer="Oui, retirer"
+            chargement={retrait.isPending && retrait.variables === a.id}
+            supprimer={() => retrait.mutateAsync(a.id)}
+          />
         </Carte>
       ))}
+    </>
+  );
+}
+
+/**
+ * Bouton de suppression demandant confirmation dans la carte, affiché seulement si le lecteur en a
+ * le droit ; un échec (déjà supprimé, droit perdu) est affiché sous le bouton.
+ */
+function SuppressionConfirmee({
+  autorisee,
+  libelle,
+  question,
+  consequence,
+  confirmer,
+  chargement,
+  supprimer,
+}: {
+  autorisee: boolean;
+  libelle: string;
+  question: string;
+  consequence: string;
+  confirmer: string;
+  chargement: boolean;
+  supprimer: () => Promise<void>;
+}) {
+  const [confirmation, setConfirmation] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  async function valider() {
+    setErreur(null);
+    try {
+      await supprimer();
+    } catch (err) {
+      setConfirmation(false);
+      setErreur(
+        err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
+      );
+    }
+  }
+
+  return (
+    <>
+      {autorisee ? (
+        confirmation ? (
+          <>
+            <Texte variante="corpsFort">{question}</Texte>
+            <Texte couleur="texteSecondaire">{consequence}</Texte>
+            <Bouton
+              libelle={confirmer}
+              chargement={chargement}
+              onPress={() => {
+                void valider();
+              }}
+            />
+            <Bouton
+              libelle="Annuler"
+              variante="contour"
+              onPress={() => {
+                setConfirmation(false);
+              }}
+            />
+          </>
+        ) : (
+          <Bouton
+            libelle={libelle}
+            variante="contour"
+            onPress={() => {
+              setConfirmation(true);
+            }}
+          />
+        )
+      ) : null}
+      {erreur ? (
+        <Texte couleur="erreur" accessibilityRole="alert">
+          {erreur}
+        </Texte>
+      ) : null}
     </>
   );
 }
@@ -139,20 +236,6 @@ function CarteProposition({
   const auteur = p.auteur.utilisateurId === moiId ? 'toi' : p.auteur.pseudo;
   const { mutateAsync: supprimerProposition, isPending: suppression } =
     useSupprimerProposition(groupeId);
-  const [confirmation, setConfirmation] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
-
-  async function supprimer() {
-    setErreur(null);
-    try {
-      await supprimerProposition(p.id);
-    } catch (err) {
-      setConfirmation(false);
-      setErreur(
-        err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
-      );
-    }
-  }
 
   return (
     <Carte>
@@ -176,41 +259,15 @@ function CarteProposition({
           });
         }}
       />
-      {p.peutSupprimer ? (
-        confirmation ? (
-          <>
-            <Texte variante="corpsFort">Supprimer cette proposition ?</Texte>
-            <Texte couleur="texteSecondaire">Elle disparaîtra pour tout le groupe.</Texte>
-            <Bouton
-              libelle="Oui, supprimer"
-              chargement={suppression}
-              onPress={() => {
-                void supprimer();
-              }}
-            />
-            <Bouton
-              libelle="Annuler"
-              variante="contour"
-              onPress={() => {
-                setConfirmation(false);
-              }}
-            />
-          </>
-        ) : (
-          <Bouton
-            libelle="Supprimer"
-            variante="contour"
-            onPress={() => {
-              setConfirmation(true);
-            }}
-          />
-        )
-      ) : null}
-      {erreur ? (
-        <Texte couleur="erreur" accessibilityRole="alert">
-          {erreur}
-        </Texte>
-      ) : null}
+      <SuppressionConfirmee
+        autorisee={p.peutSupprimer}
+        libelle="Supprimer"
+        question="Supprimer cette proposition ?"
+        consequence="Elle disparaîtra pour tout le groupe."
+        confirmer="Oui, supprimer"
+        chargement={suppression}
+        supprimer={() => supprimerProposition(p.id)}
+      />
     </Carte>
   );
 }

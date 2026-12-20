@@ -1,4 +1,4 @@
-// Calendrier commun (T08.1) dans l'onglet Agenda du groupe : vraies routes, API simulée.
+// Calendrier commun (T08.1, T08.2) dans l'onglet Agenda du groupe : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
@@ -54,6 +54,7 @@ describe('Calendrier commun', () => {
       description: null,
       auteur: { utilisateurId: SAM, pseudo: 'sam' },
       creeLe: '2026-12-01T10:00:00.000Z',
+      peutSupprimer: true,
     });
     api.activites.set('groupe-1', [
       activite('a-1', '2027-04-03', '10:00', 'Musée Ghibli'),
@@ -155,5 +156,55 @@ describe('Calendrier commun', () => {
     await fireEvent.changeText(screen.getByLabelText('Heure'), '21:00');
     await fireEvent.press(screen.getByText('Ajouter au calendrier'));
     expect(await screen.findByText('Tu n’as pas accès à ce groupe.')).toBeTruthy();
+  });
+
+  describe('retrait d’une activité', () => {
+    const activite = (id: string, titre: string, peutSupprimer: boolean) => ({
+      id,
+      titre,
+      date: '2027-04-03',
+      heure: '10:00',
+      lieu: null,
+      description: null,
+      auteur: { utilisateurId: SAM, pseudo: 'sam' },
+      creeLe: '2026-12-01T10:00:00.000Z',
+      peutSupprimer,
+    });
+
+    it('demande une confirmation, puis retire l’activité du calendrier', async () => {
+      api.activites.set('groupe-1', [activite('a-1', 'Musée Ghibli', true)]);
+      await ouvrirCalendrier();
+      await fireEvent.press(await screen.findByText('Retirer'));
+      expect(screen.getByText('Retirer cette activité du calendrier ?')).toBeTruthy();
+      expect(api.activitesSupprimees).toEqual([]);
+
+      await fireEvent.press(screen.getByText('Annuler'));
+      expect(screen.queryByText('Retirer cette activité du calendrier ?')).toBeNull();
+      expect(api.activitesSupprimees).toEqual([]);
+
+      await fireEvent.press(screen.getByText('Retirer'));
+      await fireEvent.press(screen.getByText('Oui, retirer'));
+      expect(await screen.findByText('Calendrier vide')).toBeTruthy();
+      expect(api.activitesSupprimees).toEqual([['groupe-1', 'a-1']]);
+    });
+
+    it('ne propose le retrait qu’à qui en a le droit', async () => {
+      api.activites.set('groupe-1', [activite('a-1', 'Izakaya', false)]);
+      await ouvrirCalendrier();
+      expect(await screen.findByText('10:00 · Izakaya')).toBeTruthy();
+      expect(screen.queryByText('Retirer')).toBeNull();
+    });
+
+    it('affiche l’erreur et relit le calendrier si l’activité a déjà été retirée', async () => {
+      api.activites.set('groupe-1', [activite('a-1', 'Onsen', true)]);
+      await ouvrirCalendrier();
+      await fireEvent.press(await screen.findByText('Retirer'));
+      api.activites.set('groupe-1', []);
+      await fireEvent.press(screen.getByText('Oui, retirer'));
+      expect(await screen.findByText('Calendrier vide')).toBeTruthy();
+      await waitFor(() => {
+        expect(api.activitesSupprimees).toEqual([]);
+      });
+    });
   });
 });
