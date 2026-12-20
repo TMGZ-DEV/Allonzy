@@ -218,9 +218,10 @@ export class ServiceProfil {
     }
     const { effacerPhotoGalerie } = this.options;
     if (effacerPhotoGalerie) {
-      await Promise.all(
-        photosGalerie.map((p) => effacerPhotoGalerie(p.groupeId, p.cle).catch(() => undefined)),
-      );
+      // Une à une : pas de rafale de requêtes vers Garage pour un groupe très fourni.
+      for (const p of photosGalerie) {
+        await effacerPhotoGalerie(p.groupeId, p.cle).catch(() => undefined);
+      }
     }
   }
 

@@ -322,7 +322,7 @@ model ElementListe {
 model Photo {
   id       String   @id @default(uuid()) @db.Uuid
   groupeId String   @db.Uuid
-  /// Auteur ; compte supprimé (T01.2) : la photo reste au groupe, comme ses messages.
+  /// Auteur ; compte supprimé (T01.2) : ses photos sont effacées (base et Garage).
   auteurId String   @db.Uuid
   cle      String   @unique @db.VarChar(200)
   type     String   @db.VarChar(20)

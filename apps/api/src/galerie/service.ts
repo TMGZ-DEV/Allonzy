@@ -5,14 +5,25 @@ import {
   type Galerie,
   type PhotoGalerie,
   PHOTOS_GALERIE_MAX,
+  PHOTOS_GROUPE_MAX,
 } from '@allonzy/shared';
 
-import type { PrismaClient } from '../base';
+import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
 import type { StockagePhotos } from '../photos/stockage';
 
 /** Ce que la galerie utilise du stockage : simulé dans les tests. */
-export type StockageGalerie = Pick<StockagePhotos, 'preparerEnvoi' | 'validerEnvoi' | 'urlLecture'>;
+export type StockageGalerie = Pick<
+  StockagePhotos,
+  'preparerEnvoi' | 'validerEnvoi' | 'urlLecture' | 'supprimer'
+>;
+
+const galeriePleine = () =>
+  new ErreurApi(
+    409,
+    'GALERIE_PLEINE',
+    `La galerie compte déjà ${String(PHOTOS_GROUPE_MAX)} photos.`,
+  );
 
 /** Rappels après un ajout, pour prévenir les autres membres en temps réel. */
 export interface EvenementsGalerie {
@@ -46,6 +57,9 @@ export class ServiceGalerie {
   /** Une URL d'envoi par photo annoncée, dans le même ordre. */
   async preparerEnvois(groupeId: string, { photos }: DemandeEnvoisGalerie): Promise<EnvoisGalerie> {
     const stockage = this.exigerStockage();
+    // Pas d'URL d'envoi au-delà de la borne : rien ne peut être déposé pour une galerie pleine.
+    const nombre = await this.prisma.photo.count({ where: { groupeId } });
+    if (nombre + photos.length > PHOTOS_GROUPE_MAX) throw galeriePleine();
     const envois = await Promise.all(photos.map((p) => stockage.preparerEnvoi(groupeId, p)));
     return { envois };
   }
@@ -58,10 +72,28 @@ export class ServiceGalerie {
   ): Promise<PhotoGalerie> {
     const stockage = this.exigerStockage();
     const valide = await stockage.validerEnvoi(groupeId, cle);
-    const photo = await this.prisma.photo.create({
-      data: { groupeId, auteurId, cle: valide.cle, type: valide.type, taille: valide.taille },
-      select: { id: true, cle: true, creeLe: true },
-    });
+    let photo;
+    try {
+      // Verrou sur la ligne du groupe : deux ajouts simultanés comptent l'un après l'autre.
+      photo = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Groupe" WHERE "id" = ${groupeId}::uuid FOR UPDATE`;
+        if ((await tx.photo.count({ where: { groupeId } })) >= PHOTOS_GROUPE_MAX) {
+          throw galeriePleine();
+        }
+        return tx.photo.create({
+          data: { groupeId, auteurId, cle: valide.cle, type: valide.type, taille: valide.taille },
+          select: { id: true, cle: true, creeLe: true },
+        });
+      });
+    } catch (err) {
+      // Même clé validée deux fois en même temps : le fichier appartient à la première photo.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ErreurApi(409, 'PHOTO_DEJA_AJOUTEE', 'Cette photo est déjà dans la galerie.');
+      }
+      // Photo refusée après la copie : le fichier n'est référencé nulle part, il est effacé.
+      await stockage.supprimer(groupeId, valide.cle).catch(() => undefined);
+      throw err;
+    }
     this.evenements.surGalerieModifiee?.(groupeId);
     return this.versPhoto(stockage, groupeId, photo);
   }

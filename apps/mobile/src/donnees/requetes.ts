@@ -8,6 +8,8 @@ import {
   type CreationProfil,
   type CreationProposition,
   type EnvoiMessage,
+  type EnvoiPhoto,
+  PHOTO_TAILLE_MAX,
   type ListeCommune,
   type ListeMessages,
   type Message,
@@ -28,7 +30,7 @@ import {
 import { useCallback, useState } from 'react';
 
 import { ErreurClientApi } from '../api';
-import { convertirEnJpeg, lireFichier, type Refus } from '../galerie/preparation';
+import { convertirEnJpeg, lireFichier, MESSAGE_TAILLE, type Refus } from '../galerie/preparation';
 import { useSession } from '../session/session';
 import { cles } from './cles';
 
@@ -508,23 +510,39 @@ export function useAjouterPhotos(groupeId: string) {
       const refus: Refus[] = [];
       const fichiers: { nom: string; contenu: Blob }[] = [];
       for (const photo of photos) {
+        let contenu: Blob;
         try {
-          fichiers.push({
-            nom: photo.nom,
-            contenu: await lireFichier(await convertirEnJpeg(photo.uri)),
-          });
+          contenu = await lireFichier(await convertirEnJpeg(photo.uri));
         } catch {
           refus.push({ nom: photo.nom, message: 'photo illisible.' });
+          continue;
         }
+        // Le ré-encodage peut faire grossir un fichier proche de la limite : contrôle après coup.
+        if (contenu.size > PHOTO_TAILLE_MAX)
+          refus.push({ nom: photo.nom, message: MESSAGE_TAILLE });
+        else fichiers.push({ nom: photo.nom, contenu });
       }
       if (fichiers.length === 0) return { ajoutees: 0, refus };
-      const { envois } = await api.preparerEnvoisGalerie(groupeId, {
-        photos: fichiers.map((f) => ({ type: 'image/jpeg', taille: f.contenu.size })),
-      });
+      let envois: EnvoiPhoto[];
+      try {
+        ({ envois } = await api.preparerEnvoisGalerie(groupeId, {
+          photos: fichiers.map((f) => ({ type: 'image/jpeg', taille: f.contenu.size })),
+        }));
+      } catch (err) {
+        // Aucune URL d'envoi : chaque photo restante est refusée avec la raison donnée par l'API.
+        const message = messageDe(err);
+        return {
+          ajoutees: 0,
+          refus: [...refus, ...fichiers.map((f) => ({ nom: f.nom, message }))],
+        };
+      }
       let ajoutees = 0;
       for (const [i, fichier] of fichiers.entries()) {
         const envoi = envois[i];
-        if (!envoi) break;
+        if (!envoi) {
+          refus.push({ nom: fichier.nom, message: 'envoi non préparé. Réessaie.' });
+          continue;
+        }
         try {
           await api.deposerPhoto(envoi.url, 'image/jpeg', fichier.contenu);
           await api.ajouterPhotoGalerie(groupeId, { cle: envoi.cle });

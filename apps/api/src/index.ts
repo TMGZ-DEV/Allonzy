@@ -139,6 +139,12 @@ try {
         surMembreRetire: (groupeId, id) => {
           if (tempsReel.io) retirerDuGroupe(tempsReel.io, groupeId, id);
         },
+        effacerPhotoGalerie: stockage
+          ? (groupeId, cle) =>
+              stockage.supprimer(groupeId, cle).catch((err: unknown) => {
+                logger.error({ err, groupeId }, 'photo de galerie non effacée');
+              })
+          : undefined,
       });
       api.use('/groupes', routesGroupes(groupes, prisma, jetonsAcces));
       api.use(routesDepenses(new ServiceDepenses(prisma), prisma, jetonsAcces));

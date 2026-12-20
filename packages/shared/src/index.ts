@@ -149,6 +149,7 @@ export {
   PHOTO_TAILLE_MAX,
   type PhotoGalerie,
   PHOTOS_GALERIE_MAX,
+  PHOTOS_GROUPE_MAX,
   PHOTOS_PAR_ENVOI,
   schemaAjoutPhotoGalerie,
   schemaDemandeEnvoiPhoto,

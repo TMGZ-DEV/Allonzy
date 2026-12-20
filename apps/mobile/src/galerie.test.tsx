@@ -42,6 +42,7 @@ jest.mock('expo-image-picker', () => ({
 
 // Conversion et lecture du fichier simulées : le JPEG converti pèse 1 234 octets.
 const mockConversions: string[] = [];
+let mockTaille = 1234;
 jest.mock('./galerie/preparation', () => {
   const vrai = jest.requireActual<typeof Preparation>('./galerie/preparation');
   return {
@@ -50,7 +51,7 @@ jest.mock('./galerie/preparation', () => {
       mockConversions.push(uri);
       return Promise.resolve(`${uri}.converti.jpg`);
     },
-    lireFichier: () => Promise.resolve({ size: 1234 } as Blob),
+    lireFichier: () => Promise.resolve({ size: mockTaille } as Blob),
   };
 });
 
@@ -78,6 +79,7 @@ beforeEach(async () => {
   api = simulerApi();
   global.fetch = api.fetch;
   mockConversions.length = 0;
+  mockTaille = 1234;
   mockSelection = { canceled: true, assets: null };
   await SecureStore.setItemAsync('allonzy.jetonRafraichissement', 'rafraichissement-0');
   api.jetonsValides.add('rafraichissement-0');
@@ -156,6 +158,15 @@ describe('Galerie photo', () => {
     await renderRouter(routes, { initialUrl: '/galerie/groupe-1' });
     await fireEvent.press(await screen.findByText('Ajouter des photos'));
     expect(await screen.findByText('Choisis 10 photos au plus par envoi.')).toBeTruthy();
+    expect(api.appels().some((c) => c.endsWith('/photos/envois'))).toBe(false);
+  });
+
+  it('refuse une photo devenue trop lourde après conversion, sans rien envoyer', async () => {
+    mockTaille = 10 * 1024 * 1024 + 1;
+    mockSelection = { canceled: false, assets: [photo('lourde.jpg')] };
+    await renderRouter(routes, { initialUrl: '/galerie/groupe-1' });
+    await fireEvent.press(await screen.findByText('Ajouter des photos'));
+    expect(await screen.findByText('lourde.jpg : photo de plus de 10 Mo.')).toBeTruthy();
     expect(api.appels().some((c) => c.endsWith('/photos/envois'))).toBe(false);
   });
 

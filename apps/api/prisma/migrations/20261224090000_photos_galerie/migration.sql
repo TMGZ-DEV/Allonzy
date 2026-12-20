@@ -1,4 +1,4 @@
--- Photos de la galerie d'un groupe (T07.1, #33) : supprimées avec leur groupe, auteur conservé.
+-- Photos de la galerie d'un groupe (T07.1, #33) : supprimées avec leur groupe ou le compte de l'auteur.
 -- CreateTable
 CREATE TABLE "Photo" (
     "id" UUID NOT NULL,

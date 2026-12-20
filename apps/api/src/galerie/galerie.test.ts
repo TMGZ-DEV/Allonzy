@@ -2,7 +2,12 @@
 // Le stockage Garage est simulé ; ses contrôles réels sont testés dans photos/stockage.test.ts.
 import { randomUUID } from 'node:crypto';
 
-import { type EnvoisGalerie, type Galerie, type PhotoGalerie } from '@allonzy/shared';
+import {
+  type EnvoisGalerie,
+  type Galerie,
+  type PhotoGalerie,
+  PHOTOS_GROUPE_MAX,
+} from '@allonzy/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -41,6 +46,7 @@ const stockage: StockageGalerie = {
     const nouvelle = cle.replace(/^envois\//, 'groupes/');
     return Promise.resolve({ cle: nouvelle, type: 'image/jpeg' as const, taille: 1234 });
   }),
+  supprimer: vi.fn(() => Promise.resolve()),
   urlLecture: vi.fn((_groupeId: string, cle: string) =>
     Promise.resolve({ url: `https://s3.test/get/${cle}`, expireLe: EXPIRE }),
   ),
@@ -208,6 +214,51 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
 
     expect((await valider(admin.jeton, g, {})).status).toBe(400);
     expect((await valider(admin.jeton, g, { cle: 'x', groupeId: g })).status).toBe(400);
+  });
+
+  it('refuse une clé déjà ajoutée (409) sans effacer le fichier de la première photo', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const cle = `envois/${g}/${randomUUID()}.jpg`;
+    expect((await valider(admin.jeton, g, { cle })).status).toBe(201);
+    vi.mocked(stockage.supprimer).mockClear();
+    const doublon = await valider(admin.jeton, g, { cle });
+    expect(doublon.status).toBe(409);
+    expect(code(doublon)).toBe('PHOTO_DEJA_AJOUTEE');
+    expect(stockage.supprimer).not.toHaveBeenCalled();
+    expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(1);
+  });
+
+  it('refuse les envois au-delà de 1000 photos par groupe et efface le fichier refusé', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    await prisma.photo.createMany({
+      data: Array.from({ length: PHOTOS_GROUPE_MAX - 1 }, () => ({
+        groupeId: g,
+        auteurId: admin.id,
+        cle: `groupes/${g}/${randomUUID()}.jpg`,
+        type: 'image/jpeg',
+        taille: 10,
+      })),
+    });
+    const deux = await demander(admin.jeton, g, {
+      photos: [
+        { type: 'image/jpeg', taille: 10 },
+        { type: 'image/jpeg', taille: 10 },
+      ],
+    });
+    expect(deux.status).toBe(409);
+    expect(code(deux)).toBe('GALERIE_PLEINE');
+    const une = await demander(admin.jeton, g, { photos: [{ type: 'image/jpeg', taille: 10 }] });
+    expect(une.status).toBe(201);
+    const { envois } = une.body as EnvoisGalerie;
+    // Une seconde clé validée alors que la galerie s'est remplie entre-temps : refusée, effacée.
+    expect((await valider(admin.jeton, g, { cle: envois[0]?.cle })).status).toBe(201);
+    vi.mocked(stockage.supprimer).mockClear();
+    const tard = await valider(admin.jeton, g, { cle: `envois/${g}/${randomUUID()}.jpg` });
+    expect(code(tard)).toBe('GALERIE_PLEINE');
+    expect(stockage.supprimer).toHaveBeenCalledTimes(1);
+    expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(PHOTOS_GROUPE_MAX);
   });
 
   it('réserve la galerie aux membres actifs du groupe', async () => {

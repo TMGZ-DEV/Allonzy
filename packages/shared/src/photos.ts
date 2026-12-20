@@ -10,6 +10,8 @@ export type TypePhoto = (typeof TYPES_PHOTO)[number];
 export const PHOTO_TAILLE_MAX = 10 * 1024 * 1024;
 /** Photos au plus par envoi dans la galerie (T07.1). */
 export const PHOTOS_PAR_ENVOI = 10;
+/** Photos au plus dans la galerie d'un groupe : borne le stockage occupé par un groupe. */
+export const PHOTOS_GROUPE_MAX = 1000;
 /** Photos les plus récentes renvoyées par la galerie. */
 export const PHOTOS_GALERIE_MAX = 500;
 
