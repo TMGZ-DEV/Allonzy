@@ -1,6 +1,7 @@
 import {
   type AjoutPhotoGalerie,
   type DemandeEnvoisGalerie,
+  type DemandeTelechargement,
   type EnvoisGalerie,
   type Galerie,
   type PhotoGalerie,
@@ -11,12 +12,31 @@ import {
 import { Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
 import type { StockagePhotos } from '../photos/stockage';
+import { ecrireZip, type EntreeZip, tailleZip } from '../photos/zip';
 
 /** Ce que la galerie utilise du stockage : simulé dans les tests. */
 export type StockageGalerie = Pick<
   StockagePhotos,
-  'preparerEnvoi' | 'validerEnvoi' | 'urlLecture' | 'supprimer'
+  'preparerEnvoi' | 'validerEnvoi' | 'urlLecture' | 'supprimer' | 'lire'
 >;
+
+/**
+ * Fichier à télécharger (T07.5) : en-têtes connus d'avance, puis contenu écrit morceau par morceau
+ * par `envoyer` (qui lève une erreur si une photo n'a pas la taille enregistrée).
+ */
+export interface Telechargement {
+  nom: string;
+  type: string;
+  taille: number;
+  envoyer: (ecrire: (morceau: Uint8Array) => Promise<void>) => Promise<void>;
+}
+
+/** Nom d'une photo téléchargée : date d'ajout et rang dans la sélection, extension de la clé. */
+function nomFichier(photo: { type: string; creeLe: Date }, rang: number): string {
+  const extension = photo.type === 'image/png' ? 'png' : 'jpg';
+  const jour = photo.creeLe.toISOString().slice(0, 10);
+  return `allonzy-${jour}-${String(rang + 1).padStart(3, '0')}.${extension}`;
+}
 
 /** Champs lus pour renvoyer une photo : de l'auteur, seulement l'identifiant et le pseudo (T07.2). */
 const champsPhoto = {
@@ -124,6 +144,51 @@ export class ServiceGalerie {
       select: champsPhoto,
     });
     return { photos: await Promise.all(photos.map((p) => this.versPhoto(stockage, groupeId, p))) };
+  }
+
+  /**
+   * Photos sélectionnées, en qualité d'origine (T07.5) : une seule, le fichier lui-même ;
+   * plusieurs, une archive ZIP. Toutes doivent appartenir au groupe, sinon 404.
+   */
+  async telechargement(groupeId: string, { ids }: DemandeTelechargement): Promise<Telechargement> {
+    const stockage = this.exigerStockage();
+    const photos = await this.prisma.photo.findMany({
+      where: { groupeId, id: { in: ids } },
+      orderBy: [{ creeLe: 'desc' }, { id: 'desc' }],
+      select: { cle: true, type: true, taille: true, creeLe: true },
+    });
+    if (photos.length !== ids.length) {
+      throw new ErreurApi(404, 'NON_TROUVE', 'Photo introuvable.');
+    }
+    const entrees: EntreeZip[] = photos.map((photo, rang) => ({
+      nom: nomFichier(photo, rang),
+      taille: photo.taille,
+      date: photo.creeLe,
+      contenu: () => stockage.lire(groupeId, photo.cle),
+    }));
+    const [seule] = photos;
+    if (seule && photos.length === 1) {
+      return {
+        nom: nomFichier(seule, 0),
+        type: seule.type,
+        taille: seule.taille,
+        envoyer: async (ecrire) => {
+          let lus = 0;
+          for await (const morceau of await stockage.lire(groupeId, seule.cle)) {
+            lus += morceau.length;
+            if (lus > seule.taille) break;
+            await ecrire(morceau);
+          }
+          if (lus !== seule.taille) throw new Error('Taille de la photo inattendue.');
+        },
+      };
+    }
+    return {
+      nom: `allonzy-photos-${new Date().toISOString().slice(0, 10)}.zip`,
+      type: 'application/zip',
+      taille: tailleZip(entrees),
+      envoyer: (ecrire) => ecrireZip(entrees, ecrire),
+    };
   }
 
   private async versPhoto(

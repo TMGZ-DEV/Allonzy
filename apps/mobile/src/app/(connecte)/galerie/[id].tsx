@@ -1,5 +1,5 @@
 import type { PhotoGalerie } from '@allonzy/shared';
-import { PHOTOS_PAR_ENVOI } from '@allonzy/shared';
+import { PHOTOS_PAR_ENVOI, PHOTOS_TELECHARGEMENT_MAX } from '@allonzy/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -13,6 +13,7 @@ import {
   useAjouterPhotos,
   useGalerie,
   useMoi,
+  useTelechargerPhotos,
   useTirerPourRafraichir,
 } from '../../../donnees';
 import { trierSelection, type Refus } from '../../../galerie/preparation';
@@ -49,7 +50,7 @@ export default function EcranGalerie() {
               message="Partage ici les souvenirs du voyage : tout le groupe les verra."
             />
           ) : (
-            <Grille photos={photos} />
+            <Grille groupeId={id} photos={photos} />
           )
         }
       </EtatRequete>
@@ -65,16 +66,18 @@ function libelleSelection(nombre: number): string {
 
 /**
  * Grille de trois colonnes, la photo la plus récente en premier ; une photo touchée s'ouvre en grand.
- * Mode sélection (T07.3) : « Sélectionner » ou un appui long, puis chaque photo touchée se coche.
+ * Mode sélection (T07.3) : « Sélectionner » ou un appui long, puis chaque photo touchée se coche ;
+ * « Télécharger » enregistre les photos cochées sur le téléphone (T07.5).
  */
-function Grille({ photos }: { photos: PhotoGalerie[] }) {
+function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[] }) {
   const theme = useTheme();
   const [ouverteId, setOuverteId] = useState<string>();
   const [selection, setSelection] = useState<ReadonlySet<string>>();
   // Retrouvée par identifiant : la photo suit les rafraîchissements (nouvelle URL de lecture).
   const ouverte = photos.find((p) => p.id === ouverteId);
   // Une photo retirée entre-temps ne compte plus.
-  const nombreSelectionnees = selection ? photos.filter((p) => selection.has(p.id)).length : 0;
+  const selectionnees = selection ? photos.filter((p) => selection.has(p.id)) : [];
+  const nombreSelectionnees = selectionnees.length;
 
   function basculer(photoId: string) {
     setSelection((actuelle) => {
@@ -102,6 +105,9 @@ function Grille({ photos }: { photos: PhotoGalerie[] }) {
             {libelleSelection(nombreSelectionnees)}
           </Texte>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.espacements.s }}>
+            {nombreSelectionnees > 0 && (
+              <BoutonTelecharger groupeId={groupeId} photoIds={selectionnees.map((p) => p.id)} />
+            )}
             {nombreSelectionnees > 0 && (
               // T07.4 : vide la sélection sans quitter le mode sélection.
               <Bouton
@@ -214,6 +220,67 @@ function Grille({ photos }: { photos: PhotoGalerie[] }) {
         ) : null}
       </Modal>
     </>
+  );
+}
+
+/** Libellé de l'indicateur de progression du téléchargement (T07.5) ; taille inconnue : sans %. */
+function libelleProgression(fraction: number): string {
+  if (fraction <= 0) return 'Téléchargement…';
+  return `Téléchargement… ${String(Math.round(fraction * 100))} %`;
+}
+
+/**
+ * Télécharge les photos cochées (T07.5) : une seule arrive telle quelle, plusieurs dans une archive
+ * ZIP ; la feuille de partage du téléphone s'ouvre ensuite. Progression et erreur sous le bouton.
+ */
+function BoutonTelecharger({
+  groupeId,
+  photoIds,
+}: {
+  groupeId: string;
+  photoIds: readonly string[];
+}) {
+  const theme = useTheme();
+  const telechargement = useTelechargerPhotos(groupeId);
+  const [erreur, setErreur] = useState<string>();
+  const tropNombreuses = photoIds.length > PHOTOS_TELECHARGEMENT_MAX;
+
+  async function telecharger() {
+    if (telechargement.isPending || tropNombreuses) return;
+    setErreur(undefined);
+    try {
+      await telechargement.mutateAsync(photoIds);
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : 'Le téléchargement a échoué. Réessaie.');
+    }
+  }
+
+  return (
+    <View style={{ gap: theme.espacements.xs }}>
+      <Bouton
+        libelle="Télécharger"
+        chargement={telechargement.isPending}
+        desactive={tropNombreuses}
+        onPress={() => {
+          void telecharger();
+        }}
+      />
+      {telechargement.progression !== undefined ? (
+        <Texte variante="legende" couleur="texteSecondaire" accessibilityLiveRegion="polite">
+          {libelleProgression(telechargement.progression)}
+        </Texte>
+      ) : null}
+      {tropNombreuses ? (
+        <Texte variante="legende" couleur="erreur">
+          {`${String(PHOTOS_TELECHARGEMENT_MAX)} photos au plus par téléchargement.`}
+        </Texte>
+      ) : null}
+      {erreur ? (
+        <Texte variante="legende" couleur="erreur" accessibilityRole="alert">
+          {erreur}
+        </Texte>
+      ) : null}
+    </View>
   );
 }
 

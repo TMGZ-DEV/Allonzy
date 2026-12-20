@@ -1,6 +1,8 @@
 // Tests de la galerie photo d'un groupe (T07.1) sur la base de test (voir test/base-de-test.ts).
 // Le stockage Garage est simulé ; ses contrôles réels sont testés dans photos/stockage.test.ts.
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { PassThrough, Readable } from 'node:stream';
 
 import {
   type EnvoisGalerie,
@@ -18,6 +20,7 @@ import { type PrismaClient, RoleMembre } from '../base';
 import { type CorpsErreur, ErreurApi } from '../erreurs';
 import { creerJournal } from '../journal';
 import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
+import { lireZip, morceler } from '../test/lire-zip';
 import { routesGalerie } from './routes';
 import { ServiceGalerie, type StockageGalerie } from './service';
 
@@ -26,8 +29,22 @@ const SECRET = 'secret-de-test-'.padEnd(48, 'x');
 const code = (res: { body: unknown }) => (res.body as CorpsErreur).erreur.code;
 const EXPIRE = '2030-01-01T00:00:00.000Z';
 
-/** Stockage simulé : une clé d'envoi contenant « refus » joue un fichier refusé par Garage. */
+/** Contenu des photos déposées par les tests de téléchargement, par clé. */
+const fichiers = new Map<string, Buffer>();
+/** Flux retenus par les tests (téléchargement en cours), par clé : prioritaires sur `fichiers`. */
+const flux = new Map<string, PassThrough>();
+
+/**
+ * Stockage simulé : une clé d'envoi contenant « refus » joue un fichier refusé par Garage ; une clé
+ * absente de `fichiers` se lit comme un fichier de 5 octets (taille différente de celle en base).
+ */
 const stockage: StockageGalerie = {
+  lire: vi.fn((_groupeId: string, cle: string) => {
+    const retenu = flux.get(cle);
+    if (retenu) return Promise.resolve(retenu);
+    const contenu = fichiers.get(cle) ?? Buffer.from('court');
+    return Promise.resolve(Readable.from(morceler(contenu, 64)));
+  }),
   preparerEnvoi: vi.fn((groupeId: string, demande: { type: string }) => {
     const ext = demande.type === 'image/png' ? 'png' : 'jpg';
     const cle = `envois/${groupeId}/${randomUUID()}.${ext}`;
@@ -56,6 +73,7 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
   let prisma: PrismaClient;
   let app: Express;
   let sansStockage: Express;
+  let unSeulTelechargement: Express;
   const surGalerieModifiee = vi.fn();
   const jetonsAcces = new JetonsAcces(SECRET);
   const prefixe = `galerie-${randomUUID().slice(0, 8)}`;
@@ -68,6 +86,11 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     app = creerApplication(journal, (api) => {
       const service = new ServiceGalerie(prisma, stockage, { surGalerieModifiee });
       api.use(routesGalerie(service, prisma, jetonsAcces));
+    });
+    // Un téléchargement par IP et par quart d'heure : la limite est atteinte au second.
+    unSeulTelechargement = creerApplication(journal, (api) => {
+      const service = new ServiceGalerie(prisma, stockage);
+      api.use(routesGalerie(service, prisma, jetonsAcces, undefined, 1));
     });
     sansStockage = creerApplication(journal, (api) => {
       api.use(routesGalerie(new ServiceGalerie(prisma, undefined), prisma, jetonsAcces));
@@ -290,6 +313,202 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(0);
   });
 
+  /** Photos créées directement en base, avec leur contenu simulé dans le stockage. */
+  async function photos(g: string, auteur: Compte, tailles: number[], type = 'image/jpeg') {
+    const creees = [];
+    for (const [i, taille] of tailles.entries()) {
+      const cle = `groupes/${g}/${randomUUID()}.${type === 'image/png' ? 'png' : 'jpg'}`;
+      fichiers.set(cle, randomBytes(taille));
+      creees.push(
+        await prisma.photo.create({
+          data: {
+            groupeId: g,
+            auteurId: auteur.id,
+            cle,
+            type,
+            taille,
+            creeLe: new Date(Date.UTC(2027, 3, 2 + i, 10)),
+          },
+          select: { id: true, cle: true },
+        }),
+      );
+    }
+    return creees;
+  }
+
+  /** Téléchargement lu en entier, en binaire. */
+  const telecharger = (jeton: string, g: string, ids: string, appli = app) =>
+    request(appli)
+      .get(`/api/v1/groupes/${g}/photos/telechargement`)
+      .query({ ids })
+      .set('Authorization', `Bearer ${jeton}`)
+      .buffer(true)
+      .parse((res, fin) => {
+        const morceaux: Buffer[] = [];
+        res.on('data', (m: Buffer) => morceaux.push(m));
+        res.on('end', () => {
+          fin(null, Buffer.concat(morceaux));
+        });
+      });
+
+  it('télécharge une photo seule en qualité d’origine, sans archive', async () => {
+    const [admin, membre] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, membre]);
+    const [photo] = await photos(g, admin, [5000], 'image/png');
+    const res = await telecharger(membre.jeton, g, photo?.id ?? '');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('image/png');
+    expect(res.headers['content-length']).toBe('5000');
+    expect(res.headers['content-disposition']).toBe(
+      'attachment; filename="allonzy-2027-04-02-001.png"',
+    );
+    expect((res.body as Buffer).equals(fichiers.get(photo?.cle ?? '') ?? Buffer.alloc(0))).toBe(
+      true,
+    );
+  });
+
+  it('télécharge plusieurs photos dans une archive ZIP, de la plus récente à la plus ancienne', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const [ancienne, recente] = await photos(g, admin, [3000, 70_000]);
+    const res = await telecharger(admin.jeton, g, `${ancienne?.id ?? ''},${recente?.id ?? ''}`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/zip');
+    expect(res.headers['content-disposition']).toMatch(
+      /^attachment; filename="allonzy-photos-\d{4}-\d{2}-\d{2}\.zip"$/,
+    );
+    const archive = res.body as Buffer;
+    expect(res.headers['content-length']).toBe(String(archive.length));
+    const contenu = lireZip(archive);
+    expect(contenu.map((f) => f.nom)).toEqual([
+      'allonzy-2027-04-03-001.jpg',
+      'allonzy-2027-04-02-002.jpg',
+    ]);
+    expect(contenu[0]?.contenu.equals(fichiers.get(recente?.cle ?? '') ?? Buffer.alloc(0))).toBe(
+      true,
+    );
+    expect(contenu[1]?.contenu.equals(fichiers.get(ancienne?.cle ?? '') ?? Buffer.alloc(0))).toBe(
+      true,
+    );
+  });
+
+  it('refuse une sélection invalide, une photo d’un autre groupe et les non-membres', async () => {
+    const [admin, intrus, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([admin], [parti]);
+    const autre = await groupe([intrus]);
+    const [photo] = await photos(g, admin, [100]);
+    const [etrangere] = await photos(autre, intrus, [100]);
+    const id = photo?.id ?? '';
+
+    for (const ids of ['', 'x', `${id},${id}`]) {
+      const res = await telecharger(admin.jeton, g, ids);
+      expect(res.status).toBe(400);
+    }
+    const sansIds = await request(app)
+      .get(`/api/v1/groupes/${g}/photos/telechargement`)
+      .set('Authorization', `Bearer ${admin.jeton}`);
+    expect(sansIds.status).toBe(400);
+    // Photo d'un autre groupe, même mêlée à une photo du groupe : introuvable, rien n'est envoyé.
+    for (const ids of [etrangere?.id ?? '', `${id},${etrangere?.id ?? ''}`, randomUUID()]) {
+      const res = await request(app)
+        .get(`/api/v1/groupes/${g}/photos/telechargement`)
+        .query({ ids })
+        .set('Authorization', `Bearer ${admin.jeton}`);
+      expect(res.status).toBe(404);
+      expect(code(res)).toBe('NON_TROUVE');
+    }
+    for (const compte of [intrus, parti]) {
+      const res = await request(app)
+        .get(`/api/v1/groupes/${g}/photos/telechargement`)
+        .query({ ids: id })
+        .set('Authorization', `Bearer ${compte.jeton}`);
+      expect(code(res)).toBe('ACCES_REFUSE');
+    }
+    const anonyme = await request(app)
+      .get(`/api/v1/groupes/${g}/photos/telechargement`)
+      .query({ ids: id });
+    expect(anonyme.status).toBe(401);
+  });
+
+  it('refuse un second téléchargement simultané du même compte (429)', async () => {
+    const [admin, membre] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, membre]);
+    const [lente] = await photos(g, admin, [10]);
+    const retenu = new PassThrough();
+    flux.set(lente?.cle ?? '', retenu);
+    const premier = telecharger(admin.jeton, g, lente?.id ?? '').then((res) => res);
+    await vi.waitFor(() => {
+      expect(stockage.lire).toHaveBeenCalledWith(g, lente?.cle);
+    });
+
+    const second = await request(app)
+      .get(`/api/v1/groupes/${g}/photos/telechargement`)
+      .query({ ids: lente?.id ?? '' })
+      .set('Authorization', `Bearer ${admin.jeton}`);
+    expect(second.status).toBe(429);
+    expect(code(second)).toBe('TELECHARGEMENT_EN_COURS');
+    // Un autre membre n'est pas gêné.
+    flux.delete(lente?.cle ?? '');
+    expect((await telecharger(membre.jeton, g, lente?.id ?? '')).status).toBe(200);
+
+    retenu.end(fichiers.get(lente?.cle ?? ''));
+    expect((await premier).status).toBe(200);
+    // Le premier fini, le compte peut de nouveau télécharger.
+    expect((await telecharger(admin.jeton, g, lente?.id ?? '')).status).toBe(200);
+  });
+
+  it('limite les téléchargements par IP', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const [photo] = await photos(g, admin, [10]);
+    const id = photo?.id ?? '';
+    expect((await telecharger(admin.jeton, g, id, unSeulTelechargement)).status).toBe(200);
+    expect((await telecharger(admin.jeton, g, id, unSeulTelechargement)).status).toBe(429);
+  });
+
+  it('arrête de lire le stockage quand le client part en plein envoi', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const [photo] = await photos(g, admin, [200_000]);
+    const retenu = new PassThrough();
+    flux.set(photo?.cle ?? '', retenu);
+    const serveur = app.listen(0);
+    try {
+      const { port } = serveur.address() as AddressInfo;
+      const controle = new AbortController();
+      // Premier morceau prêt d'avance : les en-têtes partent avec lui.
+      retenu.write(Buffer.alloc(1000));
+      const reponse = await fetch(
+        `http://127.0.0.1:${String(port)}/api/v1/groupes/${g}/photos/telechargement?ids=${photo?.id ?? ''}`,
+        { headers: { Authorization: `Bearer ${admin.jeton}` }, signal: controle.signal },
+      );
+      const lecteur = reponse.body?.getReader();
+      await lecteur?.read();
+      controle.abort();
+      // Le morceau suivant trouve la connexion fermée : la lecture du stockage est abandonnée.
+      await vi.waitFor(() => {
+        retenu.write(Buffer.alloc(1000));
+        expect(retenu.destroyed).toBe(true);
+      });
+    } finally {
+      flux.delete(photo?.cle ?? '');
+      serveur.close();
+    }
+    // Le compte n'est pas resté bloqué « en cours ».
+    const res = await telecharger(admin.jeton, g, photo?.id ?? '');
+    expect(res.status).toBe(200);
+  });
+
+  it('coupe la connexion si un fichier n’a pas la taille enregistrée, sans envoyer une archive fausse', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const [bonne, abimee] = await photos(g, admin, [100, 100]);
+    fichiers.delete(abimee?.cle ?? '');
+    await expect(
+      telecharger(admin.jeton, g, `${bonne?.id ?? ''},${abimee?.id ?? ''}`),
+    ).rejects.toThrow();
+  });
+
   it('répond 503 quand le stockage des photos n’est pas configuré', async () => {
     const admin = await utilisateur();
     const g = await groupe([admin]);
@@ -303,5 +522,10 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
       sansStockage,
     );
     expect(envoi.status).toBe(503);
+    const archive = await request(sansStockage)
+      .get(`/api/v1/groupes/${g}/photos/telechargement`)
+      .query({ ids: randomUUID() })
+      .set('Authorization', `Bearer ${admin.jeton}`);
+    expect(archive.status).toBe(503);
   });
 });

@@ -23,6 +23,15 @@ jest.mock('expo-crypto', () => ({
 // l'export (src/profil/donneesPersonnelles.test.tsx) les remplacent pour lire le fichier écrit.
 jest.mock('expo-file-system', () => ({
   Paths: { cache: 'file:///cache' },
+  Directory: class {
+    readonly exists = false;
+    create() {
+      return undefined;
+    }
+    delete() {
+      return undefined;
+    }
+  },
   File: class {
     readonly uri: string;
     constructor(dossier: string, nom: string) {

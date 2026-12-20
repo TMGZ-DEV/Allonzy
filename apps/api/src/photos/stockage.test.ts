@@ -130,6 +130,7 @@ describe('StockagePhotos sans réseau', () => {
     const autre = `groupes/${AUTRE_GROUPE}/${nom()}`;
     expect(await codeErreur(stockage.urlLecture(GROUPE, autre))).toBe('404 NON_TROUVE');
     expect(await codeErreur(stockage.supprimer(GROUPE, autre))).toBe('404 NON_TROUVE');
+    expect(await codeErreur(stockage.lire(GROUPE, autre))).toBe('404 NON_TROUVE');
     const envoiAutre = `envois/${AUTRE_GROUPE}/${nom()}`;
     expect(await codeErreur(stockage.validerEnvoi(GROUPE, envoiAutre))).toBe('404 NON_TROUVE');
     // Une clé d'envoi n'est pas lisible, une photo validée n'est pas revalidable.
@@ -244,8 +245,14 @@ describe.skipIf(!garage)('StockagePhotos sur Garage', () => {
     expect(lecture.headers.get('content-type')).toBe('image/jpeg');
     expect(new Uint8Array(await lecture.arrayBuffer())).toEqual(JPEG);
 
+    // Lecture par l'API pour le téléchargement (T07.5) : le fichier d'origine, octet pour octet.
+    const morceaux: Uint8Array[] = [];
+    for await (const morceau of await stockage.lire(GROUPE, photo.cle)) morceaux.push(morceau);
+    expect(new Uint8Array(Buffer.concat(morceaux))).toEqual(JPEG);
+
     await stockage.supprimer(GROUPE, photo.cle);
     expect((await fetch((await stockage.urlLecture(GROUPE, photo.cle)).url)).status).toBe(404);
+    expect(await codeErreur(stockage.lire(GROUPE, photo.cle))).toBe('404 NON_TROUVE');
   });
 
   it('efface la photo de profil du compte (suppression du compte)', async () => {

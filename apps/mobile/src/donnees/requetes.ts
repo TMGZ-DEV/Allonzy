@@ -31,6 +31,7 @@ import { useCallback, useState } from 'react';
 
 import { ErreurClientApi } from '../api';
 import { convertirEnJpeg, lireFichier, MESSAGE_TAILLE, type Refus } from '../galerie/preparation';
+import { telechargerEtPartager } from '../galerie/telechargement';
 import { useSession } from '../session/session';
 import { cles } from './cles';
 
@@ -497,6 +498,27 @@ export interface BilanEnvoi {
 
 const messageDe = (err: unknown) =>
   err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.';
+
+/**
+ * Télécharge les photos sélectionnées (T07.5) puis ouvre la feuille de partage ; `progression`
+ * (de 0 à 1) n'est définie que pendant le téléchargement.
+ */
+export function useTelechargerPhotos(groupeId: string) {
+  const { client } = useSession();
+  const [progression, setProgression] = useState<number>();
+  const mutation = useMutation({
+    mutationFn: async (photoIds: readonly string[]) => {
+      setProgression(0);
+      try {
+        const requete = await client.preparerTelechargementPhotos(groupeId, photoIds);
+        await telechargerEtPartager(requete, setProgression);
+      } finally {
+        setProgression(undefined);
+      }
+    },
+  });
+  return { ...mutation, progression };
+}
 
 /**
  * Ajout de photos à la galerie (T07.1) : conversion en JPEG, une URL d'envoi par photo, dépôt

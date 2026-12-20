@@ -55,6 +55,20 @@ jest.mock('./galerie/preparation', () => {
   };
 });
 
+// Téléchargement natif simulé (T07.5) : chaque test règle l'issue et lit la requête reçue.
+const mockTelechargements: { url: string; entetes: Record<string, string> }[] = [];
+let mockIssueTelechargement: (progression: (fraction: number) => void) => Promise<void> = () =>
+  Promise.resolve();
+jest.mock('./galerie/telechargement', () => ({
+  telechargerEtPartager: (
+    requete: { url: string; entetes: Record<string, string> },
+    progression: (fraction: number) => void,
+  ) => {
+    mockTelechargements.push(requete);
+    return mockIssueTelechargement(progression);
+  },
+}));
+
 const routes = path.join(__dirname, 'app');
 let api: ApiSimulee;
 
@@ -326,6 +340,63 @@ describe('sélection de photos (T07.3)', () => {
     expect(screen.queryByText('✓')).toBeNull();
     expect(screen.queryByText('Tout désélectionner')).toBeNull();
     expect(screen.getByText('Annuler')).toBeTruthy();
+  });
+
+  it('télécharge les photos cochées avec la progression, puis une seule photo (T07.5)', async () => {
+    mockTelechargements.length = 0;
+    let terminer: () => void = () => undefined;
+    mockIssueTelechargement = (progression) =>
+      new Promise<void>((resoudre) => {
+        progression(0.4);
+        terminer = resoudre;
+      });
+    api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b'), photoDe('c')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent.press(await screen.findByText('Sélectionner'));
+    // Rien de coché : rien à télécharger.
+    expect(screen.queryByText('Télécharger')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
+    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
+    await fireEvent.press(screen.getByText('Télécharger'));
+
+    expect(await screen.findByText('Téléchargement… 40 %')).toBeTruthy();
+    expect(mockTelechargements).toHaveLength(1);
+    const [requete] = mockTelechargements;
+    expect(requete?.url).toBe(
+      `http://api.test/api/v1/groupes/${GROUPE}/photos/telechargement?ids=a%2Cc`,
+    );
+    expect(requete?.entetes.Authorization).toMatch(/^Bearer .+/);
+
+    await act(() => {
+      terminer();
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/Téléchargement…/)).toBeNull();
+    });
+
+    mockIssueTelechargement = () => Promise.resolve();
+    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
+    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Télécharger'));
+    await waitFor(() => {
+      expect(mockTelechargements).toHaveLength(2);
+    });
+    expect(mockTelechargements[1]?.url).toMatch(/\/photos\/telechargement\?ids=a$/);
+  });
+
+  it('affiche l’erreur d’un téléchargement échoué (T07.5)', async () => {
+    mockIssueTelechargement = () =>
+      Promise.reject(new Error('Le téléchargement a échoué. Vérifie ta connexion et réessaie.'));
+    api.photosGalerie.set(GROUPE, [photoDe('a')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent(await screen.findByLabelText('Photo 1 sur 1'), 'longPress');
+    await fireEvent.press(await screen.findByText('Télécharger'));
+    expect(
+      await screen.findByText('Le téléchargement a échoué. Vérifie ta connexion et réessaie.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Téléchargement…/)).toBeNull();
   });
 
   it('ne compte plus une photo cochée qui a disparu de la galerie', async () => {

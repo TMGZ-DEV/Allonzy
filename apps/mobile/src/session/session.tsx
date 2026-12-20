@@ -11,6 +11,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { type ClientApi, clientApi } from '../api';
+import { effacerTelechargements } from '../galerie/telechargement';
 import { invitationEnAttente } from '../invitation/attente';
 
 export interface Session {
@@ -145,6 +146,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
         } finally {
           // Une invitation gardée ne doit pas servir au compte suivant sur ce téléphone.
           await invitationEnAttente.oublier().catch(() => undefined);
+          effacerTelechargements();
           setConnecte(false);
           setUtilisateur(null);
         }
@@ -152,6 +154,7 @@ export function FournisseurSession({ children, client = clientApi }: Fournisseur
       supprimerCompte: async (corps) => {
         await client.supprimerCompte(corps);
         await invitationEnAttente.oublier().catch(() => undefined);
+        effacerTelechargements();
         setConnecte(false);
         setUtilisateur(null);
       },

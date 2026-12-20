@@ -1,17 +1,21 @@
 import {
   schemaAjoutPhotoGalerie,
   schemaDemandeEnvoisGalerie,
+  schemaDemandeTelechargement,
   schemaIdentifiant,
 } from '@allonzy/shared';
-import { Router } from 'express';
+import { once } from 'node:events';
+
+import { type Request, type Response, Router } from 'express';
 import { z } from 'zod';
 
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
 import type { JetonsAcces } from '../auth/jetons';
 import type { PrismaClient } from '../base';
+import { ErreurApi } from '../erreurs';
 import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
-import type { ServiceGalerie } from './service';
+import type { ServiceGalerie, Telechargement } from './service';
 
 /**
  * Écritures par IP et par quart d'heure : un envoi de 10 photos coûte 11 requêtes (URL, puis une
@@ -19,7 +23,79 @@ import type { ServiceGalerie } from './service';
  */
 export const ECRITURES_GALERIE_PAR_IP = 300;
 
+/**
+ * Téléchargements par IP et par quart d'heure (T07.5) : chacun peut peser jusqu'à 1 Go lu sur
+ * Garage par l'API ; assez pour un usage normal, freine un script.
+ */
+export const TELECHARGEMENTS_PAR_IP = 30;
+
+/** Délai au-delà duquel un client qui ne lit plus est coupé : il ne retient pas une lecture Garage. */
+export const ATTENTE_CLIENT_MS = 60_000;
+
 const params = z.strictObject({ groupeId: schemaIdentifiant });
+
+const dejaEnCours = () =>
+  new ErreurApi(
+    429,
+    'TELECHARGEMENT_EN_COURS',
+    'Un téléchargement est déjà en cours. Attends qu’il se termine.',
+  );
+
+/**
+ * Envoie le fichier en flux, au rythme du client. Une erreur avant le premier octet passe par le
+ * gestionnaire d'erreurs ; après, la connexion est coupée : le client voit un téléchargement
+ * incomplet (taille annoncée non atteinte), jamais un fichier tronqué présenté comme entier.
+ */
+async function envoyerFichier(
+  req: Request,
+  res: Response,
+  fichier: Telechargement,
+  attenteClientMs: number,
+): Promise<void> {
+  // Client parti : on arrête de lire Garage au lieu d'attendre un `drain` qui ne viendra pas.
+  const fermee = new Promise<void>((resoudre) =>
+    res.once('close', () => {
+      resoudre();
+    }),
+  );
+  const ecrire = async (morceau: Uint8Array) => {
+    if (res.destroyed) throw new Error('Téléchargement interrompu par le client.');
+    if (!res.headersSent) {
+      res.status(200).set({
+        'Content-Type': fichier.type,
+        'Content-Length': String(fichier.taille),
+        'Content-Disposition': `attachment; filename="${fichier.nom}"`,
+        'Cache-Control': 'no-store',
+      });
+    }
+    if (!res.write(morceau)) {
+      const vidage = new AbortController();
+      let minuterie: NodeJS.Timeout | undefined;
+      const delai = new Promise<void>((resoudre) => {
+        minuterie = setTimeout(() => {
+          res.destroy();
+          resoudre();
+        }, attenteClientMs);
+      });
+      await Promise.race([once(res, 'drain', { signal: vidage.signal }), fermee, delai]).finally(
+        () => {
+          vidage.abort();
+          clearTimeout(minuterie);
+        },
+      );
+    }
+  };
+  try {
+    await fichier.envoyer(ecrire);
+  } catch (erreur) {
+    if (!res.headersSent) throw erreur;
+    // Coupure en plein envoi (client parti, fichier abîmé) : tracée, sans clé ni compte.
+    req.log.warn({ err: erreur }, 'téléchargement interrompu');
+    res.destroy(erreur instanceof Error ? erreur : undefined);
+    return;
+  }
+  res.end();
+}
 
 /** Galerie photo d'un groupe, réservée à ses membres actifs (montée à la racine de l'API). */
 export function routesGalerie(
@@ -27,8 +103,13 @@ export function routesGalerie(
   prisma: PrismaClient,
   jetonsAcces: JetonsAcces,
   ecrituresParIp = ECRITURES_GALERIE_PAR_IP,
+  telechargementsParIp = TELECHARGEMENTS_PAR_IP,
+  attenteClientMs = ATTENTE_CLIENT_MS,
 ): Router {
   const routes = Router();
+  // Un téléchargement à la fois par compte : un membre ne peut pas ouvrir des dizaines de flux lents.
+  // shortcut: en mémoire, valable tant que l'API tourne sur une seule instance.
+  const enCours = new Set<string>();
 
   routes.get(
     '/groupes/:groupeId/photos',
@@ -37,6 +118,25 @@ export function routesGalerie(
     async (req, res) => {
       entrees(req, { params });
       res.json(await service.galerie(membreCourant(res).groupeId));
+    },
+  );
+
+  routes.get(
+    '/groupes/:groupeId/photos/telechargement',
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, telechargementsParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { requete } = entrees(req, { params, requete: schemaDemandeTelechargement });
+      const compte = utilisateurId(res);
+      if (enCours.has(compte)) throw dejaEnCours();
+      enCours.add(compte);
+      try {
+        const fichier = await service.telechargement(membreCourant(res).groupeId, requete);
+        await envoyerFichier(req, res, fichier, attenteClientMs);
+      } finally {
+        enCours.delete(compte);
+      }
     },
   );
 

@@ -3,6 +3,8 @@
 // l'API n'accepte donc que JPEG et PNG.
 import { z } from 'zod';
 
+import { schemaIdentifiant } from './formats';
+
 export const TYPES_PHOTO = ['image/jpeg', 'image/png'] as const;
 export type TypePhoto = (typeof TYPES_PHOTO)[number];
 
@@ -65,3 +67,25 @@ export interface PhotoGalerie extends UrlPhoto {
 export interface Galerie {
   photos: PhotoGalerie[];
 }
+
+/** Photos au plus par téléchargement (T07.5) : l'archive reste sous 1 Go (10 Mo par photo). */
+export const PHOTOS_TELECHARGEMENT_MAX = 100;
+
+/**
+ * Paramètre `ids` de GET /groupes/:groupeId/photos/telechargement (T07.5) : identifiants des photos
+ * séparés par des virgules, sans doublon. Une photo : le fichier d'origine ; plusieurs : une archive ZIP.
+ */
+export const schemaDemandeTelechargement = z.strictObject({
+  ids: z
+    .string()
+    .max(PHOTOS_TELECHARGEMENT_MAX * 37)
+    .transform((liste) => liste.toLowerCase().split(','))
+    .pipe(
+      z
+        .array(schemaIdentifiant)
+        .min(1)
+        .max(PHOTOS_TELECHARGEMENT_MAX)
+        .refine((ids) => new Set(ids).size === ids.length, 'Photo en double.'),
+    ),
+});
+export type DemandeTelechargement = z.infer<typeof schemaDemandeTelechargement>;
