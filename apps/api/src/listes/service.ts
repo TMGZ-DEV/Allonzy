@@ -3,6 +3,7 @@ import {
   type ElementListe,
   type ListeCommune,
   type schemaAjoutElement,
+  type schemaCocheElement,
 } from '@allonzy/shared';
 import type { z } from 'zod';
 
@@ -11,19 +12,38 @@ import { ErreurApi } from '../erreurs';
 
 /** Corps de POST /groupes/:groupeId/liste/elements après validation. */
 type AjoutValide = z.output<typeof schemaAjoutElement>;
+/** Corps de PATCH /groupes/:groupeId/liste/elements/:elementId après validation. */
+type CocheValide = z.output<typeof schemaCocheElement>;
 
 /** Rappels après une modification, pour prévenir les autres membres en temps réel. */
 export interface EvenementsListes {
   surListeModifiee?: (groupeId: string) => void;
 }
 
-const SELECTION_ELEMENT = { id: true, libelle: true, creeLe: true } as const;
+/** Champs lus pour un élément : de qui l'a coché, seulement son identifiant et son pseudo. */
+const SELECTION_ELEMENT = {
+  id: true,
+  libelle: true,
+  creeLe: true,
+  fait: true,
+  faitPar: { select: { id: true, pseudo: true } },
+} as const;
 
-function versElement(e: { id: string; libelle: string; creeLe: Date }): ElementListe {
-  return { ...e, creeLe: e.creeLe.toISOString() };
+function versElement(e: {
+  id: string;
+  libelle: string;
+  creeLe: Date;
+  fait: boolean;
+  faitPar: { id: string; pseudo: string } | null;
+}): ElementListe {
+  return {
+    ...e,
+    creeLe: e.creeLe.toISOString(),
+    faitPar: e.faitPar ? { utilisateurId: e.faitPar.id, pseudo: e.faitPar.pseudo } : null,
+  };
 }
 
-/** Liste commune d'un groupe (T06.3) et ses éléments (T06.1, T06.2). L'appartenance au groupe est vérifiée par la route. */
+/** Liste commune d'un groupe (T06.3) et ses éléments (T06.1, T06.2, T06.5). L'appartenance au groupe est vérifiée par la route. */
 export class ServiceListes {
   constructor(
     private readonly prisma: PrismaClient,
@@ -53,12 +73,15 @@ export class ServiceListes {
     }
   }
 
-  /** La liste commune du groupe et ses éléments, du plus ancien au plus récent. */
+  /**
+   * La liste commune du groupe et ses éléments : à faire d'abord, cochés en bas (T06.5), chacun
+   * du plus ancien au plus récent (ordre de `ordonnerElements`).
+   */
   async commune(groupeId: string): Promise<ListeCommune> {
     const liste = await this.assurer(groupeId);
     const elements = await this.prisma.elementListe.findMany({
       where: { listeId: liste.id },
-      orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+      orderBy: [{ fait: 'asc' }, { creeLe: 'asc' }, { id: 'asc' }],
       select: SELECTION_ELEMENT,
     });
     return { ...liste, creeLe: liste.creeLe.toISOString(), elements: elements.map(versElement) };
@@ -100,5 +123,30 @@ export class ServiceListes {
       throw new ErreurApi(404, 'ELEMENT_INTROUVABLE', 'Cet élément n’est plus dans la liste.');
     }
     this.evenements.surListeModifiee?.(groupeId);
+  }
+
+  /**
+   * Coche ou décoche un élément de la liste commune du groupe (T06.5) : coché, il porte le membre
+   * qui l'a coché ; décoché, plus personne. 404 s'il n'est pas dans cette liste.
+   */
+  async cocher(
+    groupeId: string,
+    elementId: string,
+    utilisateurId: string,
+    { fait }: CocheValide,
+  ): Promise<ElementListe> {
+    const { count } = await this.prisma.elementListe.updateMany({
+      where: { id: elementId, liste: { groupeId } },
+      data: { fait, faitParId: fait ? utilisateurId : null },
+    });
+    if (count === 0) {
+      throw new ErreurApi(404, 'ELEMENT_INTROUVABLE', 'Cet élément n’est plus dans la liste.');
+    }
+    const element = await this.prisma.elementListe.findUniqueOrThrow({
+      where: { id: elementId },
+      select: SELECTION_ELEMENT,
+    });
+    this.evenements.surListeModifiee?.(groupeId);
+    return versElement(element);
   }
 }

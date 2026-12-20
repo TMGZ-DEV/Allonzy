@@ -1,8 +1,8 @@
-import { schemaAjoutElement, schemaIdentifiant } from '@allonzy/shared';
+import { schemaAjoutElement, schemaCocheElement, schemaIdentifiant } from '@allonzy/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { exigerAuthentification, limiteur, QUINZE_MINUTES } from '../auth/routes';
+import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
 import type { JetonsAcces } from '../auth/jetons';
 import type { PrismaClient } from '../base';
 import { exigerMembre, membreCourant } from '../groupes/acces';
@@ -58,6 +58,20 @@ export function routesListes(
       const { params: p } = entrees(req, { params: paramsElement });
       await service.retirer(membreCourant(res).groupeId, p.elementId);
       res.status(204).end();
+    },
+  );
+
+  // Tout membre actif peut cocher ou décocher un élément, quel que soit celui qui l'a coché (T06.5).
+  routes.patch(
+    '/groupes/:groupeId/liste/elements/:elementId',
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p, corps } = entrees(req, { params: paramsElement, corps: schemaCocheElement });
+      res.json(
+        await service.cocher(membreCourant(res).groupeId, p.elementId, utilisateurId(res), corps),
+      );
     },
   );
 

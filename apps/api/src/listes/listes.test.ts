@@ -1,4 +1,4 @@
-// Tests de la liste commune d'un groupe (T06.3) et de l'ajout d'éléments (T06.1) sur la base de test (voir test/base-de-test.ts).
+// Tests de la liste commune d'un groupe (T06.3), de l'ajout (T06.1), du retrait (T06.2) et de la coche (T06.5) d'éléments sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
 import { ELEMENTS_LISTE_MAX, type ElementListe, type ListeCommune } from '@allonzy/shared';
@@ -167,6 +167,8 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
       id: expect.any(String) as string,
       libelle: 'Crème solaire',
       creeLe: element.creeLe,
+      fait: false,
+      faitPar: null,
     });
     expect(surListeModifiee).toHaveBeenCalledWith(g);
     expect((await ajouter(admin.jeton, g, { libelle: 'Adaptateur' })).status).toBe(201);
@@ -301,6 +303,107 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
     ).toBe(401);
     expect(code(await retirer(a.jeton, g, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
     expect(await prisma.elementListe.count({ where: { id: element.id } })).toBe(1);
+  });
+
+  const cocher = (jeton: string, groupeId: string, elementId: string, corps: unknown) =>
+    request(app)
+      .patch(`/api/v1/groupes/${groupeId}/liste/elements/${elementId}`)
+      .set('Authorization', `Bearer ${jeton}`)
+      .send(corps as object);
+
+  it('coche un élément au nom du membre, visible par tous, et le passe en bas', async () => {
+    const [admin, membre] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, membre]);
+    const pain = (await ajouter(admin.jeton, g, { libelle: 'Pain' })).body as ElementListe;
+    await ajouter(admin.jeton, g, { libelle: 'Lait' });
+    await ajouter(admin.jeton, g, { libelle: 'Œufs' });
+    expect(pain).toMatchObject({ fait: false, faitPar: null });
+    surListeModifiee.mockClear();
+
+    const res = await cocher(membre.jeton, g, pain.id, { fait: true });
+    expect(res.status).toBe(200);
+    const pseudoMembre = (
+      await prisma.utilisateur.findUniqueOrThrow({ where: { id: membre.id } })
+    ).pseudo;
+    expect(res.body).toEqual({
+      ...pain,
+      fait: true,
+      faitPar: { utilisateurId: membre.id, pseudo: pseudoMembre },
+    });
+    expect(surListeModifiee).toHaveBeenCalledWith(g);
+    for (const lecteur of [admin, membre]) {
+      const liste = (await lire(lecteur.jeton, g)).body as ListeCommune;
+      expect(liste.elements.map((e) => [e.libelle, e.faitPar?.pseudo ?? null])).toEqual([
+        ['Lait', null],
+        ['Œufs', null],
+        ['Pain', pseudoMembre],
+      ]);
+    }
+
+    // Décoché, par un autre membre : il reprend sa place, sans personne attaché.
+    const decoche = await cocher(admin.jeton, g, pain.id, { fait: false });
+    expect(decoche.status).toBe(200);
+    expect(decoche.body).toMatchObject({ fait: false, faitPar: null });
+    const liste = (await lire(membre.jeton, g)).body as ListeCommune;
+    expect(liste.elements.map((e) => e.libelle)).toEqual(['Pain', 'Lait', 'Œufs']);
+  });
+
+  it('garde l’élément coché quand le compte qui l’a coché disparaît', async () => {
+    const [a, b] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([a, b]);
+    const pain = (await ajouter(a.jeton, g, { libelle: 'Pain' })).body as ElementListe;
+    await cocher(b.jeton, g, pain.id, { fait: true }).expect(200);
+    // Comptes jamais effacés en pratique (anonymisés, T01.2) : la clé étrangère reste sûre.
+    await prisma.membre.deleteMany({ where: { utilisateurId: b.id } });
+    await prisma.utilisateur.delete({ where: { id: b.id } });
+    const liste = (await lire(a.jeton, g)).body as ListeCommune;
+    expect(liste.elements[0]).toMatchObject({ fait: true, faitPar: null });
+  });
+
+  it('exige un corps de coche valide', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const pain = (await ajouter(a.jeton, g, { libelle: 'Pain' })).body as ElementListe;
+    for (const corps of [{}, { fait: 'oui' }, { fait: true, faitParId: randomUUID() }]) {
+      const res = await cocher(a.jeton, g, pain.id, corps);
+      expect(res.status).toBe(400);
+      expect(code(res)).toBe('ENTREE_INVALIDE');
+    }
+    expect(await prisma.elementListe.findUniqueOrThrow({ where: { id: pain.id } })).toMatchObject(
+      { fait: false, faitParId: null },
+    );
+  });
+
+  it('réserve la coche aux membres actifs et à la liste du groupe', async () => {
+    const [a, b, etranger, parti] = [
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+      await utilisateur(),
+    ];
+    const g = await groupe([a], [parti]);
+    const autre = await groupe([b]);
+    const element = (await ajouter(a.jeton, g, { libelle: 'Pain' })).body as ElementListe;
+
+    for (const intrus of [etranger, parti]) {
+      const res = await cocher(intrus.jeton, g, element.id, { fait: true });
+      expect(res.status).toBe(403);
+      expect(code(res)).toBe('ACCES_REFUSE');
+    }
+    const detour = await cocher(b.jeton, autre, element.id, { fait: true });
+    expect(detour.status).toBe(404);
+    expect(code(detour)).toBe('ELEMENT_INTROUVABLE');
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/groupes/${g}/liste/elements/${element.id}`)
+          .send({ fait: true })
+      ).status,
+    ).toBe(401);
+    expect(code(await cocher(a.jeton, g, 'pas-un-uuid', { fait: true }))).toBe('ENTREE_INVALIDE');
+    expect(await prisma.elementListe.findUniqueOrThrow({ where: { id: element.id } })).toMatchObject(
+      { fait: false, faitParId: null },
+    );
   });
 
   it('limite le nombre d’ajouts par IP', async () => {

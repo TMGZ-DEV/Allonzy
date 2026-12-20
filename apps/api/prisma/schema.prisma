@@ -75,6 +75,7 @@ model Utilisateur {
   rembourses            Remboursement[]         @relation("RemboursementsFaits")
   recus                 Remboursement[]         @relation("RemboursementsRecus")
   remboursementsMarques Remboursement[]         @relation("RemboursementsMarques")
+  elementsFaits         ElementListe[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -338,16 +339,21 @@ model ListeCommune {
   elements ElementListe[]
 }
 
-/// Élément d'une liste commune (T06.1), sans auteur : rien de personnel n'y est rattaché.
+/// Élément d'une liste commune (T06.1), sans auteur. Coché (T06.5) : `fait`, et le membre
+/// qui l'a coché, montré à tous ; null si l'élément n'est pas coché.
 model ElementListe {
-  id      String   @id @default(uuid()) @db.Uuid
-  listeId String   @db.Uuid
-  libelle String   @db.VarChar(120)
-  creeLe  DateTime @default(now()) @db.Timestamptz(3)
+  id        String   @id @default(uuid()) @db.Uuid
+  listeId   String   @db.Uuid
+  libelle   String   @db.VarChar(120)
+  creeLe    DateTime @default(now()) @db.Timestamptz(3)
+  fait      Boolean  @default(false)
+  faitParId String?  @db.Uuid
 
-  liste ListeCommune @relation(fields: [listeId], references: [id], onDelete: Cascade)
+  liste   ListeCommune @relation(fields: [listeId], references: [id], onDelete: Cascade)
+  faitPar Utilisateur? @relation(fields: [faitParId], references: [id], onDelete: SetNull)
 
   @@index([listeId, creeLe])
+  @@index([faitParId])
 }
 
 /// Photo de la galerie d'un groupe (T07.1). Le fichier est sur Garage, sous `cle`

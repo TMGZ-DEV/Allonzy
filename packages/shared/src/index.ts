@@ -124,6 +124,9 @@ export {
   LIBELLE_ELEMENT_MAX,
   type ListeCommune,
   schemaAjoutElement,
+  schemaCocheElement,
+  ordonnerElements,
+  type CocheElement,
 } from './listes';
 export { PAYS } from './pays';
 export {
