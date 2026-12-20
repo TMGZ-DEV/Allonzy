@@ -15,7 +15,7 @@ export interface SectionPolitique {
  * Changer le texte : changer aussi `version` et `misAJourLe`.
  */
 export const POLITIQUE_CONFIDENTIALITE = {
-  version: 6,
+  version: 7,
   misAJourLe: '2026-12-20',
   sections: [
     {
@@ -49,7 +49,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Où',
       paragraphes: [
         'Sur nos serveurs, dans l’Union européenne. Les e-mails passent par un service d’envoi et les rapports de plantage par un service de suivi d’erreurs, eux aussi hébergés dans l’Union européenne.',
-        'Pour la carte des activités, le texte des lieux est envoyé, sans ton nom ni ton e-mail, au service de recherche d’adresses d’OpenStreetMap (fondation britannique), et ton téléphone télécharge les fonds de carte chez OpenStreetMap, qui voit alors son adresse IP.',
+        'Pour la carte des activités, le texte des lieux est envoyé, sans ton nom ni ton e-mail, au service de recherche d’adresses d’OpenStreetMap (fondation britannique), la position des lieux des activités du calendrier est envoyée, sans ton nom ni ton e-mail, au service d’itinéraires d’OpenStreetMap Allemagne (FOSSGIS e.V.) pour estimer les trajets, et ton téléphone télécharge les fonds de carte chez OpenStreetMap, qui voit alors son adresse IP.',
       ],
     },
     {

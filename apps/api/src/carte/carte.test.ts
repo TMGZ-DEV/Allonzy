@@ -2,7 +2,7 @@
 // avec un géocodeur simulé : aucune requête vers Nominatim.
 import { randomUUID } from 'node:crypto';
 
-import type { CarteGroupe } from '@allonzy/shared';
+import type { CarteGroupe, TrajetsGroupe } from '@allonzy/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import type { CorpsErreur } from '../erreurs';
 import { creerJournal } from '../journal';
 import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
 import { ErreurGeocodage, type Geocodeur, type Position } from './geocodeur';
+import { type CalculateurItineraire, ErreurItineraire, type Etape } from './itineraire';
 import { routesCarte } from './routes';
 import {
   cleLieu,
@@ -21,6 +22,7 @@ import {
   NOUVEAUX_LIEUX_PAR_REQUETE,
   ServiceCarte,
 } from './service';
+import { REQUETES_PAR_LECTURE, ServiceTrajets } from './trajets';
 
 const url = urlDeTest();
 const SECRET = 'secret-de-test-'.padEnd(48, 'x');
@@ -49,11 +51,43 @@ class GeocodeurSimule implements Geocodeur {
   }
 }
 
+/**
+ * Itinéraire simulé : distance « à vol d'oiseau » en degrés × 100 km, 1 km par minute ; une paire
+ * dont l'arrivée est dans `sansRoute` (latitude) n'est pas reliée. Les chaînes demandées sont notées.
+ */
+class ItineraireSimule implements CalculateurItineraire {
+  appels: Position[][] = [];
+  sansRoute = new Set<number>();
+  enPanne = false;
+
+  calculer(positions: Position[]): Promise<Etape[] | null> {
+    this.appels.push(positions);
+    if (this.enPanne) return Promise.reject(new ErreurItineraire('panne simulée'));
+    if (positions.slice(1).some((p) => this.sansRoute.has(p.latitude)))
+      return Promise.resolve(null);
+    return Promise.resolve(
+      positions.slice(1).map((b, i) => {
+        const a = positions[i] ?? b;
+        const km = Math.round(Math.hypot(b.latitude - a.latitude, b.longitude - a.longitude) * 100);
+        return {
+          distanceMetres: km * 1000,
+          dureeSecondes: km * 60,
+          trace: [
+            [a.latitude, a.longitude],
+            [b.latitude, b.longitude],
+          ],
+        };
+      }),
+    );
+  }
+}
+
 describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () => {
   let prisma: PrismaClient;
   let app: Express;
   const jetonsAcces = new JetonsAcces(SECRET);
   const geocodeur = new GeocodeurSimule();
+  const calculateur = new ItineraireSimule();
   let horloge = Date.now();
   const prefixe = `carte-${randomUUID().slice(0, 8)}`;
   const groupeIds: string[] = [];
@@ -62,7 +96,8 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
   beforeAll(() => {
     prisma = preparerBaseDeTest(url);
     app = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
-      api.use(routesCarte(new ServiceCarte(prisma, geocodeur, () => horloge), prisma, jetonsAcces));
+      const service = new ServiceCarte(prisma, geocodeur, () => horloge);
+      api.use(routesCarte(service, new ServiceTrajets(service, calculateur), prisma, jetonsAcces));
     });
   }, 60_000);
 
@@ -71,6 +106,9 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
     geocodeur.appels = [];
     geocodeur.enPanne = false;
     geocodeur.delaiMs = 0;
+    calculateur.appels = [];
+    calculateur.sansRoute.clear();
+    calculateur.enPanne = false;
   });
 
   afterAll(async () => {
@@ -283,5 +321,113 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
     expect((await request(app).get(`/api/v1/groupes/${g}/carte`)).status).toBe(401);
     expect(code(await lire(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
     expect(geocodeur.appels).toEqual([]);
+  });
+  const lireTrajets = (jeton: string, groupeId: string) =>
+    request(app).get(`/api/v1/groupes/${groupeId}/trajets`).set('Authorization', `Bearer ${jeton}`);
+  const trajets = async (jeton: string, groupeId: string) =>
+    ((await lireTrajets(jeton, groupeId).expect(200)).body as TrajetsGroupe).trajets;
+
+  it('calcule en une requête les trajets entre activités consécutives, dans l’ordre du calendrier', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    geocodeur.positions.set(lieu('Kyoto trajets'), { latitude: 35, longitude: 135.7 });
+    geocodeur.positions.set(lieu('Nara trajets'), { latitude: 34.7, longitude: 135.8 });
+    geocodeur.positions.set(lieu('Osaka trajets'), { latitude: 34.7, longitude: 135.5 });
+    const osaka = await activite(g, a.id, 'Osaka', {
+      lieu: lieu('Osaka trajets'),
+      date: new Date('2027-04-05'),
+    });
+    const kyoto = await activite(g, a.id, 'Kyoto', { lieu: lieu('Kyoto trajets'), heure: '09:00' });
+    const nara = await activite(g, a.id, 'Nara', { lieu: lieu('Nara trajets'), heure: '15:00' });
+    // Une proposition n'est pas au calendrier : pas de trajet.
+    await proposition(g, a.id, 'Idée', { lieu: lieu('Kyoto trajets') });
+
+    const resultat = await trajets(a.jeton, g);
+
+    expect(resultat).toEqual([
+      {
+        depuisId: kyoto.id,
+        versId: nara.id,
+        calcule: true,
+        distanceMetres: 32000,
+        dureeSecondes: 1920,
+        trace: [
+          [35, 135.7],
+          [34.7, 135.8],
+        ],
+      },
+      expect.objectContaining({
+        depuisId: nara.id,
+        versId: osaka.id,
+        calcule: true,
+        distanceMetres: 30000,
+      }),
+    ]);
+    expect(calculateur.appels).toHaveLength(1);
+
+    // Deuxième lecture : tout vient du cache.
+    await trajets(a.jeton, g);
+    expect(calculateur.appels).toHaveLength(1);
+  });
+
+  it('explique les trajets non calculés : lieu manquant, sans itinéraire, panne', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    geocodeur.positions.set(lieu('Tokyo trajets'), { latitude: 35.68, longitude: 139.76 });
+    geocodeur.positions.set(lieu('Kyoto trajets'), { latitude: 35.01, longitude: 135.76 });
+    geocodeur.positions.set(lieu('Okinawa trajets'), { latitude: 26.21, longitude: 127.68 });
+    await activite(g, a.id, 'Tokyo', { lieu: lieu('Tokyo trajets'), heure: '08:00' });
+    await activite(g, a.id, 'Kyoto', { lieu: lieu('Kyoto trajets'), heure: '12:00' });
+    await activite(g, a.id, 'Okinawa', { lieu: lieu('Okinawa trajets'), heure: '14:00' });
+    await activite(g, a.id, 'Quelque part', { heure: '18:00' });
+    calculateur.sansRoute.add(26.21);
+
+    calculateur.enPanne = true;
+    expect((await trajets(a.jeton, g)).map((t) => (t.calcule ? 'calcule' : t.raison))).toEqual([
+      'en-attente',
+      'en-attente',
+      'lieu-manquant',
+    ]);
+
+    calculateur.enPanne = false;
+    calculateur.appels = [];
+    expect((await trajets(a.jeton, g)).map((t) => (t.calcule ? 'calcule' : t.raison))).toEqual([
+      'calcule',
+      'sans-itineraire',
+      'lieu-manquant',
+    ]);
+    // La chaîne sans itinéraire est coupée pour isoler le trajet en cause.
+    expect(calculateur.appels.map((c) => c.length)).toEqual([3, 2, 2]);
+  });
+
+  it('borne les requêtes par lecture ; les trajets suivants attendent la prochaine', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const total = REQUETES_PAR_LECTURE + 2;
+    for (let i = 0; i <= total; i += 1) {
+      const nom = lieu(`Halte ${String(i)}`);
+      geocodeur.positions.set(nom, { latitude: 30 + i, longitude: 135 });
+      await activite(g, a.id, `Halte ${String(i)}`, { lieu: nom, heure: `1${String(i)}:00` });
+      // Chaque arrivée est isolée : une requête par trajet, après découpage des chaînes.
+    }
+    for (let i = 1; i <= total; i += 1) calculateur.sansRoute.add(30 + i);
+
+    const premiere = await trajets(a.jeton, g);
+    expect(calculateur.appels).toHaveLength(REQUETES_PAR_LECTURE);
+    expect(premiere.some((t) => !t.calcule && t.raison === 'en-attente')).toBe(true);
+  });
+
+  it('réserve les trajets aux membres actifs du groupe', async () => {
+    const a = await utilisateur();
+    const intrus = await utilisateur();
+    const parti = await utilisateur();
+    const g = await groupe([a], [parti]);
+
+    expect(code(await lireTrajets(intrus.jeton, g))).toBe('ACCES_REFUSE');
+    expect(code(await lireTrajets(parti.jeton, g))).toBe('ACCES_REFUSE');
+    expect((await request(app).get(`/api/v1/groupes/${g}/trajets`)).status).toBe(401);
+    expect(code(await lireTrajets(a.jeton, 'pas-un-uuid'))).toBe('ENTREE_INVALIDE');
+    expect(await trajets(a.jeton, g)).toEqual([]);
+    expect(calculateur.appels).toEqual([]);
   });
 });

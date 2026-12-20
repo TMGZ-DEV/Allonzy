@@ -40,3 +40,28 @@ export interface CarteGroupe {
   points: PointCarte[];
   sansPosition: ElementSansPosition[];
 }
+
+/** Point d'un tracé : [latitude, longitude] en degrés décimaux. */
+export type PointTrace = [number, number];
+
+/**
+ * Pourquoi un trajet n'est pas calculé : un des deux lieux n'est pas sur la carte, aucun itinéraire
+ * routier ne les relie (île, lieu loin d'une route), ou calcul pas encore fait (service lent ou
+ * indisponible : réessayer plus tard).
+ */
+export type RaisonTrajetIncalcule = 'lieu-manquant' | 'sans-itineraire' | 'en-attente';
+
+/** Trajet entre deux activités consécutives du calendrier (T10.2), estimé en voiture. */
+export type Trajet = {
+  /** Identifiants des activités de départ et d'arrivée. */
+  depuisId: string;
+  versId: string;
+} & (
+  | { calcule: true; distanceMetres: number; dureeSecondes: number; trace: PointTrace[] }
+  | { calcule: false; raison: RaisonTrajetIncalcule }
+);
+
+/** Réponse de GET /groupes/:groupeId/trajets : un trajet par paire d'activités consécutives. */
+export interface TrajetsGroupe {
+  trajets: Trajet[];
+}
