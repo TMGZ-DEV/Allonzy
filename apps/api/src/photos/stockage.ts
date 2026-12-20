@@ -193,6 +193,23 @@ export class StockagePhotos {
     return { url, expireLe: this.expiration() };
   }
 
+  /** Contenu d'origine d'une photo du groupe, lu par l'API pour le téléchargement (T07.5). */
+  async lire(groupeId: string, cle: string): Promise<AsyncIterable<Uint8Array>> {
+    this.verifierCle(groupeId, cle, 'groupes');
+    let lecture;
+    try {
+      lecture = await this.interne.send(
+        new GetObjectCommand({ Bucket: this.cfg.bucket, Key: cle }),
+      );
+    } catch (erreur) {
+      if (statutS3(erreur) === 404) throw photoIntrouvable();
+      throw erreur;
+    }
+    // Sous Node, le corps est un flux lisible, donc itérable.
+    if (!lecture.Body) throw photoIntrouvable();
+    return lecture.Body as AsyncIterable<Uint8Array>;
+  }
+
   /** Supprime une photo validée du groupe. */
   async supprimer(groupeId: string, cle: string): Promise<void> {
     this.verifierCle(groupeId, cle, 'groupes');

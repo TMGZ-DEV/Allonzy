@@ -1,9 +1,12 @@
 import {
   schemaAjoutPhotoGalerie,
   schemaDemandeEnvoisGalerie,
+  schemaDemandeTelechargement,
   schemaIdentifiant,
 } from '@allonzy/shared';
-import { Router } from 'express';
+import { once } from 'node:events';
+
+import { type Response, Router } from 'express';
 import { z } from 'zod';
 
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
@@ -11,7 +14,7 @@ import type { JetonsAcces } from '../auth/jetons';
 import type { PrismaClient } from '../base';
 import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
-import type { ServiceGalerie } from './service';
+import type { ServiceGalerie, Telechargement } from './service';
 
 /**
  * Écritures par IP et par quart d'heure : un envoi de 10 photos coûte 11 requêtes (URL, puis une
@@ -19,7 +22,52 @@ import type { ServiceGalerie } from './service';
  */
 export const ECRITURES_GALERIE_PAR_IP = 300;
 
+/**
+ * Téléchargements par IP et par quart d'heure (T07.5) : chacun peut peser jusqu'à 1 Go lu sur
+ * Garage par l'API ; assez pour un usage normal, freine un script.
+ */
+export const TELECHARGEMENTS_PAR_IP = 30;
+
 const params = z.strictObject({ groupeId: schemaIdentifiant });
+
+/**
+ * Envoie le fichier en flux, au rythme du client. Une erreur avant le premier octet passe par le
+ * gestionnaire d'erreurs ; après, la connexion est coupée : le client voit un téléchargement
+ * incomplet (taille annoncée non atteinte), jamais un fichier tronqué présenté comme entier.
+ */
+async function envoyerFichier(res: Response, fichier: Telechargement): Promise<void> {
+  // Client parti : on arrête de lire Garage au lieu d'attendre un `drain` qui ne viendra pas.
+  const fermee = new Promise<void>((resoudre) =>
+    res.once('close', () => {
+      resoudre();
+    }),
+  );
+  const ecrire = async (morceau: Uint8Array) => {
+    if (res.destroyed) throw new Error('Téléchargement interrompu par le client.');
+    if (!res.headersSent) {
+      res.status(200).set({
+        'Content-Type': fichier.type,
+        'Content-Length': String(fichier.taille),
+        'Content-Disposition': `attachment; filename="${fichier.nom}"`,
+        'Cache-Control': 'no-store',
+      });
+    }
+    if (!res.write(morceau)) {
+      const vidage = new AbortController();
+      await Promise.race([once(res, 'drain', { signal: vidage.signal }), fermee]).finally(() => {
+        vidage.abort();
+      });
+    }
+  };
+  try {
+    await fichier.envoyer(ecrire);
+  } catch (erreur) {
+    if (!res.headersSent) throw erreur;
+    res.destroy(erreur instanceof Error ? erreur : undefined);
+    return;
+  }
+  res.end();
+}
 
 /** Galerie photo d'un groupe, réservée à ses membres actifs (montée à la racine de l'API). */
 export function routesGalerie(
@@ -27,6 +75,7 @@ export function routesGalerie(
   prisma: PrismaClient,
   jetonsAcces: JetonsAcces,
   ecrituresParIp = ECRITURES_GALERIE_PAR_IP,
+  telechargementsParIp = TELECHARGEMENTS_PAR_IP,
 ): Router {
   const routes = Router();
 
@@ -37,6 +86,17 @@ export function routesGalerie(
     async (req, res) => {
       entrees(req, { params });
       res.json(await service.galerie(membreCourant(res).groupeId));
+    },
+  );
+
+  routes.get(
+    '/groupes/:groupeId/photos/telechargement',
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, telechargementsParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { requete } = entrees(req, { params, requete: schemaDemandeTelechargement });
+      await envoyerFichier(res, await service.telechargement(membreCourant(res).groupeId, requete));
     },
   );
 
