@@ -181,4 +181,29 @@ describe('sondages de la messagerie', () => {
     expect(await screen.findByRole('radio', { name: /^Sushi, 1 vote$/ })).toBeTruthy();
     expect(screen.getByText('1 vote · Touche une option pour voter')).toBeTruthy();
   });
+
+  it('appui long sur une option de son sondage : le retire après confirmation (T03.3)', async () => {
+    const mien = { ...sondageDeHugo(), auteur: { utilisateurId: ID_MOI, pseudo: 'lea' } };
+    api.messages.set(GROUPE, [mien]);
+    await ouvrir();
+    await screen.findByText('On mange où ?');
+
+    await fireEvent(option(/^Pizza/), 'longPress');
+    await fireEvent.press(screen.getByText('Oui, supprimer'));
+
+    await waitFor(() => {
+      expect(screen.queryByText('On mange où ?')).toBeNull();
+    });
+    expect(api.votesRecus).toEqual([]);
+  });
+
+  it('appui long sur le sondage d’un autre : ni vote ni suppression proposée', async () => {
+    api.messages.set(GROUPE, [sondageDeHugo()]);
+    await ouvrir();
+    await screen.findByText('On mange où ?');
+
+    await fireEvent(option(/^Pizza/), 'longPress');
+
+    expect(screen.queryByText('Supprimer ce message ?')).toBeNull();
+  });
 });

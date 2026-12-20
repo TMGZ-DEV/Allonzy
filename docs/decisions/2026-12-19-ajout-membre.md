@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème.** Le lien d'invitation (7 jours, régénérable, compte créé puis groupe rejoint) existait déjà (T14.4). Restaient l'ajout d'un compte existant par pseudo, l'écran d'invitation et l'affichage immédiat du groupe chez le membre ajouté.
 
 **Choix retenus.**
+
 - `POST /groupes/:groupeId/membres { pseudo }`, réservé à l'administrateur, limité à 30 essais par IP et par quart d'heure et à 100 par compte et par jour. Seuls les comptes au profil créé et non supprimés sont trouvés (404 sinon) ; membre actif : 409 `DEJA_MEMBRE`.
 - Ancien membre (parti ou retiré) : l'administrateur peut le rajouter ; il revient comme simple membre, jamais avec son ancien rôle.
 - « Voit immédiatement » : l'API émet `groupe:ajoute` vers toutes les connexions du membre ajouté ; l'app relit « Mes groupes ». La liste elle-même viendra avec T02.5 (#55).

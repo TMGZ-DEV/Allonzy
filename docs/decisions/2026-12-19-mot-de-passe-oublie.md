@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : liens à usage unique par e-mail (réinitialisation 30 min, vérification à l'inscription), sans révéler les comptes, et fermeture de toutes les sessions au changement de mot de passe, alors que le jeton d'accès (JWT, 15 min) est sans état.
 
 **Choix retenus**
+
 - Table `JetonEmail` (objet, empreinte SHA-256, adresse visée, expiration, usage) : jeton de 32 octets jamais stocké ; un lien ne vaut plus si l'adresse du compte a changé ; utiliser un lien consomme les autres liens du même objet.
 - Les liens mènent à des pages web servies par l'API (`/compte/mot-de-passe`, `/compte/verifier-email`, sous `URL_LIENS`) avec un formulaire : marche sans l'app installée ni lien universel (Expo Go), et un scanner de messagerie qui ouvre l'URL ne grille pas le lien (consommé seulement par POST). Jeton en query string : jamais journalisée par l'API (à exclure aussi des journaux d'un futur proxy), `Referrer-Policy: no-referrer` (helmet). Sans `URL_LIENS` : routes en 503, aucun e-mail.
 - `POST /auth/mot-de-passe-oublie` répond 202 aussitôt, même message ; recherche et envoi en arrière-plan (même durée de réponse). Limites : 10 par heure par IP, 3 par heure par adresse.

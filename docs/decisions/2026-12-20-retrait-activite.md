@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : le ticket dit « en tant que membre du groupe » sans préciser qui peut retirer quelle activité ; le contrat `Activite`, déjà lu par le mobile, doit dire au lecteur s'il en a le droit.
 
 **Choix retenus** :
+
 - Droit réservé à l'auteur de l'activité et à l'administrateur du groupe (option la plus sûre, même règle que les propositions et les dépenses), contrôlé côté serveur.
 - `DELETE /groupes/:groupeId/activites/:activiteId` → 204 ; 404 `ACTIVITE_INTROUVABLE` si elle n'est pas (ou plus) dans le groupe ; 403 `ACTIVITE_NON_SUPPRIMABLE` pour un autre membre ; 403 `ACCES_REFUSE` hors du groupe. 60 retraits par IP et par quart d'heure, compteur propre à la route. Suppression définitive.
 - `Activite` gagne `peutSupprimer` (ajout, pas de rupture) : le bouton « Retirer » n'est montré qu'à qui peut s'en servir.

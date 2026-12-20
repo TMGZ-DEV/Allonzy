@@ -169,11 +169,16 @@ export default function OngletMessages() {
       setRetrait({ messageId, enCours: true });
       supprimerMessage(messageId, {
         // Réussite : le message quitte la conversation en cache, la confirmation avec lui.
+        // Une autre confirmation ouverte entre-temps reste ouverte.
         onSuccess: () => {
-          setRetrait(null);
+          setRetrait((r) => (r?.messageId === messageId ? null : r));
         },
         onError: (err) => {
-          setRetrait({ messageId, enCours: false, erreur: messageErreur(err) });
+          setRetrait((r) =>
+            r?.messageId === messageId
+              ? { messageId, enCours: false, erreur: messageErreur(err) }
+              : r,
+          );
         },
       });
     },

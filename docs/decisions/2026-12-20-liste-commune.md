@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : associer à chaque groupe une liste commune, lisible par tous ses membres ; migration Prisma et nouvel écran (changement de navigation) sans maquette. Les éléments de la liste relèvent de T06.1 (#28).
 
 **Choix retenus** :
+
 - Table `ListeCommune` (`groupeId` unique, suppression en cascade avec le groupe), sans éléments : le modèle Élément vient avec T06.1.
 - Liste créée à sa première lecture (`upsert`, `INSERT … ON CONFLICT`) plutôt qu'à la création du groupe : les groupes déjà en base, ceux de la démo et ceux des tests en ont une sans remplissage ni code en double.
 - Contrat : `GET /groupes/:id/liste` → `{ id, groupeId, creeLe }`, réservé aux membres actifs (tout membre, pas seulement l'administrateur). T06.1 y ajoutera `elements`.

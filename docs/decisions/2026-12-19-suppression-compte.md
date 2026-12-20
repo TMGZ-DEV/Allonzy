@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : supprimer un compte sans casser les dépenses, les parts et les messages des autres membres, qui référencent la ligne de l'utilisateur.
 
 **Choix retenu** : `DELETE /api/v1/profil` (204), sans corps, anonymise la ligne au lieu de la supprimer, dans une transaction :
+
 - e-mail, mot de passe, prénom, bio, photo effacés ; comptes Google et Apple et liens e-mail supprimés ; pseudo remplacé par « Ancien membre » (`PSEUDO_ANCIEN_MEMBRE`, refusé par `schemaPseudo` car il contient une espace) et `pseudoCle` par `~` + id : l'ancien pseudo redevient libre ;
 - `supprimeLe` et `sessionsDepuis` posés, jetons de rafraîchissement révoqués, connexions Socket.IO coupées ;
 - dans chaque groupe : un groupe sans autre membre actif est supprimé ; sinon un administrateur cède son rôle au membre actif le plus ancien (`rejointLe`), après son propre départ (index « un admin actif ») ; puis retrait logique (`partiLe`).

@@ -506,7 +506,6 @@ export class ClientApi {
     });
   }
 
-  /** Supprime une proposition d'activité. Réservé à son auteur et à l'administrateur du groupe. */
   /** Retire un message de l'utilisateur (T03.3). */
   supprimerMessage(groupeId: string, messageId: string): Promise<void> {
     return this.requete<undefined>(
@@ -515,6 +514,7 @@ export class ClientApi {
     );
   }
 
+  /** Supprime une proposition d'activité. Réservé à son auteur et à l'administrateur du groupe. */
   supprimerProposition(groupeId: string, propositionId: string): Promise<void> {
     return this.requete<undefined>(
       `/groupes/${encodeURIComponent(groupeId)}/propositions/${encodeURIComponent(propositionId)}`,

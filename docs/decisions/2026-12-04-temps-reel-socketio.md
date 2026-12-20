@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème** : brancher Socket.IO sur l'API, authentifier la connexion et réserver le salon d'un groupe à ses membres.
 
 **Choix retenu**
+
 - Socket.IO partage le port de l'API, chemin `/api/v1/temps-reel` (même proxy que l'API HTTP).
 - Handshake : `auth: { jeton }` avec le jeton d'accès (mêmes contrôles que `Authorization`), refus `NON_AUTHENTIFIE` sinon ; la connexion est coupée à l'expiration du jeton, le client se reconnecte avec un jeton renouvelé.
 - Salons rejoints explicitement (`groupe:rejoindre` / `groupe:quitter`, accusé `{ ok }`), après contrôle de l'adhésion active (même requête que `exigerMembre`). Chaque connexion est aussi dans un salon personnel, qui permet `retirerDuGroupe` (exclusion, départ).

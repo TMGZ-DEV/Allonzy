@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème.** La skill `frontend` exige un plan pour la navigation et pour le choix de la bibliothèque de navigation et d'état.
 
 **Choix retenu.**
+
 - expo-router (routes par fichiers dans `apps/mobile/src/app/`), comme l'annonce la carte `docs/design/maquettes/navigation.md` : groupe `(public)` (connexion, inscription) et groupe `(connecte)` (Mes groupes, profil, `groupes/[id]` avec 5 onglets).
 - Redirections par `<Redirect>` dans la disposition de chaque groupe, selon un contexte React `useSession` ; pas de bibliothèque d'état. Session simulée en mémoire jusqu'à T13.3.
 - Pas d'en-têtes natifs : chaque écran garde son titre via `Ecran`, qui suit maintenant les zones sûres. Onglets sans icônes tant que les icônes Lucide ne sont pas installées.

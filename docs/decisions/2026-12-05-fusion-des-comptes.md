@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème.** Retrouver le même compte avec Google, Apple ou l'e-mail, sans permettre à quelqu'un de s'emparer d'un compte via une adresse qu'il ne possède pas.
 
 **Choix retenus.**
+
 - Schéma : la table `IdentiteExterne` (#122) et le mot de passe facultatif existaient déjà. Ajout de `Utilisateur.emailVerifieLe` (renseigné à la création par Google ou Apple ; rempli par la migration pour les comptes déjà créés ainsi ; pour un compte e-mail, par le lien de T15.6) et d'un index unique `(utilisateurId, fournisseur)`.
 - Fusion automatique à la connexion Google ou Apple seulement si le fournisseur certifie l'e-mail **et** si le compte existant a `emailVerifieLe`. Sinon, 409 `COMPTE_EXISTANT` qui nomme la méthode d'origine (mot de passe, Google ou Apple).
 - Jamais un second compte du même fournisseur sur un compte (cas d'une adresse réattribuée chez le fournisseur) : refus 409 sans lister les méthodes. Fusion faite dans une transaction qui verrouille le compte.

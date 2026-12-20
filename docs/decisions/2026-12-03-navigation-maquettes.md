@@ -5,6 +5,7 @@ Décidé par l'agent (pilote auto)
 **Problème.** La skill `design` exige un plan pour un nouveau motif d'interface (navigation) et le ticket demande la validation de Tomicho ; en pilote automatique, l'agent tranche seul.
 
 **Choix retenu.** Une seule piste (`docs/design/maquettes/`) :
+
 - non connecté : pile Connexion ↔ Inscription ;
 - connecté : « Mes groupes » comme écran racine, sans onglets, profil derrière la pastille en haut à droite ;
 - dans un groupe : 5 onglets en bas (Accueil, Dépenses, Messages, Agenda, Plus), le reste dans « Plus » ;

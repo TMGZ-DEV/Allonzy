@@ -3,6 +3,7 @@ Décidé par l'agent (pilote auto)
 **Problème.** Stockage des photos sur Garage, T13.7 (#85) : client S3 vers Garage, bucket privé, envoi et lecture par URL présignées, types et taille vérifiés côté serveur.
 
 **Choix retenus.**
+
 - Module `apps/api/src/photos/stockage.ts` (SDK AWS v3, path-style), sans route : T07.1 et T03.5 l'appelleront après `exigerMembre`. Variables `S3_*` facultatives, mais toutes ou aucune.
 - Clé générée par l'API : envoi sous `envois/<groupeId>/<uuid>.jpg|png`, photo validée sous `groupes/…` ; une clé d'un autre groupe ou d'un autre dossier répond 404.
 - URL présignées de 5 minutes. L'envoi signe `Content-Type` et `Content-Length` : Garage refuse un autre type ou une autre taille que ceux annoncés (5 Mo au plus).

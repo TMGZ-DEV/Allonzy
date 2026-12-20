@@ -41,15 +41,16 @@ export function CarteSondage({
   const entete = `${moi ? 'Toi' : message.auteur.pseudo} · ${horodatageAffiche(message.creeLe)}`;
   return (
     <View style={{ alignItems: moi ? 'flex-end' : 'flex-start', gap: theme.espacements.xs }}>
-      <View
+      <Pressable
         accessible
+        onLongPress={onAppuiLong}
         accessibilityActions={onAppuiLong ? [{ name: 'longpress', label: 'Supprimer' }] : undefined}
         onAccessibilityAction={onAppuiLong}
       >
         <Texte variante="legende" couleur="texteSecondaire">
           {`Sondage de ${entete}`}
         </Texte>
-      </View>
+      </Pressable>
       {/* Pas un élément d'accessibilité : les options restent atteignables une à une. */}
       <Pressable
         accessible={false}
@@ -79,6 +80,8 @@ export function CarteSondage({
                 onPress={() => {
                   if (!choisie) onVoter(option.id);
                 }}
+                // Chaque option capte le geste : l'appui long y est relayé.
+                onLongPress={onAppuiLong}
                 style={({ pressed }) => ({
                   minHeight: theme.tailles.zoneTactile,
                   justifyContent: 'center',
