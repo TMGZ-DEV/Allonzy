@@ -271,6 +271,19 @@ export function useCreerProposition(groupeId: string) {
   });
 }
 
+/**
+ * Suppression d'une proposition d'activité (T05.2) : la liste du groupe est relue, même en cas
+ * d'échec (une proposition déjà supprimée par un autre membre disparaît alors de l'écran).
+ */
+export function useSupprimerProposition(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (propositionId: string) => api.supprimerProposition(groupeId, propositionId),
+    onSettled: () => client.invalidateQueries({ queryKey: cles.groupes.propositions(groupeId) }),
+  });
+}
+
 /** Modification d'une dépense : la liste, son détail et les soldes sont à relire. */
 export function useModifierDepense(groupeId: string, depenseId: string) {
   const { client: api } = useSession();

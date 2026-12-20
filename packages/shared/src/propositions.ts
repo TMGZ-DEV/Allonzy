@@ -1,4 +1,4 @@
-// Propositions d'activité d'un groupe (T05.1) : contrat entre l'API et l'application mobile.
+// Propositions d'activité d'un groupe (T05.1, T05.2) : contrat entre l'API et l'application mobile.
 import { z } from 'zod';
 
 import { sansCaractereNul } from './formats';
@@ -39,6 +39,8 @@ export interface Proposition {
   /** Auteur ; compte supprimé : son pseudo devient « Ancien membre ». */
   auteur: { utilisateurId: string; pseudo: string };
   creeLe: string;
+  /** Vrai si le lecteur peut la supprimer : il en est l'auteur ou administre le groupe (T05.2). */
+  peutSupprimer: boolean;
 }
 
 /** Réponse de GET /groupes/:groupeId/propositions : la plus récente d'abord. */

@@ -98,6 +98,8 @@ export interface ApiSimulee {
   propositions: Map<string, Proposition[]>;
   /** Corps reçus par POST /groupes/:id/propositions : [groupeId, corps]. */
   propositionsRecues: [string, CreationProposition][];
+  /** Suppressions reçues par DELETE /groupes/:id/propositions/:propositionId : [groupeId, propositionId]. */
+  propositionsSupprimees: [string, string][];
   /**
    * Envoi de message en panne : POST /groupes/:id/messages répond 500, sans rien enregistrer
    * (`true`) ou après avoir enregistré le message (`'reponsePerdue'`) ; `'refus'` : 403, comme
@@ -156,6 +158,7 @@ export function simulerApi(): ApiSimulee {
   const depensesRecues: ApiSimulee['depensesRecues'] = [];
   const propositions: ApiSimulee['propositions'] = new Map();
   const propositionsRecues: ApiSimulee['propositionsRecues'] = [];
+  const propositionsSupprimees: ApiSimulee['propositionsSupprimees'] = [];
   const modificationsRecues: ApiSimulee['modificationsRecues'] = [];
   const suppressions: string[] = [];
   /** Dépense telle que l'API la renverrait pour ce corps, modifiable par son auteur. */
@@ -553,9 +556,37 @@ export function simulerApi(): ApiSimulee {
             lieu: recu.lieu ?? null,
             auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
             creeLe: new Date().toISOString(),
+            peutSupprimer: true,
           };
           propositions.set(groupeId, [creee, ...(propositions.get(groupeId) ?? [])]);
           return Promise.resolve(reponse(201, creee));
+        }
+        const suppressionProposition = /^\/groupes\/([^/]+)\/propositions\/([^/]+)$/.exec(chemin);
+        if (suppressionProposition && init?.method === 'DELETE') {
+          const groupeId = suppressionProposition[1] ?? '';
+          const propositionId = suppressionProposition[2] ?? '';
+          const liste = propositions.get(groupeId) ?? [];
+          const visee = liste.find((p) => p.id === propositionId);
+          if (!visee) {
+            return Promise.resolve(
+              erreur(404, 'PROPOSITION_INTROUVABLE', 'Cette proposition n’existe plus.'),
+            );
+          }
+          if (!visee.peutSupprimer) {
+            return Promise.resolve(
+              erreur(
+                403,
+                'PROPOSITION_NON_SUPPRIMABLE',
+                'Seul l’auteur de la proposition ou l’administrateur peut la supprimer.',
+              ),
+            );
+          }
+          propositionsSupprimees.push([groupeId, propositionId]);
+          propositions.set(
+            groupeId,
+            liste.filter((p) => p.id !== propositionId),
+          );
+          return Promise.resolve(reponse(204));
         }
         const depart = /^\/groupes\/([^/]+)\/quitter$/.exec(chemin);
         if (depart && init?.method === 'POST') {
@@ -767,6 +798,7 @@ export function simulerApi(): ApiSimulee {
     votesRecus,
     propositions,
     propositionsRecues,
+    propositionsSupprimees,
     get messagerieEnPanne() {
       return etat.messagerieEnPanne;
     },
