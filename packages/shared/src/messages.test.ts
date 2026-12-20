@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ajouterMessage,
   type Message,
+  type Sondage,
   MESSAGE_MAX,
   OPTION_SONDAGE_MAX,
   remplacerMessage,
@@ -104,28 +105,29 @@ describe('sondage (T03.4)', () => {
   });
 
   const moi = '00000000-0000-4000-8000-000000000001';
+  const resultats: Sondage = {
+    options: [
+      { id: '00000000-0000-4000-8000-0000000000c1', libelle: 'Pizza', votants: [] },
+      { id: '00000000-0000-4000-8000-0000000000c2', libelle: 'Sushi', votants: [moi] },
+    ],
+  };
   const avecSondage: Message = {
     ...message('00000000-0000-4000-8000-00000000000a', '2026-12-19T10:00:00.000Z'),
-    sondage: {
-      options: [
-        { id: '00000000-0000-4000-8000-0000000000c1', libelle: 'Pizza', votants: [] },
-        { id: '00000000-0000-4000-8000-0000000000c2', libelle: 'Sushi', votants: [moi] },
-      ],
-    },
+    sondage: resultats,
   };
 
   it('voteDe rend l’option choisie, ou null', () => {
     expect(schemaMessage.parse(avecSondage)).toEqual(avecSondage);
-    expect(voteDe(avecSondage.sondage!, moi)).toBe('00000000-0000-4000-8000-0000000000c2');
-    expect(voteDe(avecSondage.sondage!, '00000000-0000-4000-8000-000000000002')).toBeNull();
-    expect(voteDe(avecSondage.sondage!, undefined)).toBeNull();
+    expect(voteDe(resultats, moi)).toBe('00000000-0000-4000-8000-0000000000c2');
+    expect(voteDe(resultats, '00000000-0000-4000-8000-000000000002')).toBeNull();
+    expect(voteDe(resultats, undefined)).toBeNull();
   });
 
   it('remplacerMessage met à jour le sondage sans toucher aux autres', () => {
     const autre = message('00000000-0000-4000-8000-00000000000b', '2026-12-19T10:01:00.000Z');
     const ancien = {
       ...avecSondage,
-      sondage: { options: avecSondage.sondage!.options.map((o) => ({ ...o, votants: [] })) },
+      sondage: { options: resultats.options.map((o) => ({ ...o, votants: [] })) },
     };
     expect(remplacerMessage([ancien, autre], avecSondage)).toEqual([avecSondage, autre]);
     expect(remplacerMessage([autre], avecSondage)).toEqual([autre]);

@@ -6,6 +6,7 @@ import type {
   ListeDepenses,
   ListeMessages,
   Message,
+  VoteSondage,
   ListeRemboursements,
   ListeSoldes,
   ModificationDepense,
@@ -266,6 +267,14 @@ export class ClientApi {
       corps: message,
       authentifie: true,
     });
+  }
+
+  /** Vote (ou change son vote) à un sondage du groupe (T03.4) ; rend le sondage à jour. */
+  voterSondage(groupeId: string, messageId: string, vote: VoteSondage): Promise<Message> {
+    return this.requete<Message>(
+      `/groupes/${encodeURIComponent(groupeId)}/messages/${encodeURIComponent(messageId)}/vote`,
+      { methode: 'PUT', corps: vote, authentifie: true },
+    );
   }
 
   /** Enregistre une dépense du groupe, répartie à parts égales. Réservé aux membres. */

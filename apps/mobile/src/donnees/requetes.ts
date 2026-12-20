@@ -8,6 +8,8 @@ import {
   type EnvoiMessage,
   type ListeMessages,
   type Message,
+  remplacerMessage,
+  type VoteSondage,
   type ModificationDepense,
   type ModificationProfil,
   type SuppressionCompte,
@@ -315,6 +317,34 @@ export function ajouterMessageAuCache(client: QueryClient, message: Message): vo
       ...donnees,
       pages: [{ ...recente, messages: ajouterMessage(recente.messages, message) }, ...anciennes],
     };
+  });
+}
+
+/** Remplace un message de la conversation en cache (sondage voté, T03.4), où qu'il soit. */
+export function remplacerMessageAuCache(client: QueryClient, message: Message): void {
+  client.setQueryData<PagesMessages>(cles.groupes.messages(message.groupeId), (donnees) =>
+    donnees
+      ? {
+          ...donnees,
+          pages: donnees.pages.map((page) => ({
+            ...page,
+            messages: remplacerMessage(page.messages, message),
+          })),
+        }
+      : donnees,
+  );
+}
+
+/** Vote à un sondage : ses résultats se mettent à jour aussitôt dans la conversation en cache. */
+export function useVoterSondage(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, ...vote }: VoteSondage & { messageId: string }) =>
+      api.voterSondage(groupeId, messageId, vote),
+    onSuccess: (message) => {
+      remplacerMessageAuCache(client, message);
+    },
   });
 }
 

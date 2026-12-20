@@ -26,6 +26,8 @@ export interface RappelsTempsReel {
   groupeAjoute: (groupeId: string) => void;
   /** Nouveau message dans un groupe dont le salon est rejoint. */
   messageRecu: (message: Message) => void;
+  /** Message modifié (sondage voté, T03.4) dans un groupe dont le salon est rejoint. */
+  messageModifie: (message: Message) => void;
 }
 
 /** Délai avant un nouvel essai quand le serveur refuse même un jeton tout juste renouvelé. */
@@ -185,6 +187,10 @@ export class ConnexionTempsReel {
       // Relu comme toute entrée : un message mal formé ou d'un salon quitté est ignoré.
       const lu = schemaMessage.safeParse(corps);
       if (lu.success && this.groupes.has(lu.data.groupeId)) this.rappels.messageRecu(lu.data);
+    });
+    this.socket.on('message:modifie', (corps) => {
+      const lu = schemaMessage.safeParse(corps);
+      if (lu.success && this.groupes.has(lu.data.groupeId)) this.rappels.messageModifie(lu.data);
     });
   }
 

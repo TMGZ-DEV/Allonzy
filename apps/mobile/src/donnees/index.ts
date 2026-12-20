@@ -19,6 +19,7 @@ export {
   useDepense,
   useDepenses,
   useEnvoyerMessage,
+  useVoterSondage,
   useExporterDonnees,
   useGenererInvitation,
   useMembres,

@@ -201,7 +201,7 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
         data: {
           messageId: sondage.id,
           utilisateurId: moi.id,
-          optionId: sondage.optionsSondage[1]!.id,
+          optionId: sondage.optionsSondage[1]?.id ?? '',
         },
       });
 
@@ -239,9 +239,9 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       );
       expect(donnees.depenses).toHaveLength(2);
       expect(donnees.messages).toEqual([expect.objectContaining({ contenu: 'Salut' })]);
-      expect(donnees.votes).toEqual([
-        { messageId: sondage.id, groupeId: g.id, option: 'Sushi', modifieLe: expect.any(String) },
-      ]);
+      expect(
+        donnees.votes.map(({ modifieLe, ...v }) => ({ ...v, date: typeof modifieLe })),
+      ).toEqual([{ messageId: sondage.id, groupeId: g.id, option: 'Sushi', date: 'string' }]);
     });
 
     it('exige d’être connecté, refuse les paramètres et un compte supprimé', async () => {
