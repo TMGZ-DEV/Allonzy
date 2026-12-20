@@ -267,6 +267,13 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
         data: { groupeId: g.id, deId: autre.id, aId: moi.id, montantCentimes: 300, devise: 'JPY' },
       });
 
+      const element = await prisma.elementPersonnel.create({
+        data: { utilisateurId: moi.id, libelle: 'Adaptateur', fait: true },
+      });
+      await prisma.elementPersonnel.create({
+        data: { utilisateurId: autre.id, libelle: 'Pas à moi' },
+      });
+
       const res = await request(app)
         .get('/api/v1/profil/export')
         .set('Authorization', `Bearer ${moi.jeton}`)
@@ -333,6 +340,9 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       ]);
       expect(donnees.photos).toEqual([
         { id: photo.id, groupeId: g.id, creeLe: photo.creeLe.toISOString() },
+      ]);
+      expect(donnees.listePersonnelle).toEqual([
+        { id: element.id, libelle: 'Adaptateur', fait: true, creeLe: element.creeLe.toISOString() },
       ]);
       expect(
         donnees.votes.map(({ modifieLe, ...v }) => ({ ...v, date: typeof modifieLe })),

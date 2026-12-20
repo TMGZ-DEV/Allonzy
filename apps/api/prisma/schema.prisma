@@ -78,6 +78,7 @@ model Utilisateur {
   recus                 Remboursement[]         @relation("RemboursementsRecus")
   remboursementsMarques Remboursement[]         @relation("RemboursementsMarques")
   elementsFaits         ElementListe[]
+  elementsPersonnels    ElementPersonnel[]
 }
 
 /// Compte Google ou Apple relié à un utilisateur (T15.1) : une identité n'ouvre qu'un seul compte.
@@ -362,6 +363,21 @@ model ElementListe {
 
   @@index([listeId, creeLe])
   @@index([faitParId])
+}
+
+/// Élément de la liste personnelle d'un utilisateur (T06.4) : une seule liste par utilisateur, la
+/// même depuis chaque groupe et depuis le profil, lue et modifiée par lui seul. Effacé avec le
+/// compte (T01.2).
+model ElementPersonnel {
+  id            String   @id @default(uuid()) @db.Uuid
+  utilisateurId String   @db.Uuid
+  libelle       String   @db.VarChar(120)
+  creeLe        DateTime @default(now()) @db.Timestamptz(3)
+  fait          Boolean  @default(false)
+
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@index([utilisateurId, creeLe])
 }
 
 /// Photo de la galerie d'un groupe (T07.1). Le fichier est sur Garage, sous `cle`

@@ -15,7 +15,7 @@ export interface SectionPolitique {
  * Changer le texte : changer aussi `version` et `misAJourLe`.
  */
 export const POLITIQUE_CONFIDENTIALITE = {
-  version: 4,
+  version: 5,
   misAJourLe: '2026-12-20',
   sections: [
     {
@@ -28,7 +28,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Les données que nous gardons',
       paragraphes: [
         'Ton compte : ton adresse e-mail, ton mot de passe (seulement sous forme chiffrée irréversible) ou l’identifiant de ton compte Google ou Apple, ton pseudo, et si tu les donnes ton prénom, ta bio et tes centres d’intérêts.',
-        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité et les photos que tu ajoutes aux galeries.',
+        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité, les photos que tu ajoutes aux galeries et ta liste personnelle, que tu es seul à voir.',
         'Technique : des sessions de connexion (jetons à durée limitée) et des journaux d’erreurs sans contenu personnel, pour corriger les plantages.',
       ],
     },
@@ -42,7 +42,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Combien de temps',
       paragraphes: [
         'Tant que ton compte existe. Les sessions expirent au bout de 30 jours sans utilisation, les liens envoyés par e-mail au bout de 30 minutes (mot de passe oublié) ou de 24 heures (vérification de l’adresse), et les rapports de plantage sont effacés au bout de 30 jours.',
-        'Quand tu supprimes ton compte, ton e-mail, ton mot de passe, ton prénom, ta bio, tes centres d’intérêts, tes photos et tes connexions Google et Apple sont effacés tout de suite. Tes dépenses et tes messages restent dans tes groupes sous le nom « Ancien membre », pour que les comptes des autres restent justes. Les sauvegardes de la base, gardées 14 jours, contiennent encore tes données pendant ce délai.',
+        'Quand tu supprimes ton compte, ton e-mail, ton mot de passe, ton prénom, ta bio, tes centres d’intérêts, tes photos, ta liste personnelle et tes connexions Google et Apple sont effacés tout de suite. Tes dépenses et tes messages restent dans tes groupes sous le nom « Ancien membre », pour que les comptes des autres restent justes. Les sauvegardes de la base, gardées 14 jours, contiennent encore tes données pendant ce délai.',
       ],
     },
     {
@@ -167,4 +167,6 @@ export interface ExportDonnees {
     faitParMoi: boolean;
     creeLe: string;
   }[];
+  /** Ma liste personnelle (T06.4). */
+  listePersonnelle: { id: string; libelle: string; fait: boolean; creeLe: string }[];
 }

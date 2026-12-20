@@ -146,7 +146,7 @@ export class ServiceProfil {
    * - l'utilisateur quitte tous ses groupes par retrait logique (`partiLe`, comme T02.3) :
    *   ses dépenses et ses messages restent, sous le pseudo « Ancien membre » ;
    * - e-mail, mot de passe, prénom, bio, centres d'intérêts (T01.3), photo, photos ajoutées
-   *   aux galeries (T07.1), disponibilités (T09.1) et comptes Google ou Apple sont effacés ;
+   *   aux galeries (T07.1), disponibilités (T09.1), liste personnelle (T06.4) et comptes Google ou Apple sont effacés ;
    *   les sessions sont fermées (jetons révoqués, jetons d'accès refusés par `supprimeLe`).
    * La ligne de l'utilisateur est gardée : dépenses, parts et messages la référencent.
    * Avant : l'accès Apple est révoqué chez Apple (T15.7) ; après : les photos sont effacées de Garage.
@@ -188,6 +188,8 @@ export class ServiceProfil {
       await tx.photo.deleteMany({ where: { auteurId: utilisateurId } });
       // Disponibilités (T09.1) : personnelles et sans usage une fois le membre parti.
       await tx.disponibilite.deleteMany({ where: { utilisateurId } });
+      // Liste personnelle (T06.4) : visible par lui seul, sans usage une fois le compte supprimé.
+      await tx.elementPersonnel.deleteMany({ where: { utilisateurId } });
 
       const adhesions = await tx.membre.findMany({
         where: { utilisateurId, partiLe: null },
@@ -309,6 +311,7 @@ export class ServiceProfil {
       photos,
       disponibilites,
       remboursements,
+      listePersonnelle,
     ] = await Promise.all([
       this.prisma.membre.findMany({
         where: { utilisateurId },
@@ -416,6 +419,11 @@ export class ServiceProfil {
           creeLe: true,
         },
       }),
+      this.prisma.elementPersonnel.findMany({
+        where: { utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
+        select: { id: true, libelle: true, fait: true, creeLe: true },
+      }),
     ]);
     return {
       exporteLe: iso(new Date()),
@@ -486,6 +494,7 @@ export class ServiceProfil {
         faitParMoi: deId === utilisateurId,
         creeLe: iso(creeLe),
       })),
+      listePersonnelle: listePersonnelle.map((e) => ({ ...e, creeLe: iso(e.creeLe) })),
     };
   }
 
