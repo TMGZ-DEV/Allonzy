@@ -13,6 +13,7 @@ import bcrypt from 'bcryptjs';
 
 import { type FournisseurIdentite, Prisma, type PrismaClient } from '../base';
 import { ErreurApi } from '../erreurs';
+import { compterPaysVisites } from '../profil/voyages';
 import type { IdentiteApple, RevocateurApple } from './apple';
 import type { IdentiteGoogle } from './google';
 import {
@@ -343,6 +344,7 @@ export class ServiceAuth {
       prenom: utilisateur.prenom,
       bio: utilisateur.bio,
       centresInteret: centresConnus(utilisateur.centresInteret),
+      paysVisites: await compterPaysVisites(this.prisma, utilisateur.id),
       profilCree: utilisateur.profilCreeLe !== null,
       conditionsAcceptees: utilisateur.conditionsVersion === CONDITIONS_UTILISATION.version,
     };

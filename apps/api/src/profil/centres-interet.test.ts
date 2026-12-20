@@ -108,6 +108,7 @@ describe.skipIf(!url)('centres d’intérêts du profil (allonzy_test)', () => {
       prenom: null,
       bio: 'Hello',
       centresInteret: ['musique'],
+      paysVisites: 0,
     });
   });
 

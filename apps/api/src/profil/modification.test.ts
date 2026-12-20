@@ -91,6 +91,7 @@ describe.skipIf(!url)('lecture et modification du profil (allonzy_test)', () => 
       prenom: 'Léa',
       bio: 'Toujours partante.',
       centresInteret: [],
+      paysVisites: 0,
     });
   });
 
@@ -99,7 +100,7 @@ describe.skipIf(!url)('lecture et modification du profil (allonzy_test)', () => 
     const pseudo = `${prefixe}-neuf`;
     const res = await modifier(moi.jeton, { pseudo: ` ${pseudo} `, prenom: ' Zoé ', bio: '  ' });
     expect(res.status).toBe(200);
-    const attendu = { pseudo, prenom: 'Zoé', bio: null, centresInteret: [] };
+    const attendu = { pseudo, prenom: 'Zoé', bio: null, centresInteret: [], paysVisites: 0 };
     expect(res.body as Profil).toEqual(attendu);
     expect((await lire(moi.jeton).expect(200)).body as Profil).toEqual(attendu);
   });
@@ -112,6 +113,7 @@ describe.skipIf(!url)('lecture et modification du profil (allonzy_test)', () => 
       prenom: null,
       bio: null,
       centresInteret: [],
+      paysVisites: 0,
     });
   });
 
