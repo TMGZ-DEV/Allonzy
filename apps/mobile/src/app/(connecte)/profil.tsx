@@ -20,10 +20,10 @@ import { useSession } from '../../session/session';
 import { useTheme } from '../../theme';
 
 /**
- * Écran « Mon profil » : avatar, pseudo, prénom, bio, nombre de voyages (T01.5) et de pays visités (T01.4) et centres
- * d'intérêts (T01.3), leur modification (mode édition sur le même écran), la déconnexion et la
- * suppression du compte après confirmation (T01.2), l'export de mes données et la politique de
- * confidentialité (T15.7).
+ * Écran « Mon profil » : avatar, pseudo, prénom, bio, nombres de voyages (T01.5) et de pays
+ * visités (T01.4), centres d'intérêts (T01.3), leur modification (mode édition sur le même écran),
+ * la déconnexion et la suppression du compte après confirmation (T01.2), l'export de mes données
+ * et la politique de confidentialité (T15.7).
  */
 export default function Profil() {
   const { deconnecter } = useSession();
