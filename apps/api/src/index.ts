@@ -20,7 +20,7 @@ import { routesInvitations } from './invitations/routes';
 import { ServiceInvitations } from './invitations/service';
 import { routesMessages } from './messages/routes';
 import { ServiceMessages } from './messages/service';
-import { pageConfidentialite } from './profil/page-confidentialite';
+import { pagesLegales } from './profil/pages-legales';
 import { revocationApple } from './profil/revocation-apple';
 import { ServiceProfil } from './profil/service';
 import { configStockage, StockagePhotos } from './photos/stockage';
@@ -74,7 +74,7 @@ try {
       empreintesAndroid: config.ANDROID_EMPREINTES_SHA256,
     }),
   );
-  pages.use(pageConfidentialite());
+  pages.use(pagesLegales());
   if (liensEmail) pages.use(pagesCompte(liensEmail, LIMITES_PAR_DEFAUT.liensParIp));
   const app = creerApplication(
     logger,

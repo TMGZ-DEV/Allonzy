@@ -54,6 +54,9 @@ model Utilisateur {
   supprimeLe     DateTime? @db.Timestamptz(3)
   /// Sessions fermées (T15.6) : les jetons d'accès émis avant cet instant sont refusés.
   sessionsDepuis DateTime? @db.Timestamptz(3)
+  /// Conditions d'utilisation (T15.8) : dernière version acceptée et date ; null : jamais acceptées.
+  conditionsVersion     Int?
+  conditionsAccepteesLe DateTime? @db.Timestamptz(3)
 
   jetons         JetonRafraichissement[] @relation("JetonsUtilisateur")
   jetonsEmail    JetonEmail[]

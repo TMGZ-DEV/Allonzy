@@ -1,6 +1,8 @@
 import {
   clePseudo,
+  CODE_CONDITIONS_PERIMEES,
   CODE_REVOCATION_APPLE_REQUISE,
+  CONDITIONS_UTILISATION,
   type ExportDonnees,
   PSEUDO_ANCIEN_MEMBRE,
   type Profil,
@@ -57,6 +59,25 @@ export class ServiceProfil {
     });
     if (!profil) throw sessionInvalide();
     return profil;
+  }
+
+  /**
+   * Enregistre l'acceptation des conditions d'utilisation (T15.8), version et date. Seule la
+   * version en vigueur est acceptée : une app restée sur un ancien texte reçoit un 409.
+   */
+  async accepterConditions(utilisateurId: string, version: number): Promise<void> {
+    if (version !== CONDITIONS_UTILISATION.version) {
+      throw new ErreurApi(
+        409,
+        CODE_CONDITIONS_PERIMEES,
+        'Les conditions d’utilisation ont changé : mets l’app à jour pour lire la nouvelle version.',
+      );
+    }
+    const { count } = await this.prisma.utilisateur.updateMany({
+      where: { id: utilisateurId, supprimeLe: null },
+      data: { conditionsVersion: version, conditionsAccepteesLe: new Date() },
+    });
+    if (count === 0) throw sessionInvalide();
   }
 
   /**
@@ -204,6 +225,8 @@ export class ServiceProfil {
         prenom: true,
         bio: true,
         creeLe: true,
+        conditionsVersion: true,
+        conditionsAccepteesLe: true,
         identites: { select: { fournisseur: true, creeLe: true }, orderBy: { creeLe: 'asc' } },
       },
     });
@@ -268,6 +291,10 @@ export class ServiceProfil {
         prenom: compte.prenom,
         bio: compte.bio,
         creeLe: iso(compte.creeLe),
+        conditions:
+          compte.conditionsVersion !== null && compte.conditionsAccepteesLe
+            ? { version: compte.conditionsVersion, accepteesLe: iso(compte.conditionsAccepteesLe) }
+            : null,
         connexions: compte.identites.map((i) => ({
           fournisseur: i.fournisseur,
           creeLe: iso(i.creeLe),

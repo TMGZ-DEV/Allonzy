@@ -20,7 +20,7 @@ import { type PrismaClient, RoleMembre } from '../base';
 import { type CorpsErreur, ErreurApi } from '../erreurs';
 import { creerJournal } from '../journal';
 import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
-import { pageConfidentialite } from './page-confidentialite';
+import { pagesLegales } from './pages-legales';
 import { revocationApple } from './revocation-apple';
 import { routesProfil } from './routes';
 import { type PreuveApple, ServiceProfil } from './service';
@@ -32,7 +32,7 @@ const journal = creerJournal({ LOG_LEVEL: 'silent' });
 const PREUVE: PreuveApple = { jetonIdentite: 'jeton.apple.frais', codeAutorisation: 'code-apple' };
 
 describe('page publique de la politique de confidentialité', () => {
-  const app = creerApplication(journal, undefined, { pages: pageConfidentialite() });
+  const app = creerApplication(journal, undefined, { pages: pagesLegales() });
 
   it('sert le texte de la politique en HTML, sans connexion', async () => {
     const res = await request(app).get(CHEMIN_CONFIDENTIALITE).expect(200);
