@@ -597,6 +597,101 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     ).rejects.toThrow();
   });
 
+  const supprimer = (jeton: string, g: string, corps: unknown, appli = app) =>
+    request(appli)
+      .post(`/api/v1/groupes/${g}/photos/suppression`)
+      .set('Authorization', `Bearer ${jeton}`)
+      .send(corps as object);
+
+  it('supprime plusieurs photos de leur auteur, pour tous les membres, fichiers compris (T07.6)', async () => {
+    const [admin, auteur] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, auteur]);
+    const [p1, p2, gardee] = await photos(g, auteur, [100, 100, 100]);
+    const message = await prisma.message.create({
+      data: { groupeId: g, auteurId: auteur.id, contenu: '', photoId: p1?.id ?? '' },
+      select: { id: true },
+    });
+    vi.mocked(stockage.supprimer).mockClear();
+    surGalerieModifiee.mockClear();
+
+    const res = await supprimer(auteur.jeton, g, { ids: [p1?.id, p2?.id] });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ supprimees: 2 });
+    const restantes = (await lire(admin.jeton, g)).body as Galerie;
+    expect(restantes.photos.map((p) => p.id)).toEqual([gardee?.id]);
+    expect(
+      vi
+        .mocked(stockage.supprimer)
+        .mock.calls.map(([, cle]) => cle)
+        .sort(),
+    ).toEqual([p1?.cle, p2?.cle].sort());
+    expect(surGalerieModifiee).toHaveBeenCalledWith(g);
+    // Le message qui portait la photo reste, sans elle.
+    const lu = await prisma.message.findUnique({ where: { id: message.id } });
+    expect(lu?.photoId).toBeNull();
+  });
+
+  it('laisse l’administrateur supprimer les photos des autres, pas un simple membre (T07.6)', async () => {
+    const [admin, auteur, autre] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, auteur, autre]);
+    const [sienne] = await photos(g, autre, [100]);
+    const [photo] = await photos(g, auteur, [100]);
+
+    // Sélection mêlant une photo à soi et celle d'un autre : rien n'est supprimé.
+    const refus = await supprimer(autre.jeton, g, { ids: [sienne?.id, photo?.id] });
+    expect(refus.status).toBe(403);
+    expect(code(refus)).toBe('SUPPRESSION_REFUSEE');
+    expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(2);
+
+    const res = await supprimer(admin.jeton, g, { ids: [photo?.id] });
+    expect(res.status).toBe(200);
+    expect(await prisma.photo.count({ where: { id: photo?.id ?? '' } })).toBe(0);
+  });
+
+  it('garde les photos supprimées hors galerie même si un fichier résiste au stockage (T07.6)', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const [photo] = await photos(g, admin, [100]);
+    vi.mocked(stockage.supprimer).mockRejectedValueOnce(new Error('Garage injoignable'));
+    const res = await supprimer(admin.jeton, g, { ids: [photo?.id] });
+    expect(res.status).toBe(200);
+    expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(0);
+  });
+
+  it('refuse une suppression invalide, une photo d’un autre groupe et les non-membres (T07.6)', async () => {
+    const [admin, intrus, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([admin], [parti]);
+    const autre = await groupe([intrus]);
+    const [photo] = await photos(g, admin, [100]);
+    const [etrangere] = await photos(autre, intrus, [100]);
+    const id = photo?.id ?? '';
+
+    const invalides = [
+      {},
+      { ids: [] },
+      { ids: ['x'] },
+      { ids: [id, id] },
+      { ids: [id], auteurId: admin.id },
+      { ids: Array.from({ length: 101 }, () => randomUUID()) },
+    ];
+    for (const corps of invalides) {
+      expect((await supprimer(admin.jeton, g, corps)).status).toBe(400);
+    }
+    for (const ids of [[etrangere?.id], [id, etrangere?.id], [randomUUID()]]) {
+      const res = await supprimer(admin.jeton, g, { ids });
+      expect(res.status).toBe(404);
+      expect(code(res)).toBe('NON_TROUVE');
+    }
+    for (const compte of [intrus, parti]) {
+      expect(code(await supprimer(compte.jeton, g, { ids: [id] }))).toBe('ACCES_REFUSE');
+    }
+    const anonyme = await request(app)
+      .post(`/api/v1/groupes/${g}/photos/suppression`)
+      .send({ ids: [id] });
+    expect(anonyme.status).toBe(401);
+    expect(await prisma.photo.count({ where: { id: { in: [id, etrangere?.id ?? ''] } } })).toBe(2);
+  });
+
   it('répond 503 quand le stockage des photos n’est pas configuré', async () => {
     const admin = await utilisateur();
     const g = await groupe([admin]);
@@ -615,5 +710,9 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
       .query({ ids: randomUUID() })
       .set('Authorization', `Bearer ${admin.jeton}`);
     expect(archive.status).toBe(503);
+    // Suppression sans stockage : rien n'est effacé en base, aucun fichier ne reste orphelin.
+    const [photo] = await photos(g, admin, [100]);
+    expect((await supprimer(admin.jeton, g, { ids: [photo?.id] }, sansStockage)).status).toBe(503);
+    expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(1);
   });
 });

@@ -1,8 +1,10 @@
 import {
+  type PhotosSupprimees,
   schemaAjoutPhotoGalerie,
   schemaDemandeEnvoisGalerie,
   schemaDemandeTelechargement,
   schemaIdentifiant,
+  schemaSuppressionPhotos,
 } from '@allonzy/shared';
 import { once } from 'node:events';
 
@@ -11,7 +13,7 @@ import { z } from 'zod';
 
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
 import type { JetonsAcces } from '../auth/jetons';
-import type { PrismaClient } from '../base';
+import { type PrismaClient, RoleMembre } from '../base';
 import { ErreurApi } from '../erreurs';
 import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
@@ -160,6 +162,27 @@ export function routesGalerie(
       const { corps } = entrees(req, { params, corps: schemaAjoutPhotoGalerie });
       const photo = await service.ajouter(membreCourant(res).groupeId, utilisateurId(res), corps);
       res.status(201).json(photo);
+    },
+  );
+
+  routes.post(
+    '/groupes/:groupeId/photos/suppression',
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { corps } = entrees(req, { params, corps: schemaSuppressionPhotos });
+      const membre = membreCourant(res);
+      const { supprimees, echecs } = await service.supprimer(
+        membre.groupeId,
+        { utilisateurId: utilisateurId(res), admin: membre.role === RoleMembre.ADMIN },
+        corps,
+      );
+      // Photos déjà retirées de la galerie : un fichier resté sur le stockage est seulement tracé.
+      if (echecs > 0)
+        req.log.warn({ echecs }, 'fichiers de photos supprimées restés sur le stockage');
+      const reponse: PhotosSupprimees = { supprimees };
+      res.json(reponse);
     },
   );
 
