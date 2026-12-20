@@ -3,14 +3,16 @@ import { PHOTOS_PAR_ENVOI } from '@allonzy/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Modal, Pressable, View } from 'react-native';
 
 import { Bouton, Ecran, EtatVide, Texte } from '../../../composants';
+import { dateAjoutAffichee } from '../../../dates';
 import {
   type BilanEnvoi,
   EtatRequete,
   useAjouterPhotos,
   useGalerie,
+  useMoi,
   useTirerPourRafraichir,
 } from '../../../donnees';
 import { trierSelection, type Refus } from '../../../galerie/preparation';
@@ -20,7 +22,7 @@ import { useTheme } from '../../../theme';
 /**
  * Galerie photo du groupe (T07.1), ouverte depuis l'onglet Plus : la même pour tous ses membres.
  * « Ajouter des photos » ouvre la photothèque (10 photos au plus) ; les photos des autres membres
- * arrivent par le temps réel.
+ * arrivent par le temps réel. Toucher une photo l'ouvre en grand, avec son auteur et sa date (T07.2).
  */
 export default function EcranGalerie() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,32 +57,90 @@ export default function EcranGalerie() {
   );
 }
 
-/** Grille de trois colonnes, la photo la plus récente en premier. */
+/** Grille de trois colonnes, la photo la plus récente en premier ; une photo touchée s'ouvre en grand. */
 function Grille({ photos }: { photos: PhotoGalerie[] }) {
   const theme = useTheme();
+  const [ouverteId, setOuverteId] = useState<string>();
+  // Retrouvée par identifiant : la photo suit les rafraîchissements (nouvelle URL de lecture).
+  const ouverte = photos.find((p) => p.id === ouverteId);
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        marginHorizontal: -theme.espacements.xs / 2,
-      }}
-    >
-      {photos.map((photo, rang) => (
-        <View key={photo.id} style={{ width: '33.333%', padding: theme.espacements.xs / 2 }}>
-          <Image
-            source={{ uri: photo.url }}
+    <>
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          marginHorizontal: -theme.espacements.xs / 2,
+        }}
+      >
+        {photos.map((photo, rang) => (
+          <Pressable
+            key={photo.id}
+            accessibilityRole="button"
             accessibilityLabel={`Photo ${String(rang + 1)} sur ${String(photos.length)}`}
-            resizeMode="cover"
-            style={{
-              aspectRatio: 1,
-              borderRadius: theme.rayons.petit,
-              backgroundColor: theme.couleurs.surfaceAlt,
+            accessibilityHint="Ouvre la photo en grand, avec son auteur et sa date d’ajout."
+            onPress={() => {
+              setOuverteId(photo.id);
+            }}
+            style={{ width: '33.333%', padding: theme.espacements.xs / 2 }}
+          >
+            <Image
+              source={{ uri: photo.url }}
+              resizeMode="cover"
+              style={{
+                aspectRatio: 1,
+                borderRadius: theme.rayons.petit,
+                backgroundColor: theme.couleurs.surfaceAlt,
+              }}
+            />
+          </Pressable>
+        ))}
+      </View>
+      <Modal
+        visible={ouverte !== undefined}
+        animationType="slide"
+        onRequestClose={() => {
+          setOuverteId(undefined);
+        }}
+      >
+        {ouverte ? (
+          <DetailPhoto
+            photo={ouverte}
+            fermer={() => {
+              setOuverteId(undefined);
             }}
           />
-        </View>
-      ))}
-    </View>
+        ) : null}
+      </Modal>
+    </>
+  );
+}
+
+/** Vue détaillée d'une photo : en grand, avec le pseudo de son auteur et sa date d'ajout (T07.2). */
+function DetailPhoto({ photo, fermer }: { photo: PhotoGalerie; fermer: () => void }) {
+  const theme = useTheme();
+  const moiId = useMoi().data?.id;
+  const auteur = photo.auteur.utilisateurId === moiId ? 'toi' : photo.auteur.pseudo;
+  return (
+    <Ecran>
+      <Bouton libelle="‹ Galerie" variante="contour" onPress={fermer} />
+      <Image
+        source={{ uri: photo.url }}
+        accessibilityLabel={`Photo ajoutée par ${auteur}`}
+        resizeMode="contain"
+        style={{
+          width: '100%',
+          aspectRatio: 1,
+          borderRadius: theme.rayons.petit,
+          backgroundColor: theme.couleurs.surfaceAlt,
+        }}
+      />
+      <View style={{ gap: theme.espacements.xs }}>
+        <Texte variante="corpsFort">{`Ajoutée par ${auteur}`}</Texte>
+        <Texte variante="legende" couleur="texteSecondaire">
+          {dateAjoutAffichee(photo.creeLe)}
+        </Texte>
+      </View>
+    </Ecran>
   );
 }
 
