@@ -42,6 +42,7 @@ import {
   retirerDuGroupe,
   type ServeurTempsReel,
   signalerAjout,
+  signalerListeModifiee,
 } from './temps-reel/serveur';
 
 function refuser(message: string): never {
@@ -152,7 +153,17 @@ try {
       });
       api.use(routesMessages(messages, prisma, jetonsAcces));
       api.use(routesPropositions(new ServicePropositions(prisma), prisma, jetonsAcces));
-      api.use(routesListes(new ServiceListes(prisma), prisma, jetonsAcces));
+      const listes = new ServiceListes(prisma, {
+        surListeModifiee: (groupeId) => {
+          // L'élément est déjà enregistré : une diffusion en échec ne doit pas devenir un 500.
+          try {
+            if (tempsReel.io) signalerListeModifiee(tempsReel.io, groupeId);
+          } catch (err) {
+            logger.error({ err, groupeId }, 'diffusion de la liste en échec');
+          }
+        },
+      });
+      api.use(routesListes(listes, prisma, jetonsAcces));
       api.use(
         routesInvitations(
           new ServiceInvitations(prisma, { urlLiens: config.URL_LIENS }),

@@ -25,6 +25,7 @@ import {
   salonGroupe,
   type ServeurTempsReel,
   signalerAjout,
+  signalerListeModifiee,
 } from './serveur';
 
 type Client = Socket<EvenementsServeur, EvenementsClient>;
@@ -326,6 +327,25 @@ describe.skipIf(!urlBase)('temps réel : salons de groupe (allonzy_test)', () =>
       false,
       true,
     ]);
+  });
+
+  it('signalerListeModifiee avertit le salon du groupe, et lui seul', async () => {
+    const g = await groupe();
+    const autreGroupe = await groupe();
+    const a = await membreConnecte(g);
+    const ailleurs = await membreConnecte(autreGroupe);
+    expect(await envoyer(a.socket, 'groupe:rejoindre', { groupeId: g })).toEqual({ ok: true });
+    expect(await envoyer(ailleurs.socket, 'groupe:rejoindre', { groupeId: autreGroupe })).toEqual({
+      ok: true,
+    });
+    let ailleursAverti = false;
+    ailleurs.socket.on('liste:modifiee', () => {
+      ailleursAverti = true;
+    });
+    const averti = new Promise((ok) => a.socket.once('liste:modifiee', ok));
+    signalerListeModifiee(io, g);
+    expect(await averti).toEqual({ groupeId: g });
+    expect(ailleursAverti).toBe(false);
   });
 
   it('signalerAjout avertit toutes les connexions du membre ajouté, et elles seules', async () => {

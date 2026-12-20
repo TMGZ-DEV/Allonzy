@@ -114,7 +114,14 @@ export {
   voteDe,
   type VoteSondage,
 } from './messages';
-export { type ListeCommune } from './listes';
+export {
+  type AjoutElement,
+  ELEMENTS_LISTE_MAX,
+  type ElementListe,
+  LIBELLE_ELEMENT_MAX,
+  type ListeCommune,
+  schemaAjoutElement,
+} from './listes';
 export { PAYS } from './pays';
 export {
   type CreationProposition,

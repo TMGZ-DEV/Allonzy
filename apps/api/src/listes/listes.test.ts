@@ -1,10 +1,10 @@
-// Tests de la liste commune d'un groupe (T06.3) sur la base de test (voir test/base-de-test.ts).
+// Tests de la liste commune d'un groupe (T06.3) et de l'ajout d'éléments (T06.1) sur la base de test (voir test/base-de-test.ts).
 import { randomUUID } from 'node:crypto';
 
-import type { ListeCommune } from '@allonzy/shared';
+import { ELEMENTS_LISTE_MAX, type ElementListe, type ListeCommune } from '@allonzy/shared';
 import type { Express } from 'express';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { creerApplication } from '../application';
 import { JetonsAcces } from '../auth/jetons';
@@ -22,6 +22,7 @@ const code = (res: { body: unknown }) => (res.body as CorpsErreur).erreur.code;
 describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
   let prisma: PrismaClient;
   let app: Express;
+  const surListeModifiee = vi.fn();
   const jetonsAcces = new JetonsAcces(SECRET);
   const prefixe = `liste-${randomUUID().slice(0, 8)}`;
   const groupeIds: string[] = [];
@@ -30,7 +31,7 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
   beforeAll(() => {
     prisma = preparerBaseDeTest(url);
     app = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
-      api.use(routesListes(new ServiceListes(prisma), prisma, jetonsAcces));
+      api.use(routesListes(new ServiceListes(prisma, { surListeModifiee }), prisma, jetonsAcces));
     });
   }, 60_000);
 
@@ -94,7 +95,12 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
     const premiere = await lire(admin.jeton, g);
     expect(premiere.status).toBe(200);
     const liste = premiere.body as ListeCommune;
-    expect(liste).toEqual({ id: expect.any(String) as string, groupeId: g, creeLe: liste.creeLe });
+    expect(liste).toEqual({
+      id: expect.any(String) as string,
+      groupeId: g,
+      creeLe: liste.creeLe,
+      elements: [],
+    });
     expect(new Date(liste.creeLe).toISOString()).toBe(liste.creeLe);
 
     // Un simple membre lit la même liste que l'administrateur.
@@ -141,5 +147,109 @@ describe.skipIf(!url)('liste commune d’un groupe (allonzy_test)', () => {
     const { id } = (await lire(a.jeton, g)).body as ListeCommune;
     await prisma.groupe.delete({ where: { id: g } });
     expect(await prisma.listeCommune.findUnique({ where: { id } })).toBeNull();
+  });
+
+  const ajouter = (jeton: string, groupeId: string, corps: unknown) =>
+    request(app)
+      .post(`/api/v1/groupes/${groupeId}/liste/elements`)
+      .set('Authorization', `Bearer ${jeton}`)
+      .send(corps as object);
+
+  it('ajoute un élément, visible aussitôt par tous les membres, dans l’ordre d’ajout', async () => {
+    const [admin, membre] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, membre]);
+    surListeModifiee.mockClear();
+
+    const res = await ajouter(membre.jeton, g, { libelle: '  Crème solaire  ' });
+    expect(res.status).toBe(201);
+    const element = res.body as ElementListe;
+    expect(element).toEqual({
+      id: expect.any(String) as string,
+      libelle: 'Crème solaire',
+      creeLe: element.creeLe,
+    });
+    expect(surListeModifiee).toHaveBeenCalledWith(g);
+    expect((await ajouter(admin.jeton, g, { libelle: 'Adaptateur' })).status).toBe(201);
+
+    // L'administrateur voit l'ajout du membre, et inversement.
+    for (const lecteur of [admin, membre]) {
+      const liste = (await lire(lecteur.jeton, g)).body as ListeCommune;
+      expect(liste.elements.map((e) => e.libelle)).toEqual(['Crème solaire', 'Adaptateur']);
+    }
+  });
+
+  it('exige un libellé valide', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    surListeModifiee.mockClear();
+    for (const corps of [
+      {},
+      { libelle: '' },
+      { libelle: '   ' },
+      { libelle: 12 },
+      { libelle: 'x'.repeat(121) },
+      { libelle: 'a\u0000b' },
+      { libelle: 'Pain', id: randomUUID() },
+    ]) {
+      const res = await ajouter(a.jeton, g, corps);
+      expect(res.status).toBe(400);
+      expect(code(res)).toBe('ENTREE_INVALIDE');
+    }
+    expect((await ajouter(a.jeton, g, { libelle: 'x'.repeat(120) })).status).toBe(201);
+    expect(surListeModifiee).toHaveBeenCalledTimes(1);
+  });
+
+  it('réserve l’ajout aux membres actifs du groupe', async () => {
+    const [a, etranger, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([a], [parti]);
+    for (const intrus of [etranger, parti]) {
+      const res = await ajouter(intrus.jeton, g, { libelle: 'Intrus' });
+      expect(res.status).toBe(403);
+      expect(code(res)).toBe('ACCES_REFUSE');
+    }
+    expect(
+      (await request(app).post(`/api/v1/groupes/${g}/liste/elements`).send({ libelle: 'x' }))
+        .status,
+    ).toBe(401);
+    expect(code(await ajouter(a.jeton, 'pas-un-uuid', { libelle: 'x' }))).toBe('ENTREE_INVALIDE');
+    expect(await prisma.elementListe.count({ where: { liste: { groupeId: g } } })).toBe(0);
+  });
+
+  it('refuse un élément de plus dans une liste pleine', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const { id } = (await lire(a.jeton, g)).body as ListeCommune;
+    await prisma.elementListe.createMany({
+      data: Array.from({ length: ELEMENTS_LISTE_MAX }, (_, i) => ({
+        listeId: id,
+        libelle: `Élément ${String(i)}`,
+      })),
+    });
+    const res = await ajouter(a.jeton, g, { libelle: 'De trop' });
+    expect(res.status).toBe(409);
+    expect(code(res)).toBe('LISTE_PLEINE');
+  });
+
+  it('limite le nombre d’ajouts par IP', async () => {
+    const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+      api.use(routesListes(new ServiceListes(prisma), prisma, jetonsAcces, 1));
+    });
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const envoi = () =>
+      request(limitee)
+        .post(`/api/v1/groupes/${g}/liste/elements`)
+        .set('Authorization', `Bearer ${a.jeton}`)
+        .send({ libelle: 'Pain' });
+    await envoi().expect(201);
+    expect(code(await envoi().expect(429))).toBe('TROP_DE_TENTATIVES');
+  });
+
+  it('supprime les éléments avec la liste de leur groupe', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const { id } = (await ajouter(a.jeton, g, { libelle: 'Pain' })).body as ElementListe;
+    await prisma.groupe.delete({ where: { id: g } });
+    expect(await prisma.elementListe.findUnique({ where: { id } })).toBeNull();
   });
 });

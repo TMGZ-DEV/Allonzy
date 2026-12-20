@@ -299,5 +299,18 @@ model ListeCommune {
   groupeId String   @unique @db.Uuid
   creeLe   DateTime @default(now()) @db.Timestamptz(3)
 
-  groupe Groupe @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  groupe   Groupe         @relation(fields: [groupeId], references: [id], onDelete: Cascade)
+  elements ElementListe[]
+}
+
+/// Élément d'une liste commune (T06.1), sans auteur : rien de personnel n'y est rattaché.
+model ElementListe {
+  id      String   @id @default(uuid()) @db.Uuid
+  listeId String   @db.Uuid
+  libelle String   @db.VarChar(120)
+  creeLe  DateTime @default(now()) @db.Timestamptz(3)
+
+  liste ListeCommune @relation(fields: [listeId], references: [id], onDelete: Cascade)
+
+  @@index([listeId, creeLe])
 }
