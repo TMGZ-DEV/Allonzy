@@ -114,6 +114,7 @@ export {
   voteDe,
   type VoteSondage,
 } from './messages';
+export { type ListeCommune } from './listes';
 export { PAYS } from './pays';
 export {
   type CreationProposition,
