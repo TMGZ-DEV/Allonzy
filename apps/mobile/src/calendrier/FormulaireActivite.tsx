@@ -10,7 +10,7 @@ import { useState } from 'react';
 
 import { ErreurClientApi } from '../api';
 import { Bouton, ChampSaisie, Ecran, Texte } from '../composants';
-import { versHeure, versJour } from '../dates';
+import { jourAffiche, versHeure, versJour } from '../dates';
 
 type Champ = keyof CreationActivite;
 type Erreurs = Partial<Record<Champ | 'general', string>>;
@@ -18,9 +18,14 @@ type Erreurs = Partial<Record<Champ | 'general', string>>;
 const MESSAGE_DATE = 'Date au format JJ/MM/AAAA';
 const MESSAGE_HEURE = 'Heure au format HH:MM';
 
-/** Champs repris d'une proposition d'activité (T05.1) pour l'ajouter au calendrier. */
+/**
+ * Champs de départ : ceux d'une proposition d'activité (T05.1) pour l'ajouter au calendrier, ou
+ * ceux d'une activité à modifier (T08.3), avec son jour (AAAA-MM-JJ) et son heure.
+ */
 export interface ActiviteInitiale {
   titre: string;
+  date?: string;
+  heure?: string;
   lieu: string | null;
   description: string | null;
 }
@@ -28,20 +33,29 @@ export interface ActiviteInitiale {
 export interface FormulaireActiviteProps {
   /** Envoie l'activité validée à l'API ; une erreur levée s'affiche sous le formulaire. */
   envoyer: (activite: CreationActivite) => Promise<unknown>;
-  /** Proposition reprise : titre, lieu et description préremplis, modifiables. */
+  /** Proposition reprise ou activité modifiée : champs préremplis, modifiables. */
   initiale?: ActiviteInitiale;
+  /** Titre de l'écran ; « Nouvelle activité » par défaut. */
+  titreEcran?: string;
+  /** Libellé du bouton d'envoi ; « Ajouter au calendrier » par défaut. */
+  libelleBouton?: string;
 }
 
 /**
  * Formulaire d'une activité du calendrier commun (T08.1) : titre, date (JJ/MM/AAAA) et heure
- * (HH:MM) obligatoires, lieu et description facultatifs. Revient à l'écran précédent une fois
+ * (HH:MM) obligatoires, lieu et description facultatifs. Sert aussi à la modification (T08.3). Revient à l'écran précédent une fois
  * enregistrée.
  */
-export function FormulaireActivite({ envoyer, initiale }: FormulaireActiviteProps) {
+export function FormulaireActivite({
+  envoyer,
+  initiale,
+  titreEcran = 'Nouvelle activité',
+  libelleBouton = 'Ajouter au calendrier',
+}: FormulaireActiviteProps) {
   const router = useRouter();
   const [titre, setTitre] = useState(initiale?.titre ?? '');
-  const [date, setDate] = useState('');
-  const [heure, setHeure] = useState('');
+  const [date, setDate] = useState(initiale?.date ? jourAffiche(initiale.date) : '');
+  const [heure, setHeure] = useState(initiale?.heure ?? '');
   const [lieu, setLieu] = useState(initiale?.lieu ?? '');
   const [description, setDescription] = useState(initiale?.description ?? '');
   const [erreurs, setErreurs] = useState<Erreurs>({});
@@ -91,7 +105,7 @@ export function FormulaireActivite({ envoyer, initiale }: FormulaireActiviteProp
           router.back();
         }}
       />
-      <Texte variante="titreEcran">Nouvelle activité</Texte>
+      <Texte variante="titreEcran">{titreEcran}</Texte>
       <ChampSaisie
         libelle="Titre"
         value={titre}
@@ -139,7 +153,7 @@ export function FormulaireActivite({ envoyer, initiale }: FormulaireActiviteProp
         </Texte>
       ) : null}
       <Bouton
-        libelle="Ajouter au calendrier"
+        libelle={libelleBouton}
         chargement={envoi}
         onPress={() => {
           void valider();

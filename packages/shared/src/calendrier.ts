@@ -44,6 +44,10 @@ export const schemaCreationActivite = z.strictObject({
 });
 export type CreationActivite = z.input<typeof schemaCreationActivite>;
 
+/** Corps de PUT /groupes/:groupeId/activites/:activiteId (T08.3) : mêmes champs et règles qu'à la création. */
+export const schemaModificationActivite = schemaCreationActivite;
+export type ModificationActivite = CreationActivite;
+
 /** Activité du calendrier vue par un membre du groupe. `creeLe` : instant UTC ISO 8601. */
 export interface Activite {
   id: string;
@@ -59,6 +63,8 @@ export interface Activite {
   creeLe: string;
   /** Vrai si le lecteur peut retirer l'activité : il en est l'auteur ou administre le groupe (T08.2). */
   peutSupprimer: boolean;
+  /** Vrai si le lecteur peut modifier l'activité : mêmes droits que le retrait (T08.3). */
+  peutModifier: boolean;
 }
 
 /** Réponse de GET /groupes/:groupeId/activites : dans l'ordre chronologique (jour, puis heure). */

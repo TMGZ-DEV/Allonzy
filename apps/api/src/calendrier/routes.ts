@@ -1,4 +1,8 @@
-import { schemaCreationActivite, schemaIdentifiant } from '@allonzy/shared';
+import {
+  schemaCreationActivite,
+  schemaIdentifiant,
+  schemaModificationActivite,
+} from '@allonzy/shared';
 import { type Response, Router } from 'express';
 import { z } from 'zod';
 
@@ -10,7 +14,7 @@ import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
 import type { ServiceCalendrier } from './service';
 
-/** Écritures par IP et par quart d'heure, compteur propre à chaque route (création, retrait) : large pour un usage normal, freine un script. */
+/** Écritures par IP et par quart d'heure, compteur propre à chaque route (création, modification, retrait) : large pour un usage normal, freine un script. */
 export const ECRITURES_ACTIVITE_PAR_IP = 60;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
@@ -21,7 +25,7 @@ function lecteur(res: Response): Lecteur {
   return { utilisateurId: utilisateurId(res), admin: membreCourant(res).role === RoleMembre.ADMIN };
 }
 
-/** Calendrier commun d'un groupe (création, liste, retrait), réservé à ses membres actifs (monté à la racine de l'API). */
+/** Calendrier commun d'un groupe (création, liste, modification, retrait), réservé à ses membres actifs (monté à la racine de l'API). */
 export function routesCalendrier(
   service: ServiceCalendrier,
   prisma: PrismaClient,
@@ -49,6 +53,23 @@ export function routesCalendrier(
     async (req, res) => {
       entrees(req, { params });
       res.json(await service.lister(membreCourant(res).groupeId, lecteur(res)));
+    },
+  );
+
+  // Modifier ou retirer : réservé à l'auteur de l'activité ou à l'administrateur (service).
+  routes.put(
+    `${chemin}/:activiteId`,
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: p, corps } = entrees(req, {
+        params: paramsDetail,
+        corps: schemaModificationActivite,
+      });
+      res.json(
+        await service.modifier(membreCourant(res).groupeId, p.activiteId, lecteur(res), corps),
+      );
     },
   );
 

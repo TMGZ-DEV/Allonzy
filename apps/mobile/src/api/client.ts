@@ -25,6 +25,7 @@ import type {
   VoteSondage,
   ListeRemboursements,
   ListeSoldes,
+  ModificationActivite,
   ModificationDepense,
   NouveauRemboursement,
   RemboursementEffectue,
@@ -420,6 +421,18 @@ export class ClientApi {
       corps: activite,
       authentifie: true,
     });
+  }
+
+  /** Modifie une activité du calendrier (T08.3). Réservé à son auteur et à l'administrateur du groupe. */
+  modifierActivite(
+    groupeId: string,
+    activiteId: string,
+    activite: ModificationActivite,
+  ): Promise<Activite> {
+    return this.requete<Activite>(
+      `/groupes/${encodeURIComponent(groupeId)}/activites/${encodeURIComponent(activiteId)}`,
+      { methode: 'PUT', corps: activite, authentifie: true },
+    );
   }
 
   /** Retire une activité du calendrier (T08.2). Réservé à son auteur et à l'administrateur du groupe. */
