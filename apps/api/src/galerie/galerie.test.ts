@@ -82,6 +82,7 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
 
   interface Compte {
     id: string;
+    pseudo: string;
     jeton: string;
   }
 
@@ -92,7 +93,7 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
       data: { pseudo, pseudoCle: pseudo.toLowerCase(), profilCreeLe: new Date() },
       select: { id: true },
     });
-    return { id: u.id, jeton: await jetonsAcces.signer(u.id) };
+    return { id: u.id, pseudo, jeton: await jetonsAcces.signer(u.id) };
   }
 
   /** Groupe dont le premier compte est administrateur ; `partis` ont quitté le groupe. */
@@ -168,6 +169,7 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     expect(ajoutees[0]).toEqual({
       id: expect.any(String) as string,
       creeLe: expect.any(String) as string,
+      auteur: { utilisateurId: membre.id, pseudo: membre.pseudo },
       url: expect.stringContaining(`groupes/${g}/`) as string,
       expireLe: EXPIRE,
     });
@@ -178,6 +180,15 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     expect((vue.body as Galerie).photos.map((p) => p.id)).toEqual(
       [...ajoutees].reverse().map((p) => p.id),
     );
+    // T07.2 : chaque photo dit qui l'a ajoutée et quand, sans autre donnée de l'auteur.
+    const enBaseParId = new Map(
+      (await prisma.photo.findMany({ where: { groupeId: g } })).map((p) => [p.id, p.creeLe]),
+    );
+    for (const p of (vue.body as Galerie).photos) {
+      expect(Object.keys(p.auteur).sort()).toEqual(['pseudo', 'utilisateurId']);
+      expect(p.auteur).toEqual({ utilisateurId: membre.id, pseudo: membre.pseudo });
+      expect(p.creeLe).toBe(enBaseParId.get(p.id)?.toISOString());
+    }
     const enBase = await prisma.photo.findMany({ where: { groupeId: g } });
     expect(enBase.every((p) => p.auteurId === membre.id && p.cle.startsWith(`groupes/${g}/`))).toBe(
       true,
