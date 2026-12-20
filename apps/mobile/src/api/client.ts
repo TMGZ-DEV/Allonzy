@@ -55,6 +55,7 @@ import type {
   Profil,
   SuppressionCompte,
   SuppressionPhotos,
+  TriGalerie,
   TransfertAdmin,
   UtilisateurConnecte,
 } from '@allonzy/shared';
@@ -331,9 +332,10 @@ export class ClientApi {
     });
   }
 
-  /** Photos de la galerie du groupe, les plus récentes d'abord (T07.1). Réservé aux membres. */
-  galerie(groupeId: string): Promise<Galerie> {
-    return this.requete<Galerie>(`/groupes/${encodeURIComponent(groupeId)}/photos`, {
+  /** Photos de la galerie du groupe, dans l'ordre demandé (T07.7). Réservé aux membres. */
+  galerie(groupeId: string, { tri, ordre }: TriGalerie): Promise<Galerie> {
+    const requete = new URLSearchParams({ tri, ordre }).toString();
+    return this.requete<Galerie>(`/groupes/${encodeURIComponent(groupeId)}/photos?${requete}`, {
       authentifie: true,
     });
   }

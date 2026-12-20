@@ -117,9 +117,9 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     jeton: string;
   }
 
-  async function utilisateur(): Promise<Compte> {
+  async function utilisateur(nom?: string): Promise<Compte> {
     compteur += 1;
-    const pseudo = `${prefixe}-U${String(compteur)}`;
+    const pseudo = `${prefixe}-${nom ?? `U${String(compteur)}`}`;
     const u = await prisma.utilisateur.create({
       data: { pseudo, pseudoCle: pseudo.toLowerCase(), profilCreeLe: new Date() },
       select: { id: true },
@@ -238,6 +238,57 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     expect(enBase.every((p) => p.auteurId === membre.id && p.cle.startsWith(`groupes/${g}/`))).toBe(
       true,
     );
+  });
+
+  it('trie la galerie par date d’ajout ou par auteur, dans les deux ordres (T07.7)', async () => {
+    // « Bob » en majuscule : le tri ignore la casse (alice avant Bob).
+    const [alice, bob] = [await utilisateur('alice'), await utilisateur('Bob')];
+    const g = await groupe([alice, bob]);
+    const photo = async (auteur: Compte, creeLe: string) =>
+      (
+        await prisma.photo.create({
+          data: {
+            groupeId: g,
+            auteurId: auteur.id,
+            cle: `groupes/${g}/${randomUUID()}.jpg`,
+            type: 'image/jpeg',
+            taille: 1234,
+            creeLe: new Date(creeLe),
+          },
+          select: { id: true },
+        })
+      ).id;
+    const p1 = await photo(alice, '2027-04-01T10:00:00Z');
+    const p2 = await photo(bob, '2027-04-02T10:00:00Z');
+    const p3 = await photo(alice, '2027-04-03T10:00:00Z');
+    const ordre = async (requete: string) => {
+      const res = await request(app)
+        .get(`/api/v1/groupes/${g}/photos${requete}`)
+        .set('Authorization', `Bearer ${bob.jeton}`);
+      expect(res.status).toBe(200);
+      return (res.body as Galerie).photos.map((p) => p.id);
+    };
+
+    expect(await ordre('')).toEqual([p3, p2, p1]);
+    expect(await ordre('?tri=date&ordre=desc')).toEqual([p3, p2, p1]);
+    expect(await ordre('?tri=date&ordre=asc')).toEqual([p1, p2, p3]);
+    expect(await ordre('?ordre=asc')).toEqual([p1, p2, p3]);
+    // Par auteur : ses photos restent groupées, les plus récentes d'abord.
+    expect(await ordre('?tri=auteur')).toEqual([p2, p3, p1]);
+    expect(await ordre('?tri=auteur&ordre=asc')).toEqual([p3, p1, p2]);
+
+    for (const requete of ['?tri=taille', '?ordre=haut', '?tri=date&tri=auteur', '?page=2']) {
+      const res = await request(app)
+        .get(`/api/v1/groupes/${g}/photos${requete}`)
+        .set('Authorization', `Bearer ${bob.jeton}`);
+      expect(res.status).toBe(400);
+      expect(code(res)).toBe('ENTREE_INVALIDE');
+    }
+    const intrus = await utilisateur();
+    const refus = await request(app)
+      .get(`/api/v1/groupes/${g}/photos?tri=auteur&ordre=asc`)
+      .set('Authorization', `Bearer ${intrus.jeton}`);
+    expect(code(refus)).toBe('ACCES_REFUSE');
   });
 
   it('refuse plus de 10 photos par envoi, un type non accepté, une taille trop grande et les champs inconnus', async () => {

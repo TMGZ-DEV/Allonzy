@@ -1,4 +1,4 @@
-import type { PhotoGalerie } from '@allonzy/shared';
+import type { CritereTriGalerie, OrdreTri, PhotoGalerie } from '@allonzy/shared';
 import {
   PHOTOS_PAR_ENVOI,
   PHOTOS_SUPPRESSION_MAX,
@@ -9,7 +9,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, Modal, Pressable, View } from 'react-native';
 
-import { Bouton, Ecran, EtatVide, SuppressionConfirmee, Texte } from '../../../composants';
+import {
+  Bouton,
+  Ecran,
+  EtatVide,
+  Segments,
+  SuppressionConfirmee,
+  Texte,
+} from '../../../composants';
 import { dateAjoutAffichee } from '../../../dates';
 import {
   type BilanEnvoi,
@@ -23,6 +30,7 @@ import {
   useTirerPourRafraichir,
 } from '../../../donnees';
 import { trierSelection, type Refus } from '../../../galerie/preparation';
+import { choisirTriGalerie, ORDRE_NATUREL, useTriGalerie } from '../../../galerie/tri';
 import { useSalonGroupe } from '../../../temps-reel';
 import { useTheme } from '../../../theme';
 
@@ -30,11 +38,13 @@ import { useTheme } from '../../../theme';
  * Galerie photo du groupe (T07.1), ouverte depuis l'onglet Plus : la même pour tous ses membres.
  * « Ajouter des photos » ouvre la photothèque (10 photos au plus) ; les photos des autres membres
  * arrivent par le temps réel. Toucher une photo l'ouvre en grand, avec son auteur et sa date (T07.2).
+ * Les photos se trient par date d'ajout ou par auteur (T07.7).
  */
 export default function EcranGalerie() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const galerie = useGalerie(id);
+  const tri = useTriGalerie();
+  const galerie = useGalerie(id, tri);
   const rafraichir = useTirerPourRafraichir(galerie.refetch);
   useSalonGroupe(id);
   return (
@@ -56,11 +66,59 @@ export default function EcranGalerie() {
               message="Partage ici les souvenirs du voyage : tout le groupe les verra."
             />
           ) : (
-            <Grille groupeId={id} photos={photos} />
+            <>
+              <TriPhotos />
+              <Grille groupeId={id} photos={photos} />
+            </>
           )
         }
       </EtatRequete>
     </Ecran>
+  );
+}
+
+const CRITERES: readonly { valeur: CritereTriGalerie; libelle: string }[] = [
+  { valeur: 'date', libelle: 'Date d’ajout' },
+  { valeur: 'auteur', libelle: 'Auteur' },
+];
+
+const ORDRES: Record<CritereTriGalerie, readonly { valeur: OrdreTri; libelle: string }[]> = {
+  date: [
+    { valeur: 'desc', libelle: 'Plus récentes' },
+    { valeur: 'asc', libelle: 'Plus anciennes' },
+  ],
+  auteur: [
+    { valeur: 'asc', libelle: 'A → Z' },
+    { valeur: 'desc', libelle: 'Z → A' },
+  ],
+};
+
+/**
+ * Sélecteur de tri (T07.7) : critère, puis ordre. Changer de critère reprend son ordre naturel.
+ * Le choix est gardé pour la session, dans tous les groupes.
+ */
+function TriPhotos() {
+  const { tri, ordre } = useTriGalerie();
+  return (
+    <View>
+      <Texte variante="legende" couleur="texteSecondaire">
+        Trier par
+      </Texte>
+      <Segments
+        options={CRITERES}
+        valeur={tri}
+        onChange={(critere) => {
+          choisirTriGalerie({ tri: critere, ordre: ORDRE_NATUREL[critere] });
+        }}
+      />
+      <Segments
+        options={ORDRES[tri]}
+        valeur={ordre}
+        onChange={(nouvelOrdre) => {
+          choisirTriGalerie({ tri, ordre: nouvelOrdre });
+        }}
+      />
+    </View>
   );
 }
 
@@ -71,7 +129,7 @@ function libelleSelection(nombre: number): string {
 }
 
 /**
- * Grille de trois colonnes, la photo la plus récente en premier ; une photo touchée s'ouvre en grand.
+ * Grille de trois colonnes, dans l'ordre choisi ; une photo touchée s'ouvre en grand.
  * Mode sélection (T07.3) : « Sélectionner » ou un appui long, puis chaque photo touchée se coche ;
  * « Télécharger » enregistre les photos cochées sur le téléphone (T07.5) ; « Supprimer » les retire
  * de la galerie après confirmation (T07.6).

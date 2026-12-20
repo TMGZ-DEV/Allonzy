@@ -8,6 +8,7 @@ import {
   PHOTOS_GALERIE_MAX,
   PHOTOS_GROUPE_MAX,
   type SuppressionPhotos,
+  type TriGalerie,
 } from '@allonzy/shared';
 
 import { Prisma, type PrismaClient } from '../base';
@@ -44,6 +45,8 @@ function nomFichier(photo: { type: string; creeLe: Date }, rang: number): string
   const jour = photo.creeLe.toISOString().slice(0, 10);
   return `allonzy-${jour}-${String(rang + 1).padStart(3, '0')}.${extension}`;
 }
+
+const TRI_PAR_DEFAUT: TriGalerie = { tri: 'date', ordre: 'desc' };
 
 /** Champs lus pour renvoyer une photo : de l'auteur, seulement l'identifiant et le pseudo (T07.2). */
 const champsPhoto = {
@@ -173,13 +176,20 @@ export class ServiceGalerie {
     return this.versPhoto(stockage, groupeId, photo);
   }
 
-  /** Les photos du groupe, de la plus récente à la plus ancienne, avec une URL de lecture courte. */
-  async galerie(groupeId: string): Promise<Galerie> {
+  /**
+   * Les photos du groupe dans l'ordre demandé (T07.7), avec une URL de lecture courte. Par auteur :
+   * pseudo sans tenir compte de la casse (`pseudoCle`, unique), puis les plus récentes d'abord.
+   */
+  async galerie(groupeId: string, { tri, ordre }: TriGalerie = TRI_PAR_DEFAUT): Promise<Galerie> {
     const stockage = this.exigerStockage();
-    // shortcut: les 500 plus récentes seulement, en attendant une pagination (tri des photos, T07.7).
+    const orderBy: Prisma.PhotoOrderByWithRelationInput[] =
+      tri === 'auteur'
+        ? [{ auteur: { pseudoCle: ordre } }, { creeLe: 'desc' }, { id: 'desc' }]
+        : [{ creeLe: ordre }, { id: ordre }];
+    // shortcut: les 500 premières dans l'ordre demandé seulement, en attendant une pagination.
     const photos = await this.prisma.photo.findMany({
       where: { groupeId },
-      orderBy: [{ creeLe: 'desc' }, { id: 'desc' }],
+      orderBy,
       take: PHOTOS_GALERIE_MAX,
       select: champsPhoto,
     });

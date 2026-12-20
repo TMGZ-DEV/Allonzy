@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import path from 'node:path';
 
+import { choisirTriGalerie, TRI_GALERIE_PAR_DEFAUT, triGalerie } from './galerie/tri';
 import { type ApiSimulee, simulerApi } from './test/apiSimulee';
 
 // Trousseau simulé en mémoire.
@@ -418,6 +419,8 @@ describe('Navigation', () => {
 
   it('déconnecte depuis le profil et revient à l’accueil', async () => {
     await seConnecter();
+    // T07.7 : le tri de la galerie ne dure que le temps de la session.
+    choisirTriGalerie({ tri: 'auteur', ordre: 'asc' });
 
     await fireEvent.press(screen.getByText('Mon profil'));
     expect(await screen.findByText('lea')).toBeTruthy();
@@ -427,6 +430,7 @@ describe('Navigation', () => {
     expect(screen).toHavePathname('/bienvenue');
     expect(api.appels()).toContain('/auth/deconnexion');
     expect(await SecureStore.getItemAsync(CLE)).toBeNull();
+    expect(triGalerie()).toEqual(TRI_GALERIE_PAR_DEFAUT);
   });
 
   describe('suppression du compte', () => {

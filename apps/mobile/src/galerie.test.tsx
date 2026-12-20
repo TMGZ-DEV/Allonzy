@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import type * as Preparation from './galerie/preparation';
 import { trierSelection } from './galerie/preparation';
+import { oublierTriGalerie } from './galerie/tri';
 import type { PhotoReduite } from './photos/reduction';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 import { ServeurTempsReelSimule } from './test/serveurTempsReelSimule';
@@ -95,6 +96,7 @@ function photo(nom: string, autres: Partial<ImagePickerAsset> = {}): ImagePicker
 }
 
 beforeEach(async () => {
+  oublierTriGalerie();
   api = simulerApi();
   global.fetch = api.fetch;
   mockConversions.length = 0;
@@ -118,7 +120,7 @@ describe('Galerie photo', () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
     await fireEvent.press(await screen.findByText('Galerie photo'));
     expect(await screen.findByText('Aucune photo')).toBeTruthy();
-    expect(api.appels().some((c) => c.endsWith('/groupes/groupe-1/photos'))).toBe(true);
+    expect(api.appels()).toContain('/groupes/groupe-1/photos?tri=date&ordre=desc');
   });
 
   it('refuse la galerie d’un groupe dont on n’est pas membre', async () => {
@@ -541,5 +543,78 @@ describe('trierSelection', () => {
     ]);
     expect(tri.acceptees.map((a) => a.nom)).toEqual(['a.HEIC', 'Photo 3']);
     expect(tri.refus.map((r) => r.nom)).toEqual(['b.webp', 'video.mp4']);
+  });
+});
+
+describe('tri des photos (T07.7)', () => {
+  function photoDe(id: string, pseudo: string) {
+    return {
+      id,
+      creeLe: '2026-04-01T10:00:00.000Z',
+      auteur: { utilisateurId: pseudo === 'lea' ? ID_MOI : SAM, pseudo },
+      url: `https://stockage.test/${id}`,
+      expireLe: '2030-01-01T00:00:00.000Z',
+      miniature: {
+        url: `https://stockage.test/miniature-${id}`,
+        expireLe: '2030-01-01T00:00:00.000Z',
+      },
+    };
+  }
+
+  /** Identifiants des photos de la grille, dans l'ordre affiché. */
+  function ordreAffiche(): string[] {
+    return [1, 2, 3].map((rang) => {
+      const vignette = screen.getByLabelText(`Photo ${String(rang)} sur 3`);
+      const { source } = (vignette.children[0] as { props: object }).props as {
+        source: { uri: string };
+      };
+      return source.uri.replace('https://stockage.test/miniature-', '');
+    });
+  }
+
+  beforeEach(() => {
+    // De la plus récente à la plus ancienne.
+    api.photosGalerie.set(GROUPE, [photoDe('x', 'lea'), photoDe('y', 'sam'), photoDe('z', 'lea')]);
+  });
+
+  it('trie par date d’ajout ou par auteur, dans les deux ordres', async () => {
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await screen.findByLabelText('Photo 1 sur 3');
+    expect(ordreAffiche()).toEqual(['x', 'y', 'z']);
+
+    await fireEvent.press(screen.getByLabelText('Plus anciennes'));
+    await waitFor(() => {
+      expect(ordreAffiche()).toEqual(['z', 'y', 'x']);
+    });
+    expect(api.appels()).toContain(`/groupes/${GROUPE}/photos?tri=date&ordre=asc`);
+
+    // Changer de critère reprend son ordre naturel : les auteurs de A à Z.
+    await fireEvent.press(screen.getByLabelText('Auteur'));
+    await waitFor(() => {
+      expect(ordreAffiche()).toEqual(['x', 'z', 'y']);
+    });
+    expect(api.appels()).toContain(`/groupes/${GROUPE}/photos?tri=auteur&ordre=asc`);
+    expect(screen.getByLabelText('A → Z').props.accessibilityState).toEqual({ selected: true });
+
+    await fireEvent.press(screen.getByLabelText('Z → A'));
+    await waitFor(() => {
+      expect(ordreAffiche()).toEqual(['y', 'x', 'z']);
+    });
+  });
+
+  it('garde le tri choisi pendant la session, galerie rouverte', async () => {
+    const premier = await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await screen.findByLabelText('Photo 1 sur 3');
+    await fireEvent.press(screen.getByLabelText('Auteur'));
+    await waitFor(() => {
+      expect(ordreAffiche()).toEqual(['x', 'z', 'y']);
+    });
+    await premier.unmount();
+
+    // Galerie rouverte : le tri par auteur est toujours là.
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await screen.findByLabelText('Photo 1 sur 3');
+    expect(screen.getByLabelText('Auteur').props.accessibilityState).toEqual({ selected: true });
+    expect(ordreAffiche()).toEqual(['x', 'z', 'y']);
   });
 });

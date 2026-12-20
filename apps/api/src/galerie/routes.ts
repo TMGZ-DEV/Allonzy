@@ -5,6 +5,7 @@ import {
   schemaDemandeTelechargement,
   schemaIdentifiant,
   schemaSuppressionPhotos,
+  schemaTriGalerie,
 } from '@allonzy/shared';
 import { once } from 'node:events';
 
@@ -118,8 +119,8 @@ export function routesGalerie(
     exigerAuthentification(jetonsAcces),
     exigerMembre(prisma),
     async (req, res) => {
-      entrees(req, { params });
-      res.json(await service.galerie(membreCourant(res).groupeId));
+      const { requete } = entrees(req, { params, requete: schemaTriGalerie });
+      res.json(await service.galerie(membreCourant(res).groupeId, requete));
     },
   );
 
