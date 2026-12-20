@@ -223,8 +223,9 @@ function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[]
   );
 }
 
-/** Libellé de l'indicateur de progression du téléchargement (T07.5). */
+/** Libellé de l'indicateur de progression du téléchargement (T07.5) ; taille inconnue : sans %. */
 function libelleProgression(fraction: number): string {
+  if (fraction <= 0) return 'Téléchargement…';
   return `Téléchargement… ${String(Math.round(fraction * 100))} %`;
 }
 

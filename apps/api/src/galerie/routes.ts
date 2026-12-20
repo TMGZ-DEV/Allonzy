@@ -6,12 +6,13 @@ import {
 } from '@allonzy/shared';
 import { once } from 'node:events';
 
-import { type Response, Router } from 'express';
+import { type Request, type Response, Router } from 'express';
 import { z } from 'zod';
 
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
 import type { JetonsAcces } from '../auth/jetons';
 import type { PrismaClient } from '../base';
+import { ErreurApi } from '../erreurs';
 import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
 import type { ServiceGalerie, Telechargement } from './service';
@@ -28,14 +29,29 @@ export const ECRITURES_GALERIE_PAR_IP = 300;
  */
 export const TELECHARGEMENTS_PAR_IP = 30;
 
+/** Délai au-delà duquel un client qui ne lit plus est coupé : il ne retient pas une lecture Garage. */
+export const ATTENTE_CLIENT_MS = 60_000;
+
 const params = z.strictObject({ groupeId: schemaIdentifiant });
+
+const dejaEnCours = () =>
+  new ErreurApi(
+    429,
+    'TELECHARGEMENT_EN_COURS',
+    'Un téléchargement est déjà en cours. Attends qu’il se termine.',
+  );
 
 /**
  * Envoie le fichier en flux, au rythme du client. Une erreur avant le premier octet passe par le
  * gestionnaire d'erreurs ; après, la connexion est coupée : le client voit un téléchargement
  * incomplet (taille annoncée non atteinte), jamais un fichier tronqué présenté comme entier.
  */
-async function envoyerFichier(res: Response, fichier: Telechargement): Promise<void> {
+async function envoyerFichier(
+  req: Request,
+  res: Response,
+  fichier: Telechargement,
+  attenteClientMs: number,
+): Promise<void> {
   // Client parti : on arrête de lire Garage au lieu d'attendre un `drain` qui ne viendra pas.
   const fermee = new Promise<void>((resoudre) =>
     res.once('close', () => {
@@ -54,15 +70,27 @@ async function envoyerFichier(res: Response, fichier: Telechargement): Promise<v
     }
     if (!res.write(morceau)) {
       const vidage = new AbortController();
-      await Promise.race([once(res, 'drain', { signal: vidage.signal }), fermee]).finally(() => {
-        vidage.abort();
+      let minuterie: NodeJS.Timeout | undefined;
+      const delai = new Promise<void>((resoudre) => {
+        minuterie = setTimeout(() => {
+          res.destroy();
+          resoudre();
+        }, attenteClientMs);
       });
+      await Promise.race([once(res, 'drain', { signal: vidage.signal }), fermee, delai]).finally(
+        () => {
+          vidage.abort();
+          clearTimeout(minuterie);
+        },
+      );
     }
   };
   try {
     await fichier.envoyer(ecrire);
   } catch (erreur) {
     if (!res.headersSent) throw erreur;
+    // Coupure en plein envoi (client parti, fichier abîmé) : tracée, sans clé ni compte.
+    req.log.warn({ err: erreur }, 'téléchargement interrompu');
     res.destroy(erreur instanceof Error ? erreur : undefined);
     return;
   }
@@ -76,8 +104,12 @@ export function routesGalerie(
   jetonsAcces: JetonsAcces,
   ecrituresParIp = ECRITURES_GALERIE_PAR_IP,
   telechargementsParIp = TELECHARGEMENTS_PAR_IP,
+  attenteClientMs = ATTENTE_CLIENT_MS,
 ): Router {
   const routes = Router();
+  // Un téléchargement à la fois par compte : un membre ne peut pas ouvrir des dizaines de flux lents.
+  // shortcut: en mémoire, valable tant que l'API tourne sur une seule instance.
+  const enCours = new Set<string>();
 
   routes.get(
     '/groupes/:groupeId/photos',
@@ -96,7 +128,15 @@ export function routesGalerie(
     exigerMembre(prisma),
     async (req, res) => {
       const { requete } = entrees(req, { params, requete: schemaDemandeTelechargement });
-      await envoyerFichier(res, await service.telechargement(membreCourant(res).groupeId, requete));
+      const compte = utilisateurId(res);
+      if (enCours.has(compte)) throw dejaEnCours();
+      enCours.add(compte);
+      try {
+        const fichier = await service.telechargement(membreCourant(res).groupeId, requete);
+        await envoyerFichier(req, res, fichier, attenteClientMs);
+      } finally {
+        enCours.delete(compte);
+      }
     },
   );
 

@@ -500,10 +500,6 @@ const messageDe = (err: unknown) =>
   err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.';
 
 /**
- * Ajout de photos à la galerie (T07.1) : conversion en JPEG, une URL d'envoi par photo, dépôt
- * direct sur le stockage, puis validation par l'API. Une photo refusée n'arrête pas les autres.
- */
-/**
  * Télécharge les photos sélectionnées (T07.5) puis ouvre la feuille de partage ; `progression`
  * (de 0 à 1) n'est définie que pendant le téléchargement.
  */
@@ -524,6 +520,10 @@ export function useTelechargerPhotos(groupeId: string) {
   return { ...mutation, progression };
 }
 
+/**
+ * Ajout de photos à la galerie (T07.1) : conversion en JPEG, une URL d'envoi par photo, dépôt
+ * direct sur le stockage, puis validation par l'API. Une photo refusée n'arrête pas les autres.
+ */
 export function useAjouterPhotos(groupeId: string) {
   const { client: api } = useSession();
   const client = useQueryClient();

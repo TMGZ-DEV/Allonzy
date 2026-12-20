@@ -7,6 +7,21 @@ export interface RequeteTelechargement {
   entetes: Record<string, string>;
 }
 
+const dossierTelechargements = () => new Directory(Paths.cache, 'telechargements');
+
+/**
+ * Efface les photos téléchargées gardées dans le cache (téléchargement raté, déconnexion,
+ * suppression du compte) : elles ne restent pas pour le compte suivant sur ce téléphone.
+ */
+export function effacerTelechargements(): void {
+  try {
+    const dossier = dossierTelechargements();
+    if (dossier.exists) dossier.delete();
+  } catch {
+    // shortcut: le cache reste effaçable par le système ; rien de plus à faire ici.
+  }
+}
+
 /**
  * Télécharge les photos sélectionnées (T07.5) dans le cache de l'app, puis ouvre la feuille de
  * partage du téléphone : « Enregistrer l'image », Fichiers, Drive… Une photo arrive telle qu'elle
@@ -19,9 +34,10 @@ export async function telechargerEtPartager(
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error('Le téléchargement est indisponible sur cet appareil.');
   }
-  // Un seul téléchargement gardé : le précédent (jusqu'à 1 Go) est effacé avant le suivant.
-  const dossier = new Directory(Paths.cache, 'telechargements');
-  if (dossier.exists) dossier.delete();
+  // Un seul téléchargement gardé : le précédent (jusqu'à 1 Go) est effacé avant le suivant. Le
+  // dernier reste jusqu'au suivant : l'app qui le reçoit (Android) peut le lire après le partage.
+  effacerTelechargements();
+  const dossier = dossierTelechargements();
   dossier.create({ intermediates: true, idempotent: true });
   let fichier: File;
   try {
@@ -34,6 +50,7 @@ export async function telechargerEtPartager(
       },
     });
   } catch {
+    effacerTelechargements(); // fichier partiel
     throw new Error('Le téléchargement a échoué. Vérifie ta connexion et réessaie.');
   }
   await Sharing.shareAsync(fichier.uri, {

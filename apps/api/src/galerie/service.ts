@@ -32,8 +32,8 @@ export interface Telechargement {
 }
 
 /** Nom d'une photo téléchargée : date d'ajout et rang dans la sélection, extension de la clé. */
-function nomFichier(photo: { cle: string; creeLe: Date }, rang: number): string {
-  const extension = photo.cle.endsWith('.png') ? 'png' : 'jpg';
+function nomFichier(photo: { type: string; creeLe: Date }, rang: number): string {
+  const extension = photo.type === 'image/png' ? 'png' : 'jpg';
   const jour = photo.creeLe.toISOString().slice(0, 10);
   return `allonzy-${jour}-${String(rang + 1).padStart(3, '0')}.${extension}`;
 }

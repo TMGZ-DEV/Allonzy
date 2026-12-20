@@ -1,7 +1,8 @@
 // Tests de la galerie photo d'un groupe (T07.1) sur la base de test (voir test/base-de-test.ts).
 // Le stockage Garage est simulé ; ses contrôles réels sont testés dans photos/stockage.test.ts.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
+import type { AddressInfo } from 'node:net';
+import { PassThrough, Readable } from 'node:stream';
 
 import {
   type EnvoisGalerie,
@@ -30,6 +31,8 @@ const EXPIRE = '2030-01-01T00:00:00.000Z';
 
 /** Contenu des photos déposées par les tests de téléchargement, par clé. */
 const fichiers = new Map<string, Buffer>();
+/** Flux retenus par les tests (téléchargement en cours), par clé : prioritaires sur `fichiers`. */
+const flux = new Map<string, PassThrough>();
 
 /**
  * Stockage simulé : une clé d'envoi contenant « refus » joue un fichier refusé par Garage ; une clé
@@ -37,6 +40,8 @@ const fichiers = new Map<string, Buffer>();
  */
 const stockage: StockageGalerie = {
   lire: vi.fn((_groupeId: string, cle: string) => {
+    const retenu = flux.get(cle);
+    if (retenu) return Promise.resolve(retenu);
     const contenu = fichiers.get(cle) ?? Buffer.from('court');
     return Promise.resolve(Readable.from(morceler(contenu, 64)));
   }),
@@ -68,6 +73,7 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
   let prisma: PrismaClient;
   let app: Express;
   let sansStockage: Express;
+  let unSeulTelechargement: Express;
   const surGalerieModifiee = vi.fn();
   const jetonsAcces = new JetonsAcces(SECRET);
   const prefixe = `galerie-${randomUUID().slice(0, 8)}`;
@@ -80,6 +86,11 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     app = creerApplication(journal, (api) => {
       const service = new ServiceGalerie(prisma, stockage, { surGalerieModifiee });
       api.use(routesGalerie(service, prisma, jetonsAcces));
+    });
+    // Un téléchargement par IP et par quart d'heure : la limite est atteinte au second.
+    unSeulTelechargement = creerApplication(journal, (api) => {
+      const service = new ServiceGalerie(prisma, stockage);
+      api.use(routesGalerie(service, prisma, jetonsAcces, undefined, 1));
     });
     sansStockage = creerApplication(journal, (api) => {
       api.use(routesGalerie(new ServiceGalerie(prisma, undefined), prisma, jetonsAcces));
@@ -417,6 +428,75 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
       .get(`/api/v1/groupes/${g}/photos/telechargement`)
       .query({ ids: id });
     expect(anonyme.status).toBe(401);
+  });
+
+  it('refuse un second téléchargement simultané du même compte (429)', async () => {
+    const [admin, membre] = [await utilisateur(), await utilisateur()];
+    const g = await groupe([admin, membre]);
+    const [lente] = await photos(g, admin, [10]);
+    const retenu = new PassThrough();
+    flux.set(lente?.cle ?? '', retenu);
+    const premier = telecharger(admin.jeton, g, lente?.id ?? '').then((res) => res);
+    await vi.waitFor(() => {
+      expect(stockage.lire).toHaveBeenCalledWith(g, lente?.cle);
+    });
+
+    const second = await request(app)
+      .get(`/api/v1/groupes/${g}/photos/telechargement`)
+      .query({ ids: lente?.id ?? '' })
+      .set('Authorization', `Bearer ${admin.jeton}`);
+    expect(second.status).toBe(429);
+    expect(code(second)).toBe('TELECHARGEMENT_EN_COURS');
+    // Un autre membre n'est pas gêné.
+    flux.delete(lente?.cle ?? '');
+    expect((await telecharger(membre.jeton, g, lente?.id ?? '')).status).toBe(200);
+
+    retenu.end(fichiers.get(lente?.cle ?? ''));
+    expect((await premier).status).toBe(200);
+    // Le premier fini, le compte peut de nouveau télécharger.
+    expect((await telecharger(admin.jeton, g, lente?.id ?? '')).status).toBe(200);
+  });
+
+  it('limite les téléchargements par IP', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const [photo] = await photos(g, admin, [10]);
+    const id = photo?.id ?? '';
+    expect((await telecharger(admin.jeton, g, id, unSeulTelechargement)).status).toBe(200);
+    expect((await telecharger(admin.jeton, g, id, unSeulTelechargement)).status).toBe(429);
+  });
+
+  it('arrête de lire le stockage quand le client part en plein envoi', async () => {
+    const admin = await utilisateur();
+    const g = await groupe([admin]);
+    const [photo] = await photos(g, admin, [200_000]);
+    const retenu = new PassThrough();
+    flux.set(photo?.cle ?? '', retenu);
+    const serveur = app.listen(0);
+    try {
+      const { port } = serveur.address() as AddressInfo;
+      const controle = new AbortController();
+      // Premier morceau prêt d'avance : les en-têtes partent avec lui.
+      retenu.write(Buffer.alloc(1000));
+      const reponse = await fetch(
+        `http://127.0.0.1:${String(port)}/api/v1/groupes/${g}/photos/telechargement?ids=${photo?.id ?? ''}`,
+        { headers: { Authorization: `Bearer ${admin.jeton}` }, signal: controle.signal },
+      );
+      const lecteur = reponse.body?.getReader();
+      await lecteur?.read();
+      controle.abort();
+      // Le morceau suivant trouve la connexion fermée : la lecture du stockage est abandonnée.
+      await vi.waitFor(() => {
+        retenu.write(Buffer.alloc(1000));
+        expect(retenu.destroyed).toBe(true);
+      });
+    } finally {
+      flux.delete(photo?.cle ?? '');
+      serveur.close();
+    }
+    // Le compte n'est pas resté bloqué « en cours ».
+    const res = await telecharger(admin.jeton, g, photo?.id ?? '');
+    expect(res.status).toBe(200);
   });
 
   it('coupe la connexion si un fichier n’a pas la taille enregistrée, sans envoyer une archive fausse', async () => {
