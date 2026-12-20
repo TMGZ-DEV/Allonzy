@@ -304,6 +304,30 @@ describe('sélection de photos (T07.3)', () => {
     expect(screen.queryByText('Ajoutée par sam')).toBeNull();
   });
 
+  it('désélectionne tout en une action, sans quitter le mode sélection (T07.4)', async () => {
+    api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b'), photoDe('c')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+
+    await fireEvent.press(await screen.findByText('Sélectionner'));
+    // Rien à désélectionner : le bouton n'apparaît pas.
+    expect(screen.queryByText('Tout désélectionner')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
+    await fireEvent.press(screen.getByLabelText('Photo 2 sur 3'));
+    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
+    expect(await screen.findByText('3 photos sélectionnées')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Tout désélectionner'));
+    expect(await screen.findByText('Aucune photo sélectionnée')).toBeTruthy();
+    expect([cochee('Photo 1 sur 3'), cochee('Photo 2 sur 3'), cochee('Photo 3 sur 3')]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(screen.queryByText('✓')).toBeNull();
+    expect(screen.queryByText('Tout désélectionner')).toBeNull();
+    expect(screen.getByText('Annuler')).toBeTruthy();
+  });
+
   it('ne compte plus une photo cochée qui a disparu de la galerie', async () => {
     api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b')]);
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });

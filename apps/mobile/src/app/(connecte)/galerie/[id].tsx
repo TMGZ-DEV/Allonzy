@@ -93,19 +93,33 @@ function Grille({ photos }: { photos: PhotoGalerie[] }) {
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
+            // Compteur et boutons passent à la ligne sur un écran étroit ou une grande police.
+            flexWrap: 'wrap',
             gap: theme.espacements.s,
           }}
         >
           <Texte variante="corpsFort" accessibilityLiveRegion="polite">
             {libelleSelection(nombreSelectionnees)}
           </Texte>
-          <Bouton
-            libelle="Annuler"
-            variante="contour"
-            onPress={() => {
-              setSelection(undefined);
-            }}
-          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.espacements.s }}>
+            {nombreSelectionnees > 0 && (
+              // T07.4 : vide la sélection sans quitter le mode sélection.
+              <Bouton
+                libelle="Tout désélectionner"
+                variante="contour"
+                onPress={() => {
+                  setSelection(new Set());
+                }}
+              />
+            )}
+            <Bouton
+              libelle="Annuler"
+              variante="contour"
+              onPress={() => {
+                setSelection(undefined);
+              }}
+            />
+          </View>
         </View>
       ) : (
         <Bouton
