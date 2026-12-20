@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import {
   type Disponibilite,
   DISPONIBILITES_MAX_PAR_MEMBRE,
+  type ListeCreneaux,
   type ListeDisponibilites,
 } from '@allonzy/shared';
 import type { Express } from 'express';
@@ -22,6 +23,8 @@ import { ServiceDisponibilites } from './service';
 const url = urlDeTest();
 const SECRET = 'secret-de-test-'.padEnd(48, 'x');
 const code = (res: { body: unknown }) => (res.body as CorpsErreur).erreur.code;
+// Horloge fixe : les créneaux antérieurs à ce jour sont ignorés.
+const AUJOURDHUI = new Date('2027-01-15T10:00:00Z');
 const PLAGE = { debut: '2027-04-03', fin: '2027-04-06' };
 
 describe.skipIf(!url)('disponibilités des membres d’un groupe (allonzy_test)', () => {
@@ -35,7 +38,14 @@ describe.skipIf(!url)('disponibilités des membres d’un groupe (allonzy_test)'
   beforeAll(() => {
     prisma = preparerBaseDeTest(url);
     app = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
-      api.use(routesDisponibilites(new ServiceDisponibilites(prisma), prisma, jetonsAcces, 1000));
+      api.use(
+        routesDisponibilites(
+          new ServiceDisponibilites(prisma, () => AUJOURDHUI),
+          prisma,
+          jetonsAcces,
+          1000,
+        ),
+      );
     });
   }, 60_000);
 
@@ -104,6 +114,11 @@ describe.skipIf(!url)('disponibilités des membres d’un groupe (allonzy_test)'
   const retirer = (jeton: string, groupeId: string, disponibiliteId: string) =>
     request(app)
       .delete(`/api/v1/groupes/${groupeId}/disponibilites/${disponibiliteId}`)
+      .set('Authorization', `Bearer ${jeton}`);
+
+  const creneaux = (jeton: string, groupeId: string, requete = '') =>
+    request(app)
+      .get(`/api/v1/groupes/${groupeId}/disponibilites/creneaux${requete}`)
       .set('Authorization', `Bearer ${jeton}`);
 
   const idDe = (res: { body: unknown }) => (res.body as Disponibilite).id;
@@ -224,7 +239,14 @@ describe.skipIf(!url)('disponibilités des membres d’un groupe (allonzy_test)'
 
   it('limite le nombre d’ajouts par IP', async () => {
     const limitee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
-      api.use(routesDisponibilites(new ServiceDisponibilites(prisma), prisma, jetonsAcces, 1));
+      api.use(
+        routesDisponibilites(
+          new ServiceDisponibilites(prisma, () => AUJOURDHUI),
+          prisma,
+          jetonsAcces,
+          1,
+        ),
+      );
     });
     const a = await utilisateur();
     const g = await groupe([a]);
@@ -295,5 +317,82 @@ describe.skipIf(!url)('disponibilités des membres d’un groupe (allonzy_test)'
     const sansJeton = await request(app).delete(`/api/v1/groupes/${g}/disponibilites/${dispo}`);
     expect(sansJeton.status).toBe(401);
     expect(await prisma.disponibilite.count({ where: { groupeId: g } })).toBe(2);
+  });
+
+  it('classe les créneaux à venir par membres disponibles puis par durée, avec leurs noms', async () => {
+    const [a, b, c] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([a, b, c]);
+    await ajouter(a.jeton, g, { debut: '2027-07-01', fin: '2027-07-10' });
+    await ajouter(b.jeton, g, { debut: '2027-07-04', fin: '2027-07-08' });
+    await ajouter(c.jeton, g, { debut: '2027-07-06', fin: '2027-07-06' });
+    // Passée : ignorée.
+    await ajouter(c.jeton, g, { debut: '2026-12-01', fin: '2026-12-20' });
+
+    const res = await creneaux(c.jeton, g);
+    expect(res.status).toBe(200);
+    const liste = res.body as ListeCreneaux;
+    expect(liste.dureeMin).toBe(2);
+    expect(liste.creneaux).toEqual([
+      {
+        debut: '2027-07-04',
+        fin: '2027-07-08',
+        duree: 5,
+        membres: [a, b]
+          .map((m) => ({ utilisateurId: m.id, pseudo: m.pseudo }))
+          .sort((x, y) => x.pseudo.localeCompare(y.pseudo, 'fr')),
+      },
+      {
+        debut: '2027-07-01',
+        fin: '2027-07-10',
+        duree: 10,
+        membres: [{ utilisateurId: a.id, pseudo: a.pseudo }],
+      },
+    ]);
+
+    const unJour = (await creneaux(a.jeton, g, '?dureeMin=1')).body as ListeCreneaux;
+    expect(unJour.dureeMin).toBe(1);
+    expect(unJour.creneaux[0]).toMatchObject({ debut: '2027-07-06', fin: '2027-07-06', duree: 1 });
+    expect(unJour.creneaux[0]?.membres).toHaveLength(3);
+  });
+
+  it('met à jour le classement après un ajout ou un retrait, sans les membres partis', async () => {
+    const [a, b, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([a, b], [parti]);
+    await prisma.disponibilite.create({
+      data: {
+        groupeId: g,
+        utilisateurId: parti.id,
+        debut: new Date('2027-05-01'),
+        fin: new Date('2027-05-31'),
+      },
+    });
+    await ajouter(a.jeton, g, { debut: '2027-05-01', fin: '2027-05-05' });
+    const ajout = await ajouter(b.jeton, g, { debut: '2027-05-02', fin: '2027-05-04' });
+    const membres = async () =>
+      ((await creneaux(a.jeton, g)).body as ListeCreneaux).creneaux.map((c) => c.membres.length);
+    expect(await membres()).toEqual([2, 1]);
+
+    await retirer(b.jeton, g, idDe(ajout));
+    expect(await membres()).toEqual([1]);
+  });
+
+  it('refuse une durée minimale invalide ou un paramètre inconnu', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    for (const requete of ['?dureeMin=0', '?dureeMin=61', '?dureeMin=deux', '?autre=1']) {
+      const res = await creneaux(a.jeton, g, requete);
+      expect(res.status).toBe(400);
+      expect(code(res)).toBe('ENTREE_INVALIDE');
+    }
+  });
+
+  it('réserve les créneaux aux membres actifs du groupe', async () => {
+    const [a, intrus, parti] = [await utilisateur(), await utilisateur(), await utilisateur()];
+    const g = await groupe([a], [parti]);
+    expect((await creneaux(intrus.jeton, g)).status).toBe(403);
+    expect((await creneaux(parti.jeton, g)).status).toBe(403);
+    expect((await request(app).get(`/api/v1/groupes/${g}/disponibilites/creneaux`)).status).toBe(
+      401,
+    );
   });
 });

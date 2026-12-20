@@ -135,10 +135,18 @@ export {
 } from './calendrier';
 export {
   type AjoutDisponibilite,
+  type Creneau,
+  CRENEAUX_MAX,
+  type DemandeCreneaux,
   type Disponibilite,
   DISPONIBILITES_MAX_PAR_MEMBRE,
+  DUREE_MIN_CRENEAU_DEFAUT,
+  DUREE_MIN_CRENEAU_MAX,
+  type ListeCreneaux,
   type ListeDisponibilites,
+  meilleursCreneaux,
   schemaAjoutDisponibilite,
+  schemaDemandeCreneaux,
 } from './disponibilites';
 export {
   type CreationProposition,
