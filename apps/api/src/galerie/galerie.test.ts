@@ -608,7 +608,11 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     const g = await groupe([admin, auteur]);
     const [p1, p2, gardee] = await photos(g, auteur, [100, 100, 100]);
     const message = await prisma.message.create({
-      data: { groupeId: g, auteurId: auteur.id, contenu: '', photoId: p1?.id ?? '' },
+      data: { groupeId: g, auteurId: auteur.id, contenu: 'Le temple', photoId: p1?.id ?? '' },
+      select: { id: true },
+    });
+    const sansTexte = await prisma.message.create({
+      data: { groupeId: g, auteurId: auteur.id, contenu: '', photoId: p2?.id ?? '' },
       select: { id: true },
     });
     vi.mocked(stockage.supprimer).mockClear();
@@ -626,9 +630,10 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
         .sort(),
     ).toEqual([p1?.cle, p2?.cle].sort());
     expect(surGalerieModifiee).toHaveBeenCalledWith(g);
-    // Le message qui portait la photo reste, sans elle.
+    // Le message avec texte reste, sans la photo ; le message photo sans texte, vide, est effacé.
     const lu = await prisma.message.findUnique({ where: { id: message.id } });
     expect(lu?.photoId).toBeNull();
+    expect(await prisma.message.count({ where: { id: sansTexte.id } })).toBe(0);
   });
 
   it('laisse l’administrateur supprimer les photos des autres, pas un simple membre (T07.6)', async () => {
@@ -638,10 +643,12 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
     const [photo] = await photos(g, auteur, [100]);
 
     // Sélection mêlant une photo à soi et celle d'un autre : rien n'est supprimé.
+    surGalerieModifiee.mockClear();
     const refus = await supprimer(autre.jeton, g, { ids: [sienne?.id, photo?.id] });
     expect(refus.status).toBe(403);
     expect(code(refus)).toBe('SUPPRESSION_REFUSEE');
     expect(await prisma.photo.count({ where: { groupeId: g } })).toBe(2);
+    expect(surGalerieModifiee).not.toHaveBeenCalled();
 
     const res = await supprimer(admin.jeton, g, { ids: [photo?.id] });
     expect(res.status).toBe(200);

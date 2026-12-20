@@ -234,7 +234,8 @@ export class ServiceGalerie {
   /**
    * Supprime des photos du groupe (T07.6), toutes ou aucune : chacune doit appartenir au groupe
    * (sinon 404) et avoir été ajoutée par le demandeur, sauf pour l'administrateur (sinon 403).
-   * Les lignes sont effacées d'abord (les messages qui portaient la photo la perdent), puis les
+   * Les lignes sont effacées d'abord (un message avec texte perd sa photo, un message photo sans
+   * texte est effacé), puis les
    * fichiers ; `echecs` compte les fichiers restés sur le stockage, à tracer par l'appelant.
    */
   async supprimer(
@@ -259,6 +260,9 @@ export class ServiceGalerie {
           'Tu ne peux supprimer que tes photos ; l’administrateur peut supprimer toutes celles du groupe.',
         );
       }
+      // Message photo sans texte : sans sa photo, il serait vide ; il part avec elle. Un sondage a
+      // toujours sa question en `contenu`, il n'est donc jamais visé.
+      await tx.message.deleteMany({ where: { groupeId, photoId: { in: ids }, contenu: '' } });
       // Suppression simultanée : seules les photos encore là comptent.
       const { count } = await tx.photo.deleteMany({ where: { groupeId, id: { in: ids } } });
       if (count !== trouvees.length) {
@@ -268,6 +272,7 @@ export class ServiceGalerie {
     });
     this.evenements.surGalerieModifiee?.(groupeId);
     const resultats = await Promise.allSettled(
+      // shortcut: 100 photos au plus, soit 200 effacements simultanés sur Garage, sans file d'attente.
       photos.map((p) => stockage.supprimer(groupeId, p.cle)),
     );
     return {
