@@ -99,13 +99,25 @@ function Grille({ photos }: { photos: PhotoGalerie[] }) {
           <Texte variante="corpsFort" accessibilityLiveRegion="polite">
             {libelleSelection(nombreSelectionnees)}
           </Texte>
-          <Bouton
-            libelle="Annuler"
-            variante="contour"
-            onPress={() => {
-              setSelection(undefined);
-            }}
-          />
+          <View style={{ flexDirection: 'row', gap: theme.espacements.s }}>
+            {nombreSelectionnees > 0 && (
+              // T07.4 : vide la sélection sans quitter le mode sélection.
+              <Bouton
+                libelle="Tout désélectionner"
+                variante="contour"
+                onPress={() => {
+                  setSelection(new Set());
+                }}
+              />
+            )}
+            <Bouton
+              libelle="Annuler"
+              variante="contour"
+              onPress={() => {
+                setSelection(undefined);
+              }}
+            />
+          </View>
         </View>
       ) : (
         <Bouton
