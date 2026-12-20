@@ -144,7 +144,7 @@ function JourCalendrier({
 
 /**
  * Bouton de suppression demandant confirmation dans la carte, affiché seulement si le lecteur en a
- * le droit ; un échec (déjà supprimé, droit perdu) est affiché sous le bouton.
+ * le droit ; un échec (droit perdu…) est affiché sous la carte, tant qu'elle reste à l'écran.
  */
 function SuppressionConfirmee({
   autorisee,

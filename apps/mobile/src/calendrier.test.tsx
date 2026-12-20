@@ -195,7 +195,7 @@ describe('Calendrier commun', () => {
       expect(screen.queryByText('Retirer')).toBeNull();
     });
 
-    it('affiche l’erreur et relit le calendrier si l’activité a déjà été retirée', async () => {
+    it('relit le calendrier si l’activité a déjà été retirée', async () => {
       api.activites.set('groupe-1', [activite('a-1', 'Onsen', true)]);
       await ouvrirCalendrier();
       await fireEvent.press(await screen.findByText('Retirer'));
@@ -205,6 +205,19 @@ describe('Calendrier commun', () => {
       await waitFor(() => {
         expect(api.activitesSupprimees).toEqual([]);
       });
+    });
+
+    it('affiche le refus si le droit de retrait a été perdu', async () => {
+      api.activites.set('groupe-1', [activite('a-1', 'Onsen', true)]);
+      await ouvrirCalendrier();
+      await fireEvent.press(await screen.findByText('Retirer'));
+      api.activites.set('groupe-1', [activite('a-1', 'Onsen', false)]);
+      await fireEvent.press(screen.getByText('Oui, retirer'));
+      expect(
+        await screen.findByText('Seul l’auteur de l’activité ou l’administrateur peut la retirer.'),
+      ).toBeTruthy();
+      expect(screen.getByText('10:00 · Onsen')).toBeTruthy();
+      expect(api.activitesSupprimees).toEqual([]);
     });
   });
 });
