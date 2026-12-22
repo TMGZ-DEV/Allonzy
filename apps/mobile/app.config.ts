@@ -100,6 +100,14 @@ export function configPlantages(
   return { dsn, environnement };
 }
 
+/**
+ * Fichier Firebase des notifications Android (docs/infra/notifications-push.md) : chemin donné par
+ * la variable EAS de type fichier `GOOGLE_SERVICES_JSON` ; absente, le build se fait sans.
+ */
+export function fichierFirebase(chemin: string | undefined): Pick<ExpoConfig, 'android'> {
+  return chemin ? { android: { googleServicesFile: chemin } } : {};
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   // Typé ici : les globales d'expo-modules-core donnent `any` aux variables de process.env.
   const env: Record<string, string | undefined> = process.env;
@@ -111,7 +119,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: config.slug ?? 'allonzy',
     scheme: schemasApp(config.scheme, google.iosClientId),
     ios: { ...config.ios, ...liens.ios },
-    android: { ...config.android, ...liens.android },
+    android: {
+      ...config.android,
+      ...liens.android,
+      ...fichierFirebase(env.GOOGLE_SERVICES_JSON).android,
+    },
     extra: {
       ...config.extra,
       urlApi: resoudreUrlApi(process.env),

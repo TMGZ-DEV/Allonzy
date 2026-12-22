@@ -177,6 +177,10 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
     it('change le mot de passe et ferme toutes les sessions ouvertes', async () => {
       const m = monter();
       const { email, jetons } = await compte(m);
+      const { id } = await prisma.utilisateur.findUniqueOrThrow({ where: { email } });
+      await prisma.appareilNotification.create({
+        data: { jeton: `ExponentPushToken[${randomUUID()}]`, utilisateurId: id },
+      });
       const jeton = await demander(m, email);
       // Jeton d'accès émis dans une seconde antérieure à la réinitialisation (iat en secondes).
       await attendre(1_100);
@@ -189,8 +193,8 @@ describe.skipIf(!url)('liens envoyés par e-mail (allonzy_test)', () => {
         .get('/api/v1/auth/moi')
         .set('Authorization', `Bearer ${jetons.jetonAcces}`)
         .expect(401);
-      const id = (await prisma.utilisateur.findUniqueOrThrow({ where: { email } })).id;
       expect(m.sessionsFermees).toEqual([id]);
+      expect(await prisma.appareilNotification.count({ where: { utilisateurId: id } })).toBe(0);
       await request(m.app)
         .post('/api/v1/auth/rafraichir')
         .send({ jetonRafraichissement: jetons.jetonRafraichissement })

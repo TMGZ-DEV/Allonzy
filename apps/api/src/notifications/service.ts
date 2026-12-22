@@ -1,3 +1,4 @@
+import type { Message } from '@allonzy/shared';
 import type { Logger } from 'pino';
 
 import type { PrismaClient } from '../base';
@@ -22,6 +23,12 @@ export const TEXTES_NOTIFICATION: Record<TypeNotification, string> = {
   depense: 'Nouvelle dépense',
 };
 
+/**
+ * Nouveaux messages : au plus une notification par membre et par groupe dans ce délai. Le texte
+ * étant générique, la première prévient déjà des messages qui la suivent de près.
+ */
+export const DELAI_ENTRE_MESSAGES_MS = 30 * 1000;
+
 /** Délai conseillé par Expo avant de lire les reçus de livraison. */
 const DELAI_RECUS_MS = 15 * 60 * 1000;
 
@@ -36,6 +43,8 @@ export interface OptionsNotifications {
   envoyeur: EnvoyeurPush;
   logger: Logger;
   planifier?: Planifier;
+  /** Horloge en millisecondes (remplacée dans les tests). */
+  maintenant?: () => number;
 }
 
 /**
@@ -47,14 +56,26 @@ export class ServiceNotifications {
   private readonly envoyeur: EnvoyeurPush;
   private readonly logger: Logger;
   private readonly planifier: Planifier;
+  private readonly maintenant: () => number;
+  /**
+   * Dernière notification de message, par groupe et membre.
+   * shortcut: en mémoire, donc propre à un processus et oubliée au redémarrage de l'API.
+   */
+  private readonly derniersMessages = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaClient,
-    { envoyeur, logger, planifier = planifierParDefaut }: OptionsNotifications,
+    {
+      envoyeur,
+      logger,
+      planifier = planifierParDefaut,
+      maintenant = Date.now,
+    }: OptionsNotifications,
   ) {
     this.envoyeur = envoyeur;
     this.logger = logger;
     this.planifier = planifier;
+    this.maintenant = maintenant;
   }
 
   /** Relie le téléphone au compte connecté ; un téléphone passé à un autre compte change de main. */
@@ -94,7 +115,7 @@ export class ServiceNotifications {
    */
   async notifierGroupe(notification: Notification, exclus: readonly string[] = []): Promise<void> {
     try {
-      const appareils = await this.prisma.appareilNotification.findMany({
+      const joignables = await this.prisma.appareilNotification.findMany({
         where: {
           utilisateurId: { notIn: [...exclus] },
           utilisateur: {
@@ -108,8 +129,12 @@ export class ServiceNotifications {
             },
           },
         },
-        select: { jeton: true },
+        select: { jeton: true, utilisateurId: true },
       });
+      const appareils =
+        notification.type === 'message'
+          ? this.espacerMessages(notification.groupeId, joignables)
+          : joignables;
       if (appareils.length === 0) return;
       const groupe = await this.prisma.groupe.findUnique({
         where: { id: notification.groupeId },
@@ -130,6 +155,29 @@ export class ServiceNotifications {
     } catch (err) {
       this.logger.error({ err, groupeId: notification.groupeId }, 'notification non envoyée');
     }
+  }
+
+  /** Écarte les membres déjà prévenus d'un message de ce groupe il y a peu, et retient les autres. */
+  private espacerMessages<T extends { utilisateurId: string }>(
+    groupeId: string,
+    appareils: readonly T[],
+  ): T[] {
+    const maintenant = this.maintenant();
+    for (const [cle, instant] of this.derniersMessages) {
+      if (maintenant - instant >= DELAI_ENTRE_MESSAGES_MS) this.derniersMessages.delete(cle);
+    }
+    const cle = (a: T) => `${groupeId}:${a.utilisateurId}`;
+    // Filtrés avant d'être retenus : tous les téléphones d'un même membre sont prévenus.
+    const aPrevenir = appareils.filter((a) => !this.derniersMessages.has(cle(a)));
+    for (const a of aPrevenir) this.derniersMessages.set(cle(a), maintenant);
+    return aPrevenir;
+  }
+
+  /** Nouveau message (T11.1) : prévient le groupe, sauf l'auteur du message. Ne rejette jamais. */
+  async notifierMessage(message: Message): Promise<void> {
+    await this.notifierGroupe({ type: 'message', groupeId: message.groupeId }, [
+      message.auteur.utilisateurId,
+    ]);
   }
 
   /** Supprime les jetons qu'Expo déclare invalides ; `issues[i]` concerne `jetons[i]`. */
