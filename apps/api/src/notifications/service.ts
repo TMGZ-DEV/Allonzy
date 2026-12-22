@@ -1,3 +1,4 @@
+import type { Message } from '@allonzy/shared';
 import type { Logger } from 'pino';
 
 import type { PrismaClient } from '../base';
@@ -130,6 +131,13 @@ export class ServiceNotifications {
     } catch (err) {
       this.logger.error({ err, groupeId: notification.groupeId }, 'notification non envoyée');
     }
+  }
+
+  /** Nouveau message (T11.1) : prévient le groupe, sauf l'auteur du message. Ne rejette jamais. */
+  async notifierMessage(message: Message): Promise<void> {
+    await this.notifierGroupe({ type: 'message', groupeId: message.groupeId }, [
+      message.auteur.utilisateurId,
+    ]);
   }
 
   /** Supprime les jetons qu'Expo déclare invalides ; `issues[i]` concerne `jetons[i]`. */

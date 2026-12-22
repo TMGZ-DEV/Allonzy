@@ -162,6 +162,11 @@ try {
       });
       api.use('/groupes', routesGroupes(groupes, prisma, jetonsAcces));
       api.use(routesDepenses(new ServiceDepenses(prisma), prisma, jetonsAcces));
+      // Service commun des notifications push (T11.0), à passer aux modules qui préviennent les membres.
+      const notifications = new ServiceNotifications(prisma, {
+        envoyeur: new EnvoyeurExpo(),
+        logger,
+      });
       const messages = new ServiceMessages(prisma, {
         stockage,
         surMessage: (message) => {
@@ -171,6 +176,8 @@ try {
           } catch (err) {
             logger.error({ err, messageId: message.id }, 'diffusion du message en échec');
           }
+          // Sans attendre Expo : l'envoi du message ne dépend pas des notifications (T11.1).
+          void notifications.notifierMessage(message);
         },
         surModification: (message) => {
           // Le vote est déjà enregistré : même règle que pour un nouveau message.
@@ -209,11 +216,6 @@ try {
       });
       api.use(routesListes(listes, prisma, jetonsAcces));
       api.use(routesListePersonnelle(new ServiceListePersonnelle(prisma), jetonsAcces));
-      // Service commun des notifications push (T11.0), à passer aux modules qui préviennent les membres.
-      const notifications = new ServiceNotifications(prisma, {
-        envoyeur: new EnvoyeurExpo(),
-        logger,
-      });
       api.use(routesNotifications(notifications, prisma, jetonsAcces));
       const galerie = new ServiceGalerie(prisma, stockage, {
         surGalerieModifiee: (groupeId) => {
