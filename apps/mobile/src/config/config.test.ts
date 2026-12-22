@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import configExpo, {
+  fichierFirebase,
   identifiantsGoogle,
   liensUniversels,
   resoudreUrlApi,
@@ -94,6 +95,16 @@ describe('Liens universels des invitations', () => {
 
   it('refuse une adresse complète à la place du nom d’hôte', () => {
     expect(() => liensUniversels('https://allonzy.exemple')).toThrow('ALLONZY_LIENS_HOTE');
+  });
+});
+
+describe('Fichier Firebase des notifications Android', () => {
+  it('est repris de la variable EAS, et absent sans elle', () => {
+    expect(fichierFirebase('/eas/google-services.json')).toEqual({
+      android: { googleServicesFile: '/eas/google-services.json' },
+    });
+    expect(fichierFirebase(undefined)).toEqual({});
+    expect(fichierFirebase('')).toEqual({});
   });
 });
 

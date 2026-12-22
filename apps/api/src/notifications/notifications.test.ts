@@ -15,7 +15,7 @@ import { ServiceMessages } from '../messages/service';
 import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
 import type { EnvoyeurPush, IssuePush, MessagePush } from './expo';
 import { routesNotifications } from './routes';
-import { ServiceNotifications } from './service';
+import { DELAI_ENTRE_MESSAGES_MS, ServiceNotifications } from './service';
 
 const url = urlDeTest();
 const SECRET = 'secret-de-test-'.padEnd(48, 'x');
@@ -50,6 +50,7 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
   const envoyeur = new EnvoyeurSimule();
   const taches: (() => void)[] = [];
   let service: ServiceNotifications;
+  let horloge = 0;
   const jetonsAcces = new JetonsAcces(SECRET);
   const prefixe = `notif-${randomUUID().slice(0, 8)}`;
   const groupeIds: string[] = [];
@@ -61,6 +62,7 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       envoyeur,
       logger: journal,
       planifier: (tache) => taches.push(tache),
+      maintenant: () => horloge,
     });
     app = creerApplication(journal, (api) => {
       api.use(routesNotifications(service, prisma, jetonsAcces));
@@ -307,12 +309,41 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       const { auteur, ami, g } = await groupeAvecTelephones();
       const corps = { id: randomUUID(), contenu: 'Bonjour' };
       await ecrire(auteur.acces, g, corps).expect(201);
+      await expect.poll(destinataires).toEqual([[ami.jeton]]);
+      // Délai passé : seul le rejeu, et non l'espacement, explique l'absence de notification.
+      horloge += DELAI_ENTRE_MESSAGES_MS;
       await ecrire(auteur.acces, g, corps).expect(201);
       // Message suivant, d'un autre auteur : son envoi prouve que le rejeu n'en a pas produit.
       await ecrire(ami.acces, g, { contenu: 'Salut' }).expect(201);
       await expect
         .poll(() => destinataires().flat().sort())
         .toEqual([ami.jeton, auteur.jeton].sort());
+    });
+
+    it('messages rapprochés : une seule notification par membre, puis de nouveau après le délai', async () => {
+      const { auteur, ami, g } = await groupeAvecTelephones();
+      const second = `${ami.jeton.slice(0, -1)}-bis]`;
+      await enregistrer(ami.acces, { jeton: second }).expect(204);
+      const message = (utilisateurId: string) => ({
+        id: randomUUID(),
+        groupeId: g,
+        contenu: 'Bonjour',
+        creeLe: new Date().toISOString(),
+        auteur: { utilisateurId, pseudo: 'x' },
+      });
+      await service.notifierMessage(message(auteur.id));
+      await service.notifierMessage(message(auteur.id));
+      // Tous les téléphones du membre, une seule fois.
+      expect(destinataires().map((d) => d.sort())).toEqual([[ami.jeton, second].sort()]);
+      // La réponse de l'ami prévient l'auteur, qui n'avait encore rien reçu.
+      await service.notifierMessage(message(ami.id));
+      expect(destinataires().at(-1)).toEqual([auteur.jeton]);
+      // Une dépense n'est jamais retenue par les messages.
+      await service.notifierGroupe({ type: 'depense', groupeId: g }, [auteur.id]);
+      expect(envoyeur.envois).toHaveLength(3);
+      horloge += DELAI_ENTRE_MESSAGES_MS;
+      await service.notifierMessage(message(auteur.id));
+      expect(envoyeur.envois).toHaveLength(4);
     });
 
     it('message refusé (non-membre) : personne n’est prévenu', async () => {

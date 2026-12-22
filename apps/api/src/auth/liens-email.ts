@@ -253,6 +253,9 @@ export class ServiceLiensEmail {
         where: { utilisateurId: compte.id, revoqueLe: null },
         data: { revoqueLe: maintenant },
       });
+      // Les téléphones des sessions fermées ne reçoivent plus les notifications du compte (T11.1) ;
+      // celui du titulaire est enregistré de nouveau à sa connexion.
+      await tx.appareilNotification.deleteMany({ where: { utilisateurId: compte.id } });
       return compte.id;
     });
     if (!ok) throw lienInvalide();
