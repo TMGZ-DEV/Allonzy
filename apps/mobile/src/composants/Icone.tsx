@@ -12,6 +12,7 @@ const icones = {
   plus: <Path d="M12 5v14M5 12h14" />,
   fleche: <Path d="M5 12h14M13 6l6 6-6 6" />,
   coche: <Path d="M5 12l5 5 9-10" />,
+  loupe: <Path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5" />,
   fermer: <Path d="M6 6l12 12M18 6 6 18" />,
   deconnexion: <Path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />,
   accueil: <Path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,

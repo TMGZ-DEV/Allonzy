@@ -24,6 +24,7 @@ import {
 } from '../../composants';
 import { DATE_SAISIE_MAX, versJour } from '../../dates';
 import { useCreerGroupe } from '../../donnees';
+import { sansAccents } from '../../groupes/affichage';
 import { theme } from '../../theme';
 
 type Champ = keyof CreationGroupe;
@@ -32,11 +33,6 @@ type Erreurs = Partial<Record<Champ | 'general', string>>;
 /** Pays proposés au plus pendant la recherche. */
 const SUGGESTIONS_MAX = 6;
 const MESSAGE_DATE = 'Date au format JJ/MM/AAAA';
-
-/** Comparaison sans accents ni majuscules, pour chercher « equateur » dans « Équateur ». */
-function simplifier(texte: string): string {
-  return texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-}
 
 /**
  * Création d'un groupe : nom, pays (recherche dans la liste ISO), ville facultative, dates
@@ -58,7 +54,7 @@ export default function NouveauGroupe() {
 
   const suggestions =
     paysCode === null && recherche.trim()
-      ? PAYS.filter((pays) => simplifier(pays.nom).includes(simplifier(recherche.trim()))).slice(
+      ? PAYS.filter((pays) => sansAccents(pays.nom).includes(sansAccents(recherche.trim()))).slice(
           0,
           SUGGESTIONS_MAX,
         )

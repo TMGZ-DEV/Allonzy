@@ -1,6 +1,6 @@
 import type { Activite, Groupe, Message } from '@allonzy/shared';
 import { formaterSolde } from '@allonzy/shared';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
@@ -35,6 +35,7 @@ import { TRI_GALERIE_PAR_DEFAUT } from '../../../../galerie/tri';
 import { destination, motACote, motParDefaut } from '../../../../groupes/affichage';
 import { MotDuGroupe } from '../../../../groupes/MotDuGroupe';
 import { useAvatars } from '../../../../membres';
+import { useGroupeCourant } from '../../../../groupes/courant';
 import { theme, type NomCouleur, type VarianteTexte } from '../../../../theme';
 
 /**
@@ -42,7 +43,7 @@ import { theme, type NomCouleur, type VarianteTexte } from '../../../../theme';
  * messages non lus, la prochaine activité et la galerie, chacun ouvrant son écran.
  */
 export default function AccueilGroupe() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const id = useGroupeCourant();
   const router = useRouter();
   const groupes = useMesGroupes();
   const membres = useMembres(id);

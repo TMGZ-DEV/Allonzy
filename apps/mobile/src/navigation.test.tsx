@@ -408,6 +408,33 @@ describe('Navigation', () => {
       expect(screen).toHavePathname('/groupes/ski');
     });
 
+    it('cherche dans les voyages terminés, par nom, lieu ou année', async () => {
+      api.groupes.push(
+        groupe('bzh', 'Road trip Bretagne', '2026-08-03', '2026-08-10'),
+        groupe('ski', 'Week-end ski', '2027-01-15', '2027-01-17', 'Les Arcs'),
+        groupe('velo', 'Annecy à vélo', '2024-09-13', '2024-09-15', 'Annecy'),
+      );
+      await seConnecter();
+      expect(await screen.findByRole('button', { name: 'Créer un groupe' })).toBeTruthy();
+
+      await fireEvent.press(
+        await screen.findByRole('button', { name: 'Chercher dans les voyages terminés' }),
+      );
+      expect(screen.queryByText('Créer un groupe')).toBeNull();
+      const champ = screen.getByLabelText('Chercher un voyage');
+      await fireEvent.changeText(champ, 'velo 2024');
+      expect(screen.getByText('Annecy à vélo')).toBeTruthy();
+      expect(screen.queryByText('Road trip Bretagne')).toBeNull();
+      // Les voyages à venir restent affichés.
+      expect(screen.getByText('Week-end ski')).toBeTruthy();
+      await fireEvent.changeText(champ, 'tokyo');
+      expect(screen.getByText('Aucun voyage trouvé')).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Fermer la recherche' }));
+      expect(screen.getByText('Road trip Bretagne')).toBeTruthy();
+      expect(screen.getByText('Créer un groupe')).toBeTruthy();
+    });
+
     it('sans groupe, invite à créer un groupe ou à rejoindre par lien', async () => {
       await seConnecter();
 

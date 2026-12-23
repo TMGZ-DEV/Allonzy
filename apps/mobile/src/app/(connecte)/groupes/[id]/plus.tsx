@@ -1,5 +1,5 @@
 import type { MembreGroupe } from '@allonzy/shared';
-import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -27,6 +27,7 @@ import {
 } from '../../../../donnees';
 import { moiEnDernier, useAvatars } from '../../../../membres';
 import { ReglageNotifications } from '../../../../notifications/ReglageNotifications';
+import { useGroupeCourant } from '../../../../groupes/courant';
 import { theme, type NomCouleur } from '../../../../theme';
 
 interface Tuile {
@@ -62,7 +63,7 @@ const tuiles = (id: string): Tuile[] => [
  * liste le membre à qui donner son rôle (T02.7).
  */
 export default function OngletPlus() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const id = useGroupeCourant();
   const router = useRouter();
   const groupe = useGroupe(id);
   const membres = useMembres(id);
