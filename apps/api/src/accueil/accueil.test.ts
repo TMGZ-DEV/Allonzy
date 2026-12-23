@@ -142,17 +142,21 @@ describe.skipIf(!url)('accueil du groupe (allonzy_test)', () => {
   });
 
   it('tout membre change le mot, vu par tous ; vide, le mot par défaut revient', async () => {
-    await mettre(hugo, 'mot', { mot: '  vamos !  ' }).expect(204);
+    const change = await mettre(hugo, 'mot', { mot: '  vamos !  ' }).expect(200);
+    // La réponse est l'accueil à jour : l'app n'attend pas le temps réel.
+    expect(change.body).toEqual((await lire(hugo)).body);
     expect((await lire(lea)).body).toMatchObject({ mot: 'vamos !' });
     expect(surMotModifie).toHaveBeenCalledWith(groupeId);
 
-    await mettre(lea, 'mot', { mot: '' }).expect(204);
+    await mettre(lea, 'mot', { mot: '' }).expect(200);
     expect((await lire(hugo)).body).toMatchObject({ mot: null });
   });
 
   it('refuse un mot trop long ou un champ inconnu', async () => {
     await mettre(lea, 'mot', { mot: 'x'.repeat(21) }).expect(400);
     await mettre(lea, 'mot', { mot: 'ok', nom: 'Autre' }).expect(400);
+    await mettre(lea, 'mot', { mot: 'deux\nlignes' }).expect(400);
+    await mettre(lea, 'mot', { mot: 'sens \u202Einverse' }).expect(400);
     expect(surMotModifie).not.toHaveBeenCalled();
   });
 

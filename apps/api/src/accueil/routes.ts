@@ -1,5 +1,5 @@
 import { schemaIdentifiant, schemaMotGroupe, schemaVuGroupe } from '@allonzy/shared';
-import { Router } from 'express';
+import { type Request, type Response, Router } from 'express';
 import { z } from 'zod';
 
 import { exigerAuthentification, limiteur, QUINZE_MINUTES, utilisateurId } from '../auth/routes';
@@ -9,8 +9,8 @@ import { exigerMembre, membreCourant } from '../groupes/acces';
 import { entrees } from '../validation';
 import type { ServiceAccueil } from './service';
 
-/** Changements du mot par IP et par quart d'heure : large pour s'amuser, freine un script. */
-export const MOTS_PAR_IP = 60;
+/** Changements du mot par compte et par quart d'heure : large pour s'amuser, freine un script. */
+export const MOTS_PAR_COMPTE = 60;
 /** « Vu » par compte et par quart d'heure : un par message reçu dans une conversation animée. */
 export const VUS_PAR_COMPTE = 1200;
 
@@ -21,9 +21,10 @@ export function routesAccueil(
   service: ServiceAccueil,
   prisma: PrismaClient,
   jetonsAcces: JetonsAcces,
-  motsParIp = MOTS_PAR_IP,
+  motsParCompte = MOTS_PAR_COMPTE,
 ): Router {
   const routes = Router();
+  const parCompte = (_req: Request, res: Response) => `compte:${utilisateurId(res)}`;
 
   routes.get(
     '/groupes/:groupeId/accueil',
@@ -38,9 +39,7 @@ export function routesAccueil(
   routes.put(
     '/groupes/:groupeId/vu',
     exigerAuthentification(jetonsAcces),
-    limiteur(QUINZE_MINUTES, VUS_PAR_COMPTE, {
-      keyGenerator: (_req, res) => `compte:${utilisateurId(res)}`,
-    }),
+    limiteur(QUINZE_MINUTES, VUS_PAR_COMPTE, { keyGenerator: parCompte }),
     exigerMembre(prisma),
     async (req, res) => {
       const { corps } = entrees(req, { params, corps: schemaVuGroupe });
@@ -49,16 +48,18 @@ export function routesAccueil(
     },
   );
 
-  // Tout membre actif peut changer le mot du groupe, vu par tous.
+  // Tout membre actif peut changer le mot du groupe, vu par tous. L'accueil à jour est rendu :
+  // l'app l'affiche sans attendre le temps réel.
   routes.put(
     '/groupes/:groupeId/mot',
     exigerAuthentification(jetonsAcces),
-    limiteur(QUINZE_MINUTES, motsParIp),
+    limiteur(QUINZE_MINUTES, motsParCompte, { keyGenerator: parCompte }),
     exigerMembre(prisma),
     async (req, res) => {
       const { corps } = entrees(req, { params, corps: schemaMotGroupe });
-      await service.changerMot(membreCourant(res).groupeId, corps.mot);
-      res.status(204).end();
+      const membre = membreCourant(res);
+      await service.changerMot(membre.groupeId, corps.mot);
+      res.json(await service.lire(membre.id, utilisateurId(res)));
     },
   );
 

@@ -1,7 +1,7 @@
 // Accueil d'un groupe : contrat entre l'API et l'application mobile.
 import { z } from 'zod';
 
-import { sansCaractereNul } from './formats';
+import { surUneLigne } from './formats';
 
 /** Longueur maximale du mot manuscrit du groupe : il tient à côté du titre. */
 export const MOT_GROUPE_MAX = 20;
@@ -12,7 +12,7 @@ export const schemaMotGroupe = z.strictObject({
     .string('Écris un mot')
     .trim()
     .max(MOT_GROUPE_MAX, `${String(MOT_GROUPE_MAX)} caractères au plus`)
-    .refine(sansCaractereNul, 'Caractère non autorisé'),
+    .refine(surUneLigne, 'Caractère non autorisé'),
 });
 export type MotGroupe = z.input<typeof schemaMotGroupe>;
 
