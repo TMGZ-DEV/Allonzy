@@ -25,6 +25,8 @@ describe('Garde-fous du seed de démonstration', () => {
     const distante = { ...ok, DATABASE_URL: 'postgresql://u:p@db.exemple.com:5432/allonzy' };
     expect(() => verifierEnvironnementDemo(distante)).toThrow(/SEED_HOTES_AUTORISES/);
     expect(() => verifierEnvironnementDemo({ ...ok, DATABASE_URL: undefined })).toThrow(/hôte/);
+    const detournee = { ...ok, DATABASE_URL: `${BASE_LOCALE}?host=db.exemple.com` };
+    expect(() => verifierEnvironnementDemo(detournee)).toThrow(/host/);
     expect(() =>
       verifierEnvironnementDemo({ ...distante, SEED_HOTES_AUTORISES: 'autre.exemple' }),
     ).toThrow(/SEED_HOTES_AUTORISES/);
