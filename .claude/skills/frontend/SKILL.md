@@ -8,7 +8,7 @@ description: "À charger avant de modifier apps/mobile/ : écrans, composants, t
 
 ## Point de départ
 - Socle posé par #73 : `apps/mobile/src/App.tsx` et `App.test.tsx`.
-- Choix visuels validés : `docs/design/identite.md` (palette claire et sombre, Nunito + DM Sans, espacements, rayons, icônes Lucide). Le premier ticket d'interface crée le module de thème qui reprend ces valeurs ; les suivants l'importent.
+- Choix visuels validés : `docs/design/identite.md`, traduits en jetons dans `apps/mobile/src/theme/` ; composants communs dans `apps/mobile/src/composants/`.
 
 ## Règles
 - Stack : React Native + Expo + TypeScript.
