@@ -6,7 +6,7 @@ Application d'organisation de voyages en groupe (profils, groupes, dépenses par
 
 - Node 22 (version indiquée dans `.nvmrc`). Le projet exige Node `>=22.12.0 <23` : l'installation échoue hors de cette plage (`engine-strict`).
 - npm 10.
-- Expo Go compatible SDK 58 sur le téléphone, pour tester l'application mobile.
+- Sur le téléphone : l'APK de développement (Android) ou Expo Go compatible SDK 58 (iPhone).
 
 ## Arborescence
 
@@ -45,7 +45,7 @@ Depuis la racine :
 npm run start -w @allonzy/mobile
 ```
 
-Ou, depuis `apps/mobile/` : `npm run start`. Puis scannez le QR code affiché dans le terminal avec Expo Go. L'app vise l'API du serveur de développement (Tailscale requis) ; `APP_ENV=local` vise l'API locale.
+Ou, depuis `apps/mobile/` : `npm run start`. Puis ouvrez l'app de développement sur Android ; sur iPhone, ajoutez `-- --go` et scannez le QR code pour Expo Go. L'app vise l'API du serveur de développement (Tailscale requis) ; `APP_ENV=local` vise l'API locale.
 
 ## API
 
@@ -74,5 +74,5 @@ Nouvelle migration : `npx prisma migrate dev --name <sujet>` dans `apps/api/`, s
 ## Documentation
 
 - [Serveur de développement](docs/infra/serveur-de-developpement.md) : rôle, architecture et impacts du serveur auto-hébergé.
-- [Installer l'app sur son téléphone](docs/infra/installer-app-telephone.md) : Expo Go, Tailscale et choix de l'API.
+- [Installer l'app sur son téléphone](docs/infra/installer-app-telephone.md) : APK de développement, Expo Go, Tailscale et choix de l'API.
 - [Aide-mémoire du serveur](docs/infra/aide-memoire-serveur.md) : connexion, commandes et sauvegardes.

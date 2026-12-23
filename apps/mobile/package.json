@@ -6,8 +6,8 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
     "test": "jest"
@@ -25,6 +25,7 @@
     "expo-auth-session": "58.0.21",
     "expo-constants": "58.0.16",
     "expo-crypto": "58.0.9",
+    "expo-dev-client": "58.0.23",
     "expo-file-system": "58.0.18",
     "expo-font": "58.0.12",
     "expo-image-manipulator": "58.0.16",
