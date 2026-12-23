@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { ErreurClientApi } from '../api';
-import { Bouton, ChampSaisie, ElementListe, Texte } from '../composants';
+import { Bouton, CaseACocher, ChampSaisie, ElementListe, Texte } from '../composants';
 
 /** Ce que les écrans de liste lisent d'une mutation (TanStack Query). */
 interface Action<V> {
@@ -52,7 +52,7 @@ export function ElementsEditables<T extends ElementPersonnel>({
   return (
     <>
       {erreur ? (
-        <Texte variante="legende" couleur="erreur">
+        <Texte variante="detail" couleur="erreur">
           {erreur}
         </Texte>
       ) : null}
@@ -62,9 +62,7 @@ export function ElementsEditables<T extends ElementPersonnel>({
           titre={e.libelle}
           sousTitre={sousTitre?.(e)}
           coche={e.fait}
-          // shortcut: coche en texte, comme le choix des participants d'une dépense, en
-          // attendant les icônes Lucide.
-          gauche={<Texte variante="corpsFort">{e.fait ? '✓' : '○'}</Texte>}
+          gauche={<CaseACocher cochee={e.fait} />}
           onPress={() => {
             if (enCours) return;
             void agir(() => coche.mutateAsync({ elementId: e.id, fait: !e.fait }));
@@ -80,7 +78,7 @@ export function ElementsEditables<T extends ElementPersonnel>({
                 void agir(() => retrait.mutateAsync(e.id));
               }}
             >
-              <Texte variante="corpsFort" couleur={enCours ? 'texteSecondaire' : 'erreur'}>
+              <Texte variante="bouton" couleur={enCours ? 'texteSecondaire' : 'erreur'}>
                 Retirer
               </Texte>
             </Pressable>

@@ -53,4 +53,6 @@ export interface EvenementsServeur {
   'liste:modifiee': (corps: SalonGroupe) => void;
   /** Une photo a été ajoutée à la galerie du groupe (T07.1) : la galerie est à relire. */
   'galerie:modifiee': (corps: SalonGroupe) => void;
+  /** Un membre a changé le mot du groupe : l'accueil est à relire. */
+  'accueil:modifie': (corps: SalonGroupe) => void;
 }

@@ -1,25 +1,35 @@
 import { MESSAGE_MAX, type Message, schemaEnvoiMessage } from '@allonzy/shared';
 import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams } from 'expo-router';
-import { type ReactElement, useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ErreurClientApi } from '../../../../api';
-import { Bouton, EtatVide, Lien, Texte } from '../../../../composants';
+import {
+  BoutonRond,
+  Confirmation,
+  EtatVide,
+  Lien,
+  Texte,
+  useHautEcran,
+} from '../../../../composants';
 import {
   EtatRequete,
   messageErreur,
   useAjouterPhotoMessage,
   useEnvoyerMessage,
+  useGroupe,
+  useMarquerVu,
+  useMembres,
   useMessages,
   useMoi,
   useSupprimerMessage,
@@ -28,9 +38,8 @@ import {
 import { trierSelection } from '../../../../galerie/preparation';
 import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
 import { CarteSondage } from '../../../../messages/CarteSondage';
-import { ConfirmationRetrait } from '../../../../messages/ConfirmationRetrait';
 import { FormulaireSondage } from '../../../../messages/FormulaireSondage';
-import { useTheme } from '../../../../theme';
+import { theme } from '../../../../theme';
 
 /**
  * Message tapé par l'utilisateur, affiché pendant son envoi ou après un échec. `cle` est aussi
@@ -69,13 +78,6 @@ interface EtatVote {
   erreur?: string;
 }
 
-/** Message de l'utilisateur dont la suppression est demandée (T03.3), un seul à la fois. */
-interface EtatRetrait {
-  messageId: string;
-  enCours: boolean;
-  erreur?: string;
-}
-
 /** Chargement des messages plus anciens, déclenché en remontant la conversation (T03.2). */
 interface Historique {
   /** D'autres messages précèdent ceux affichés. */
@@ -91,12 +93,15 @@ interface Historique {
  * puis la zone de saisie. Un message qui n'a pas pu partir reste affiché avec « Réessayer ».
  * « Sondage » (T03.4) remplace la conversation par le formulaire de création ; les sondages s'y
  * affichent en cartes où chacun vote, et leurs résultats se mettent à jour en direct.
- * Appui long sur un de ses messages (T03.3) : confirmation, puis retrait pour tout le groupe.
+ * Appui long sur un de ses messages (T03.3) : confirmation, puis retrait pour tout le groupe. Afficher l'onglet remet les non lus à zéro.
  */
 export default function OngletMessages() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const theme = useTheme();
-  const zones = useSafeAreaInsets();
+  const haut = useHautEcran();
+  // Le texte indicatif de la maquette ne tient pas sur une ligne d'un petit téléphone.
+  const etroit = useWindowDimensions().width < theme.tailles.ecranEtroit;
+  const groupe = useGroupe(id);
+  const nombreMembres = useMembres(id).data?.length;
   const messages = useMessages(id);
   const moiId = useMoi().data?.id;
   const { mutateAsync: envoyerMessage } = useEnvoyerMessage(id);
@@ -104,8 +109,10 @@ export default function OngletMessages() {
   /** Photo refusée avant l'envoi (format, taille), avec le motif. */
   const [refusPhoto, setRefusPhoto] = useState<string>();
   const { mutate: voterSondage } = useVoterSondage(id);
-  const { mutate: supprimerMessage } = useSupprimerMessage(id);
-  const [retrait, setRetrait] = useState<EtatRetrait | null>(null);
+  const { mutateAsync: supprimerMessage } = useSupprimerMessage(id);
+  /** Message de l'utilisateur dont la suppression est demandée (T03.3). */
+  const [aRetirer, setARetirer] = useState<string | null>(null);
+  const { mutate: marquerVu } = useMarquerVu(id);
   const [saisie, setSaisie] = useState('');
   const [creationSondage, setCreationSondage] = useState(false);
   /**
@@ -115,6 +122,13 @@ export default function OngletMessages() {
   const essaiSondage = useRef<{ id: string; signature: string } | null>(null);
   const [vote, setVote] = useState<EtatVote | null>(null);
   const [enAttente, setEnAttente] = useState<EnAttente[]>([]);
+  // Onglet affiché : la conversation est lue, à l'ouverture puis à chaque nouveau message.
+  const dernierId = messages.data?.messages.at(-1)?.id;
+  useFocusEffect(
+    useCallback(() => {
+      if (dernierId) marquerVu('messages');
+    }, [dernierId, marquerVu]),
+  );
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = messages;
   const historique: Historique = {
     aSuivre: hasNextPage,
@@ -230,27 +244,6 @@ export default function OngletMessages() {
     [voterSondage],
   );
 
-  const confirmerRetrait = useCallback(
-    (messageId: string) => {
-      setRetrait({ messageId, enCours: true });
-      supprimerMessage(messageId, {
-        // Réussite : le message quitte la conversation en cache, la confirmation avec lui.
-        // Une autre confirmation ouverte entre-temps reste ouverte.
-        onSuccess: () => {
-          setRetrait((r) => (r?.messageId === messageId ? null : r));
-        },
-        onError: (err) => {
-          setRetrait((r) =>
-            r?.messageId === messageId
-              ? { messageId, enCours: false, erreur: messageErreur(err) }
-              : r,
-          );
-        },
-      });
-    },
-    [supprimerMessage],
-  );
-
   const publierSondage = async (sondage: { contenu: string; options: string[] }) => {
     const signature = JSON.stringify(sondage);
     if (essaiSondage.current?.signature !== signature) {
@@ -269,7 +262,7 @@ export default function OngletMessages() {
     return (
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1, backgroundColor: theme.couleurs.fond, paddingTop: zones.top }}
+        style={{ flex: 1, backgroundColor: theme.couleurs.fond, paddingTop: haut }}
       >
         <FormulaireSondage
           onPublier={publierSondage}
@@ -295,12 +288,33 @@ export default function OngletMessages() {
     >
       <View
         style={{
-          paddingTop: zones.top + theme.tailles.margeEcran,
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+          gap: theme.espacements.e4,
+          paddingTop: haut,
           paddingHorizontal: theme.tailles.margeEcran,
-          paddingBottom: theme.espacements.s,
+          paddingBottom: theme.espacements.e10,
         }}
       >
-        <Texte variante="titreEcran">Messages</Texte>
+        <Texte variante="titreMessages" accessibilityRole="header">
+          Messages
+        </Texte>
+        <Texte
+          variante="detail"
+          couleur="texteSecondaire"
+          numberOfLines={1}
+          style={{ flexShrink: 1, paddingBottom: theme.espacements.e4 }}
+        >
+          {[
+            groupe?.nom,
+            nombreMembres === undefined
+              ? undefined
+              : `${String(nombreMembres)} ${nombreMembres > 1 ? 'membres' : 'membre'}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </Texte>
       </View>
       <View style={{ flex: 1 }}>
         <EtatRequete requete={messages}>
@@ -317,14 +331,7 @@ export default function OngletMessages() {
                 moiId={moiId}
                 vote={vote}
                 onVoter={voter}
-                retrait={retrait}
-                onDemanderRetrait={(messageId) => {
-                  setRetrait({ messageId, enCours: false });
-                }}
-                onConfirmerRetrait={confirmerRetrait}
-                onAnnulerRetrait={() => {
-                  setRetrait(null);
-                }}
+                onDemanderRetrait={setARetirer}
                 onReessayer={reessayer}
                 onRetirer={retirer}
               />
@@ -334,7 +341,7 @@ export default function OngletMessages() {
       </View>
       {refusPhoto ? (
         <Texte
-          variante="legende"
+          variante="detail"
           couleur="erreur"
           accessibilityRole="alert"
           style={{ paddingHorizontal: theme.tailles.margeEcran }}
@@ -346,16 +353,31 @@ export default function OngletMessages() {
         style={{
           flexDirection: 'row',
           alignItems: 'flex-end',
-          gap: theme.espacements.s,
-          padding: theme.espacements.m,
-          backgroundColor: theme.couleurs.surface,
-          borderTopWidth: theme.tailles.traitFin,
-          borderTopColor: theme.couleurs.bordure,
+          gap: theme.espacements.e6,
+          paddingTop: theme.espacements.e10,
+          paddingHorizontal: theme.tailles.margeEcran,
         }}
       >
+        <BoutonRond
+          icone="photo"
+          annonce="Photo"
+          tailleIcone="normale"
+          onPress={() => {
+            void choisirPhoto();
+          }}
+        />
+        <BoutonRond
+          icone="sondage"
+          annonce="Sondage"
+          tailleIcone="normale"
+          trait={2.5}
+          onPress={() => {
+            setCreationSondage(true);
+          }}
+        />
         <TextInput
           accessibilityLabel="Écrire un message"
-          placeholder="Écrire un message…"
+          placeholder={etroit ? 'Message…' : 'Écrire un message…'}
           placeholderTextColor={theme.couleurs.texteSecondaire}
           maxFontSizeMultiplier={theme.echelleTexteMax}
           value={saisie}
@@ -363,38 +385,39 @@ export default function OngletMessages() {
           // L'API refuse au-delà : la saisie s'arrête à la limite.
           maxLength={MESSAGE_MAX}
           multiline
-          style={[
-            theme.typographie.corps,
-            {
-              flex: 1,
-              minHeight: theme.tailles.hauteurCommande,
-              paddingHorizontal: theme.espacements.m,
-              paddingVertical: theme.espacements.m,
-              borderRadius: theme.rayons.petit,
-              borderWidth: theme.tailles.traitFin,
-              borderColor: theme.couleurs.bordureChamp,
-              backgroundColor: theme.couleurs.surface,
-              color: theme.couleurs.texte,
-            },
-          ]}
-        />
-        {/* shortcut: libellés en attendant les icônes Lucide de la maquette. */}
-        <Bouton
-          libelle="Photo"
-          variante="contour"
-          onPress={() => {
-            void choisirPhoto();
+          // Web : la zone de saisie prendrait deux lignes d'office.
+          {...(Platform.OS === 'web' ? { rows: 1 } : {})}
+          style={{
+            flex: 1,
+            fontFamily: theme.typographie.corps.fontFamily,
+            fontSize: theme.typographie.corps.fontSize,
+            minHeight: theme.tailles.zoneTactile,
+            maxHeight: theme.tailles.saisieMax,
+            paddingHorizontal: theme.espacements.e16,
+            paddingVertical: theme.espacements.e12,
+            borderRadius: theme.rayons.onglet,
+            backgroundColor: theme.couleurs.blanc,
+            color: theme.couleurs.encre,
           }}
         />
-        <Bouton
-          libelle="Sondage"
-          variante="contour"
-          onPress={() => {
-            setCreationSondage(true);
-          }}
+        <BoutonRond
+          icone="envoyer"
+          annonce="Envoyer"
+          fond="encre"
+          couleur="blanc"
+          inerte={!lu.success}
+          onPress={soumettre}
         />
-        <Bouton libelle="Envoyer" onPress={soumettre} desactive={!lu.success} />
       </View>
+      <Confirmation
+        visible={aRetirer !== null}
+        onFermer={() => {
+          setARetirer(null);
+        }}
+        question="Supprimer ce message ?"
+        consequence="Il disparaîtra pour tout le groupe."
+        action={() => (aRetirer ? supprimerMessage(aRetirer) : Promise.resolve())}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -406,10 +429,7 @@ interface ConversationProps {
   moiId: string | undefined;
   vote: EtatVote | null;
   onVoter: (messageId: string, optionId: string) => void;
-  retrait: EtatRetrait | null;
   onDemanderRetrait: (messageId: string) => void;
-  onConfirmerRetrait: (messageId: string) => void;
-  onAnnulerRetrait: () => void;
   onReessayer: (attente: EnAttente) => void;
   onRetirer: (attente: EnAttente) => void;
 }
@@ -425,34 +445,11 @@ function Conversation({
   moiId,
   vote,
   onVoter,
-  retrait,
   onDemanderRetrait,
-  onConfirmerRetrait,
-  onAnnulerRetrait,
   onReessayer,
   onRetirer,
 }: ConversationProps) {
-  const theme = useTheme();
-  const etat = useMemo(() => ({ vote, retrait }), [vote, retrait]);
-  /** Message de l'utilisateur : l'appui long ouvre la confirmation de suppression dessous. */
-  const avecRetrait = (message: Message, contenu: ReactElement) => {
-    if (message.auteur.utilisateurId !== moiId) return contenu;
-    return retrait?.messageId === message.id ? (
-      <View style={{ gap: theme.espacements.s }}>
-        {contenu}
-        <ConfirmationRetrait
-          enCours={retrait.enCours}
-          erreur={retrait.erreur}
-          onConfirmer={() => {
-            onConfirmerRetrait(message.id);
-          }}
-          onAnnuler={onAnnulerRetrait}
-        />
-      </View>
-    ) : (
-      contenu
-    );
-  };
+  /** Message de l'utilisateur : l'appui long demande sa suppression. */
   const demander = (message: Message) =>
     message.auteur.utilisateurId === moiId
       ? () => {
@@ -475,41 +472,40 @@ function Conversation({
       inverted
       data={elements}
       keyExtractor={(e) => (e.type === 'message' ? e.message.id : e.attente.cle)}
-      contentContainerStyle={{ padding: theme.tailles.margeEcran, gap: theme.espacements.m }}
+      contentContainerStyle={{
+        paddingHorizontal: theme.tailles.margeEcran,
+        // Place de l'ombre et du coin penché d'une photo, en bas de la liste.
+        paddingVertical: theme.espacements.e6,
+        gap: theme.espacements.e10,
+      }}
       keyboardShouldPersistTaps="handled"
       onEndReached={historique.enEchec ? undefined : historique.charger}
       onEndReachedThreshold={0.5}
       // Liste inversée : le pied s'affiche en haut, au-dessus du plus ancien message.
       ListFooterComponent={<DebutConversation historique={historique} />}
-      // Un vote ou une suppression change l'état affiché : la liste doit se redessiner.
-      extraData={etat}
+      // Un vote change l'état affiché : la liste doit se redessiner.
+      extraData={vote}
       renderItem={({ item }) =>
         item.type === 'message' && item.message.sondage ? (
-          avecRetrait(
-            item.message,
-            <CarteSondage
-              message={{ ...item.message, sondage: item.message.sondage }}
-              moiId={moiId}
-              enCours={vote?.messageId === item.message.id && vote.enCours}
-              erreur={vote?.messageId === item.message.id ? vote.erreur : undefined}
-              onVoter={(optionId) => {
-                onVoter(item.message.id, optionId);
-              }}
-              onAppuiLong={demander(item.message)}
-            />,
-          )
+          <CarteSondage
+            message={{ ...item.message, sondage: item.message.sondage }}
+            moiId={moiId}
+            enCours={vote?.messageId === item.message.id && vote.enCours}
+            erreur={vote?.messageId === item.message.id ? vote.erreur : undefined}
+            onVoter={(optionId) => {
+              onVoter(item.message.id, optionId);
+            }}
+            onAppuiLong={demander(item.message)}
+          />
         ) : item.type === 'message' ? (
-          avecRetrait(
-            item.message,
-            <Bulle
-              contenu={item.message.contenu}
-              photo={item.message.photo?.url ?? (item.message.contenu ? undefined : null)}
-              creeLe={item.message.creeLe}
-              auteur={item.message.auteur.pseudo}
-              moi={item.message.auteur.utilisateurId === moiId}
-              onAppuiLong={demander(item.message)}
-            />,
-          )
+          <Bulle
+            contenu={item.message.contenu}
+            photo={item.message.photo?.url ?? (item.message.contenu ? undefined : null)}
+            creeLe={item.message.creeLe}
+            auteur={item.message.auteur.pseudo}
+            moi={item.message.auteur.utilisateurId === moiId}
+            onAppuiLong={demander(item.message)}
+          />
         ) : (
           <Bulle
             contenu={item.attente.contenu}
@@ -530,13 +526,12 @@ function Conversation({
   );
 }
 
-/** Haut de la conversation : charger les plus anciens, chargement, échec avec « Réessayer », ou début. */
+/** Haut de la conversation : charger les plus anciens, chargement, échec avec « Réessayer » ; rien au début. */
 function DebutConversation({ historique }: { historique: Historique }) {
-  const theme = useTheme();
   if (historique.enCours) {
     return (
       <ActivityIndicator
-        color={theme.couleurs.primaire}
+        color={theme.couleurs.encre}
         accessibilityLabel="Chargement des anciens messages"
       />
     );
@@ -557,9 +552,5 @@ function DebutConversation({ historique }: { historique: Historique }) {
       </View>
     );
   }
-  return (
-    <Texte couleur="texteSecondaire" style={{ textAlign: 'center' }}>
-      Début de la conversation
-    </Texte>
-  );
+  return null;
 }

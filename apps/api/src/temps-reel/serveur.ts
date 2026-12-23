@@ -225,6 +225,11 @@ export function signalerGalerieModifiee(io: ServeurTempsReel, groupeId: string) 
   io.to(salonGroupe(groupeId)).emit('galerie:modifiee', { groupeId });
 }
 
+/** Avertit le salon du groupe que son mot d'accueil a changé : chaque client relit l'accueil. */
+export function signalerAccueilModifie(io: ServeurTempsReel, groupeId: string) {
+  io.to(salonGroupe(groupeId)).emit('accueil:modifie', { groupeId });
+}
+
 /** Coupe toutes les connexions d'un utilisateur (sessions fermées par un nouveau mot de passe). */
 export function fermerConnexions(io: ServeurTempsReel, utilisateurId: string) {
   io.in(salonUtilisateur(utilisateurId)).disconnectSockets(true);

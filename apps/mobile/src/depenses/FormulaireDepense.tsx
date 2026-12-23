@@ -2,17 +2,32 @@ import {
   centimesDepuisSaisie,
   type CreationDepense,
   type Depense,
+  formaterMontant,
   type MembreGroupe,
+  partsEgales,
   schemaCreationDepense,
   TITRE_DEPENSE_MAX,
 } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { ErreurClientApi } from '../api';
-import { Avatar, Bouton, ChampSaisie, ElementListe, Ecran, Texte } from '../composants';
-import { aujourdhuiAffiche, jourAffiche, versJour } from '../dates';
+import {
+  Avatar,
+  Bouton,
+  CaseACocher,
+  ChampSaisie,
+  Choix,
+  ElementListe,
+  Ecran,
+  EnTeteFormulaire,
+  Texte,
+} from '../composants';
+import { aujourdhui, DATE_SAISIE_MAX, jourLong, versJour } from '../dates';
 import { EtatRequete, useDepenses, useMembres, useMoi } from '../donnees';
+import { moiEnDernier, useAvatars } from '../membres';
+import { theme } from '../theme';
 
 type Champ = keyof CreationDepense;
 type Erreurs = Partial<Record<Champ | 'general', string>>;
@@ -51,16 +66,16 @@ export function FormulaireDepense({
   const router = useRouter();
   const membres = useMembres(groupeId);
   const moi = useMoi();
+  const avatar = useAvatars(groupeId);
   const devise = useDepenses(groupeId).data?.devise;
   const [titre, setTitre] = useState(initiale?.titre ?? '');
   const [montant, setMontant] = useState(
     initiale ? saisieDepuisCentimes(initiale.montantCentimes) : '',
   );
-  const [date, setDate] = useState(initiale ? jourAffiche(initiale.date) : aujourdhuiAffiche);
+  const [date, setDate] = useState(() => jourLong(initiale?.date ?? aujourdhui()));
   const [payeurChoisi, setPayeurChoisi] = useState<string | null>(
     initiale?.payeur.utilisateurId ?? null,
   );
-  const [choixPayeur, setChoixPayeur] = useState(false);
   /** Participants cochés ; null : tous les membres, tant qu'on n'en décoche aucun. */
   const [choisis, setChoisis] = useState<ReadonlySet<string> | null>(
     initiale ? new Set(initiale.participants.map((p) => p.utilisateurId)) : null,
@@ -115,20 +130,26 @@ export function FormulaireDepense({
   }
 
   return (
-    <Ecran>
-      <Bouton
-        libelle="‹ Dépenses"
-        variante="contour"
-        onPress={() => {
+    <Ecran ecart="e14">
+      <EnTeteFormulaire
+        titre={titreEcran}
+        retour="Retour aux dépenses"
+        onRetour={() => {
           router.back();
         }}
       />
-      <Texte variante="titreEcran">{titreEcran}</Texte>
       <EtatRequete requete={membres}>
         {(liste) => {
           // Payeur parti du groupe (modification) : à choisir de nouveau.
-          const payeur = liste.find((m) => m.utilisateurId === (payeurChoisi ?? moi.data?.id));
-          const payeurId = payeur?.utilisateurId;
+          const payeurId = liste.find(
+            (m) => m.utilisateurId === (payeurChoisi ?? moi.data?.id),
+          )?.utilisateurId;
+          const affiches = moiEnDernier(liste, moi.data?.id);
+          const parts = partsAffichees(
+            liste.map((m) => m.utilisateurId).filter(estCoche),
+            centimesDepuisSaisie(montant),
+            devise,
+          );
           return (
             <>
               <ChampSaisie
@@ -139,77 +160,85 @@ export function FormulaireDepense({
                 erreur={erreurs.titre}
                 maxLength={TITRE_DEPENSE_MAX}
               />
-              <ChampSaisie
-                libelle="Montant"
-                value={montant}
-                onChangeText={setMontant}
-                placeholder="0,00"
-                aide={devise ? `En ${devise}, la devise du groupe` : undefined}
-                erreur={erreurs.montantCentimes}
-                keyboardType="decimal-pad"
-                maxLength={13}
+              <View style={{ flexDirection: 'row', gap: theme.espacements.e10 }}>
+                <ChampSaisie
+                  libelle={devise ? `Montant (${symbole(devise)})` : 'Montant'}
+                  value={montant}
+                  onChangeText={setMontant}
+                  placeholder="0,00"
+                  erreur={erreurs.montantCentimes}
+                  keyboardType="decimal-pad"
+                  maxLength={13}
+                  montant
+                  style={{ flex: 1 }}
+                />
+                <ChampSaisie
+                  libelle="Date"
+                  value={date}
+                  onChangeText={setDate}
+                  placeholder="JJ/MM/AAAA"
+                  erreur={erreurs.date}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={DATE_SAISIE_MAX}
+                  style={{ flex: 1 }}
+                />
+              </View>
+              <Choix
+                libelle="Payé par"
+                options={affiches.map((m) => ({
+                  valeur: m.utilisateurId,
+                  libelle: avatar(m).nom,
+                }))}
+                valeur={payeurId}
+                onChange={setPayeurChoisi}
+                erreur={erreurs.payeurId}
               />
-              <ChampSaisie
-                libelle="Date"
-                value={date}
-                onChangeText={setDate}
-                placeholder="JJ/MM/AAAA"
-                erreur={erreurs.date}
-                keyboardType="numbers-and-punctuation"
-                maxLength={10}
-              />
-              <ElementListe
-                titre={`Payé par : ${payeur?.pseudo ?? 'à choisir'}`}
-                sousTitre="Toucher pour changer"
-                onPress={() => {
-                  setChoixPayeur((avant) => !avant);
-                }}
-              />
-              {choixPayeur
-                ? liste.map((membre) => (
-                    <ElementListe
-                      key={membre.utilisateurId}
-                      titre={membre.pseudo}
-                      sousTitre={membre.utilisateurId === payeurId ? 'A payé' : undefined}
-                      gauche={<Avatar nom={membre.pseudo} />}
-                      onPress={() => {
-                        setPayeurChoisi(membre.utilisateurId);
-                        setChoixPayeur(false);
-                      }}
-                    />
-                  ))
-                : null}
-              {erreurs.payeurId ? <Texte couleur="erreur">{erreurs.payeurId}</Texte> : null}
-              <Texte variante="titreSection">Pour qui ? (parts égales)</Texte>
-              {partis(liste).length > 0 ? (
-                <Texte couleur="texteSecondaire">
-                  {`${partis(liste).join(', ')} : parti du groupe, sa part sera répartie entre les participants cochés.`}
-                </Texte>
-              ) : null}
-              {liste.map((membre) => {
-                const coche = estCoche(membre.utilisateurId);
-                return (
-                  <ElementListe
-                    key={membre.utilisateurId}
-                    titre={membre.pseudo}
-                    gauche={<Avatar nom={membre.pseudo} />}
-                    // shortcut: coche en texte, en attendant les icônes Lucide.
-                    droite={<Texte variante="corpsFort">{coche ? '✓' : ''}</Texte>}
-                    coche={coche}
-                    onPress={() => {
-                      setChoisis((avant) => {
-                        const suivant = new Set(avant ?? liste.map((m) => m.utilisateurId));
-                        if (coche) suivant.delete(membre.utilisateurId);
-                        else suivant.add(membre.utilisateurId);
-                        return suivant;
-                      });
-                    }}
-                  />
-                );
-              })}
-              {erreurs.participantIds ? (
-                <Texte couleur="erreur">{erreurs.participantIds}</Texte>
-              ) : null}
+              <View style={{ gap: theme.espacements.e2 }}>
+                <Texte variante="detailFort">Pour qui ? (parts égales)</Texte>
+                {partis(liste).length > 0 ? (
+                  <Texte variante="detail" couleur="texteSecondaire">
+                    {`${partis(liste).join(', ')} : parti du groupe, sa part sera répartie entre les participants cochés.`}
+                  </Texte>
+                ) : null}
+                <View>
+                  {affiches.map((membre) => {
+                    const coche = estCoche(membre.utilisateurId);
+                    const qui = avatar(membre);
+                    return (
+                      <ElementListe
+                        key={membre.utilisateurId}
+                        titre={qui.nom}
+                        trait="bas"
+                        gauche={
+                          <>
+                            <CaseACocher cochee={coche} />
+                            <Avatar {...qui} taille="mini" />
+                          </>
+                        }
+                        droite={
+                          <Texte variante="courant" couleur="texteAttenue">
+                            {coche ? (parts.get(membre.utilisateurId) ?? '') : '—'}
+                          </Texte>
+                        }
+                        coche={coche}
+                        onPress={() => {
+                          setChoisis((avant) => {
+                            const suivant = new Set(avant ?? liste.map((m) => m.utilisateurId));
+                            if (coche) suivant.delete(membre.utilisateurId);
+                            else suivant.add(membre.utilisateurId);
+                            return suivant;
+                          });
+                        }}
+                      />
+                    );
+                  })}
+                </View>
+                {erreurs.participantIds ? (
+                  <Texte variante="detail" couleur="erreur">
+                    {erreurs.participantIds}
+                  </Texte>
+                ) : null}
+              </View>
               {erreurs.general ? (
                 <Texte couleur="erreur" accessibilityRole="alert">
                   {erreurs.general}
@@ -217,7 +246,9 @@ export function FormulaireDepense({
               ) : null}
               <Bouton
                 libelle={libelleBouton}
+                taille="grand"
                 chargement={envoi}
+                style={{ marginTop: 'auto' }}
                 onPress={() => {
                   void valider(liste, payeurId);
                 }}
@@ -228,4 +259,20 @@ export function FormulaireDepense({
       </EtatRequete>
     </Ecran>
   );
+}
+
+/** Symbole d'une devise, ex. « € », tel qu'il s'affiche dans les montants. */
+function symbole(devise: string): string {
+  return formaterMontant(0, devise).replace(/[\d\s,.]/g, '');
+}
+
+/** Part de chaque participant coché, une fois le montant saisi ; vide sinon. */
+function partsAffichees(
+  participants: string[],
+  centimes: number | null,
+  devise: string | undefined,
+): Map<string, string> {
+  if (centimes === null || devise === undefined || participants.length === 0) return new Map();
+  const parts = partsEgales(centimes, participants.length);
+  return new Map(participants.map((id, i) => [id, formaterMontant(parts[i] ?? 0, devise)]));
 }

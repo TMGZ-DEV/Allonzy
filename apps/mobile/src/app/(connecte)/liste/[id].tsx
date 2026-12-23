@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { Bouton, Ecran, EtatVide, Texte } from '../../../composants';
+import { Ecran, EnTetePage, EtatVide, Retour } from '../../../composants';
 import {
   EtatRequete,
   useAjouterElement,
   useCocherElement,
+  useGroupe,
   useListeCommune,
   useRetirerElement,
   useTirerPourRafraichir,
@@ -25,17 +26,17 @@ export default function EcranListeCommune() {
   const retrait = useRetirerElement(id);
   const coche = useCocherElement(id);
   const rafraichir = useTirerPourRafraichir(liste.refetch);
+  const groupe = useGroupe(id);
   useSalonGroupe(id);
   return (
     <Ecran rafraichir={rafraichir}>
-      <Bouton
-        libelle="‹ Plus"
-        variante="contour"
+      <Retour
+        libelle="Plus"
         onPress={() => {
           router.back();
         }}
       />
-      <Texte variante="titreEcran">Liste commune</Texte>
+      <EnTetePage surtitre={groupe?.nom ?? ''} titre="Liste commune" />
       <EtatRequete requete={liste}>
         {({ elements }) => (
           <>

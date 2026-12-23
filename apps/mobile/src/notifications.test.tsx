@@ -88,7 +88,7 @@ describe('Notifications', () => {
   it('autorisation refusée : aucun jeton, et la question n’est pas reposée', async () => {
     jest.mocked(Notifications.requestPermissionsAsync).mockResolvedValue(permission(false, false));
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
-    await screen.findByText('Notifications de ce groupe');
+    await screen.findByText('Notifications du groupe');
     await waitFor(() => {
       expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
     });
@@ -109,25 +109,21 @@ describe('Notifications', () => {
     delete extra.eas;
     jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue(permission(true));
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
-    await screen.findByText('Notifications de ce groupe');
+    await screen.findByText('Notifications du groupe');
     expect(Notifications.getExpoPushTokenAsync).not.toHaveBeenCalled();
     expect(api.appareils.size).toBe(0);
   });
 
   it('coupe puis rallume les notifications du groupe depuis l’onglet Plus', async () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/plus' });
-    expect(await screen.findByText('Activées sur ce compte')).toBeTruthy();
-    const interrupteur = screen.getByLabelText('Recevoir les notifications de ce groupe');
-    await fireEvent(interrupteur, 'valueChange', false);
-    expect(await screen.findByText('Coupées')).toBeTruthy();
+    const interrupteur = (actif: boolean) =>
+      screen.findByRole('switch', { name: 'Notifications du groupe', checked: actif });
+    await fireEvent.press(await interrupteur(true));
+    expect(await interrupteur(false)).toBeTruthy();
     expect(api.notificationsCoupees.has('groupe-1')).toBe(true);
 
-    await fireEvent(
-      screen.getByLabelText('Recevoir les notifications de ce groupe'),
-      'valueChange',
-      true,
-    );
-    expect(await screen.findByText('Activées sur ce compte')).toBeTruthy();
+    await fireEvent.press(await interrupteur(false));
+    expect(await interrupteur(true)).toBeTruthy();
     expect(api.notificationsCoupees.has('groupe-1')).toBe(false);
   });
 

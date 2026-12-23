@@ -3,9 +3,18 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { ErreurClientApi } from '../../../../api';
-import { Avatar, Bouton, Carte, ElementListe, Ecran, Texte } from '../../../../composants';
-import { jourAffiche } from '../../../../dates';
+import {
+  Avatar,
+  Bouton,
+  Carte,
+  Confirmation,
+  ElementListe,
+  Ecran,
+  Retour,
+  Tampon,
+  Texte,
+} from '../../../../composants';
+import { jourLong } from '../../../../dates';
 import {
   EtatRequete,
   useDepense,
@@ -13,25 +22,26 @@ import {
   useSupprimerDepense,
   useTirerPourRafraichir,
 } from '../../../../donnees';
+import { moiEnDernier, useAvatars } from '../../../../membres';
+import { theme } from '../../../../theme';
+
+/** Au-delà, le montant passe à la taille d'un titre pour rester sur une ligne. */
+const MONTANT_GEANT_MAX = 9;
 
 /**
- * Détail d'une dépense du groupe : titre, montant, payeur, date et part de chaque participant.
- * L'utilisateur connecté y est nommé « toi ». Son auteur et l'administrateur peuvent la
- * modifier ou la supprimer, après confirmation.
+ * Détail d'une dépense du groupe (maquette « 15 ») : titre, montant, payeur, date et part de chaque
+ * participant. Son auteur et l'administrateur peuvent la modifier ou la supprimer, après
+ * confirmation.
  */
 export default function DetailDepense() {
   const { groupeId, depenseId } = useLocalSearchParams<{ groupeId: string; depenseId: string }>();
   const router = useRouter();
   const depense = useDepense(groupeId, depenseId);
   const moiId = useMoi().data?.id;
+  const avatar = useAvatars(groupeId);
   const rafraichir = useTirerPourRafraichir(depense.refetch);
-  const nom = (utilisateurId: string, pseudo: string) => (utilisateurId === moiId ? 'toi' : pseudo);
-  const { mutateAsync: supprimerDepense, isPending: suppression } = useSupprimerDepense(
-    groupeId,
-    depenseId,
-  );
+  const { mutateAsync: supprimerDepense } = useSupprimerDepense(groupeId, depenseId);
   const [confirmation, setConfirmation] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
 
   function retourListe() {
     // Ouvert sans historique (lien direct) : retour à l'onglet Dépenses du groupe.
@@ -39,94 +49,98 @@ export default function DetailDepense() {
     else router.replace(`/groupes/${groupeId}/depenses`);
   }
 
-  async function supprimer() {
-    setErreur(null);
-    try {
-      await supprimerDepense();
-      retourListe();
-    } catch (err) {
-      setErreur(
-        err instanceof ErreurClientApi ? err.message : 'Une erreur est survenue. Réessaie.',
-      );
-    }
-  }
-
   return (
-    <Ecran rafraichir={rafraichir}>
-      <Bouton libelle="‹ Dépenses" variante="contour" onPress={retourListe} />
+    <Ecran rafraichir={rafraichir} ecart="e14">
+      <Retour libelle="Dépenses" onPress={retourListe} />
       <EtatRequete requete={depense}>
-        {(d) => (
-          <View>
-            <Texte variante="titreEcran" numberOfLines={1}>
-              {d.titre}
-            </Texte>
-            <Texte variante="montant">{formaterMontant(d.montantCentimes, d.devise)}</Texte>
-            <Texte couleur="texteSecondaire">
-              {`Payé par ${nom(d.payeur.utilisateurId, d.payeur.pseudo)} · ${jourAffiche(d.date)}`}
-            </Texte>
-            <Texte variante="titreSection">{`Participants (${String(d.participants.length)})`}</Texte>
-            {d.participants.map((p) => {
-              const affiche = nom(p.utilisateurId, p.pseudo);
-              return (
-                <ElementListe
-                  key={p.utilisateurId}
-                  titre={affiche.charAt(0).toUpperCase() + affiche.slice(1)}
-                  gauche={<Avatar nom={p.pseudo} />}
-                  droite={
-                    <Texte variante="corpsFort">{formaterMontant(p.partCentimes, d.devise)}</Texte>
-                  }
+        {(d) => {
+          const montant = formaterMontant(d.montantCentimes, d.devise);
+          return (
+            <>
+              <Carte
+                couleur="jaune"
+                style={{ gap: theme.espacements.e4, padding: theme.espacements.e16 }}
+              >
+                <Texte variante="etiquette">Dépense</Texte>
+                <Texte variante="titreGrandeCarte" accessibilityRole="header">
+                  {d.titre}
+                </Texte>
+                <Texte variante={montant.length > MONTANT_GEANT_MAX ? 'titrePage' : 'montantGeant'}>
+                  {montant}
+                </Texte>
+                <Texte
+                  variante="courant"
+                  couleur="texteSurCouleur"
+                  style={{ paddingRight: theme.tailles.tampon }}
+                >
+                  {`Payé par ${avatar(d.payeur).nom} · ${jourLong(d.date)}`}
+                </Texte>
+                <Tampon
+                  lignes={['PARTS', 'ÉGALES']}
+                  couleur="bleu"
+                  style={{
+                    position: 'absolute',
+                    bottom: theme.espacements.e14,
+                    right: theme.espacements.e14,
+                  }}
                 />
-              );
-            })}
-            {d.peutModifier ? (
-              confirmation ? (
-                <Carte>
-                  <Texte variante="corpsFort">Supprimer cette dépense ?</Texte>
-                  <Texte couleur="texteSecondaire">
-                    Elle disparaîtra pour tout le groupe et les soldes seront recalculés.
-                  </Texte>
-                  <Bouton
-                    libelle="Oui, supprimer"
-                    chargement={suppression}
-                    onPress={() => {
-                      void supprimer();
-                    }}
-                  />
-                  <Bouton
-                    libelle="Annuler"
-                    variante="contour"
-                    onPress={() => {
-                      setConfirmation(false);
-                    }}
-                  />
-                </Carte>
-              ) : (
-                <>
+              </Carte>
+              <Texte variante="titreSection" accessibilityRole="header">
+                {`Participants · ${String(d.participants.length)}`}
+              </Texte>
+              <View>
+                {moiEnDernier(d.participants, moiId).map((p) => {
+                  const qui = avatar(p);
+                  return (
+                    <ElementListe
+                      key={p.utilisateurId}
+                      hauteur="participant"
+                      titre={qui.nom}
+                      gauche={<Avatar {...qui} />}
+                      droite={<Texte>{formaterMontant(p.partCentimes, d.devise)}</Texte>}
+                    />
+                  );
+                })}
+              </View>
+              {d.peutModifier ? (
+                <View
+                  style={{ flexDirection: 'row', gap: theme.espacements.e10, marginTop: 'auto' }}
+                >
                   <Bouton
                     libelle="Modifier"
-                    variante="secondaire"
+                    icone="crayon"
+                    style={{ flex: 1 }}
                     onPress={() => {
                       router.push(`/modifier-depense/${groupeId}/${depenseId}`);
                     }}
                   />
                   <Bouton
                     libelle="Supprimer"
-                    variante="contour"
+                    icone="poubelle"
+                    variante="danger"
+                    style={{ flex: 1 }}
                     onPress={() => {
                       setConfirmation(true);
                     }}
                   />
-                </>
-              )
-            ) : null}
-            {erreur ? (
-              <Texte couleur="erreur" accessibilityRole="alert">
-                {erreur}
-              </Texte>
-            ) : null}
-          </View>
-        )}
+                </View>
+              ) : null}
+            </>
+          );
+        }}
       </EtatRequete>
+      <Confirmation
+        visible={confirmation}
+        onFermer={() => {
+          setConfirmation(false);
+        }}
+        question="Supprimer cette dépense ?"
+        consequence="Elle disparaîtra pour tout le groupe et les soldes seront recalculés."
+        action={async () => {
+          await supprimerDepense();
+          retourListe();
+        }}
+      />
     </Ecran>
   );
 }

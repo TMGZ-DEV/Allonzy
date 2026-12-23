@@ -1,11 +1,10 @@
 import Svg, { Path } from 'react-native-svg';
 
-import { useTheme } from '../theme';
+import { theme } from '../theme';
 
 /** Logo « G » officiel de Google (tracés du bouton de Google, repère 48 × 48), sans modification. */
 export function LogoGoogle() {
-  const { marqueGoogle } = useTheme();
-  const { logo, tailleLogo } = marqueGoogle;
+  const { logo, tailleLogo } = theme.marqueGoogle;
   return (
     <Svg width={tailleLogo} height={tailleLogo} viewBox="0 0 48 48" accessible={false}>
       <Path

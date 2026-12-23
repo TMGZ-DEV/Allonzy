@@ -1,26 +1,31 @@
 import type { Activite, Proposition } from '@allonzy/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import {
   Bouton,
+  BoutonRond,
   Carte,
+  Confirmation,
   Ecran,
+  EnTetePage,
   EtatVide,
+  Icone,
   Segments,
-  SuppressionConfirmee,
   Texte,
 } from '../../../../composants';
-import { horodatageAffiche, jourCalendrier } from '../../../../dates';
+import { jourCalendrier } from '../../../../dates';
 import {
   EtatRequete,
   useActivites,
+  useGroupe,
   useMoi,
   usePropositions,
   useSupprimerActivite,
-  useSupprimerProposition,
   useTirerPourRafraichir,
 } from '../../../../donnees';
+import { theme, type NomCouleur } from '../../../../theme';
 
 type Vue = 'propositions' | 'calendrier';
 
@@ -29,16 +34,18 @@ const VUES = [
   { valeur: 'calendrier', libelle: 'Calendrier' },
 ] as const;
 
+const COULEURS: readonly NomCouleur[] = ['rose', 'menthe', 'lilas', 'jaune'];
+
 /**
- * Onglet Agenda du groupe, en deux vues : les propositions d'activité des membres (T05.1), la plus
- * récente d'abord avec le nom de son auteur, supprimable par lui ou l'administrateur (T05.2) et
- * ajoutable au calendrier, et le calendrier commun (T08.1), regroupé par jour, dont chaque activité
- * peut être retirée par son auteur ou l'administrateur (T08.2).
+ * Onglet Agenda du groupe (maquette « 13 »), en deux vues : les propositions d'activité des membres
+ * (T05.1), la plus récente d'abord et ajoutable au calendrier, et le calendrier commun (T08.1),
+ * regroupé par jour, dont chaque activité se modifie ou se retire selon les droits (T08.2, T08.3).
  */
 export default function OngletAgenda() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // La vue est dans l'adresse : la carte ouvre l'onglet directement sur le calendrier.
+  const { id, vue = 'propositions' } = useLocalSearchParams<{ id: string; vue?: Vue }>();
   const router = useRouter();
-  const [vue, setVue] = useState<Vue>('propositions');
+  const groupe = useGroupe(id);
   const propositions = usePropositions(id);
   const activites = useActivites(id);
   const rafraichirPropositions = useTirerPourRafraichir(propositions.refetch);
@@ -50,9 +57,18 @@ export default function OngletAgenda() {
     router.push(`/nouvelle-activite/${id}`);
   };
   return (
-    <Ecran rafraichir={vue === 'propositions' ? rafraichirPropositions : rafraichirCalendrier}>
-      <Texte variante="titreEcran">Agenda</Texte>
-      <Segments options={VUES} valeur={vue} onChange={setVue} />
+    <Ecran
+      rafraichir={vue === 'propositions' ? rafraichirPropositions : rafraichirCalendrier}
+      onglet
+    >
+      <EnTetePage surtitre={groupe?.nom ?? ''} titre="Agenda" />
+      <Segments
+        options={VUES}
+        valeur={vue}
+        onChange={(choisie) => {
+          router.setParams({ vue: choisie });
+        }}
+      />
       {vue === 'calendrier' ? (
         <EtatRequete requete={activites}>
           {({ activites: liste }) =>
@@ -63,12 +79,12 @@ export default function OngletAgenda() {
                 action={{ libelle: 'Ajouter une activité', onPress: ajouterActivite }}
               />
             ) : (
-              <>
-                <Bouton libelle="Ajouter une activité" onPress={ajouterActivite} />
+              <View style={{ gap: theme.espacements.e14 }}>
                 {parJour(liste).map(([jour, duJour]) => (
                   <JourCalendrier key={jour} groupeId={id} jour={jour} activites={duJour} />
                 ))}
-              </>
+                <Bouton libelle="Ajouter une activité" icone="plus" onPress={ajouterActivite} />
+              </View>
             )
           }
         </EtatRequete>
@@ -82,12 +98,17 @@ export default function OngletAgenda() {
                 action={{ libelle: 'Proposer une activité', onPress: proposer }}
               />
             ) : (
-              <>
-                <Bouton libelle="Proposer une activité" onPress={proposer} />
-                {liste.map((p) => (
-                  <CarteProposition key={p.id} groupeId={id} proposition={p} />
+              <View style={{ gap: theme.espacements.e10 }}>
+                {liste.map((p, i) => (
+                  <CarteProposition
+                    key={p.id}
+                    groupeId={id}
+                    proposition={p}
+                    couleur={COULEURS[i % COULEURS.length] ?? 'rose'}
+                  />
                 ))}
-              </>
+                <Bouton libelle="Proposer une activité" icone="plus" onPress={proposer} />
+              </View>
             )
           }
         </EtatRequete>
@@ -117,97 +138,132 @@ function JourCalendrier({
   jour: string;
   activites: Activite[];
 }) {
-  const router = useRouter();
-  const moiId = useMoi().data?.id;
-  const retrait = useSupprimerActivite(groupeId);
   return (
-    <>
-      <Texte variante="titreSection">{jourCalendrier(jour)}</Texte>
+    <View>
+      <View style={{ paddingBottom: theme.espacements.e6 }}>
+        <Texte variante="titreSection" couleur="bleu" accessibilityRole="header">
+          {jourCalendrier(jour)}
+        </Texte>
+      </View>
       {activites.map((a) => (
-        <Carte key={a.id}>
-          <Texte variante="titreCarte">{`${a.heure} · ${a.titre}`}</Texte>
-          {a.lieu ? (
-            <Texte variante="legende" couleur="texteSecondaire">
-              {a.lieu}
-            </Texte>
-          ) : null}
-          {a.description ? <Texte variante="corps">{a.description}</Texte> : null}
-          <Texte variante="legende" couleur="texteSecondaire">
-            {`Ajoutée par ${a.auteur.utilisateurId === moiId ? 'toi' : a.auteur.pseudo}`}
-          </Texte>
-          {a.peutModifier ? (
-            <Bouton
-              libelle="Modifier"
-              variante="secondaire"
-              onPress={() => {
-                router.push(`/modifier-activite/${groupeId}/${a.id}`);
-              }}
-            />
-          ) : null}
-          <SuppressionConfirmee
-            autorisee={a.peutSupprimer}
-            libelle="Retirer"
-            question="Retirer cette activité du calendrier ?"
-            consequence="Elle disparaîtra du calendrier de tout le groupe."
-            confirmer="Oui, retirer"
-            chargement={retrait.isPending && retrait.variables === a.id}
-            supprimer={() => retrait.mutateAsync(a.id)}
-          />
-        </Carte>
+        <LigneActivite key={a.id} groupeId={groupeId} activite={a} />
       ))}
-    </>
+    </View>
   );
 }
 
-/**
- * Une proposition : titre, lieu, description, puis qui l'a proposée et quand. Tout membre peut
- * l'ajouter au calendrier (T08.1) ; son auteur et l'administrateur peuvent la supprimer, après
- * confirmation.
- */
+function LigneActivite({ groupeId, activite: a }: { groupeId: string; activite: Activite }) {
+  const router = useRouter();
+  const moiId = useMoi().data?.id;
+  const { mutateAsync: retirer } = useSupprimerActivite(groupeId);
+  const [confirmation, setConfirmation] = useState(false);
+  const auteur = a.auteur.utilisateurId === moiId ? 'Toi' : a.auteur.pseudo;
+  return (
+    <View
+      style={{
+        minHeight: theme.tailles.ligneActivite,
+        borderTopWidth: theme.tailles.traitFin,
+        borderTopColor: theme.couleurs.trait,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.espacements.e10,
+      }}
+    >
+      <Texte variante="titreActivite" style={{ width: theme.tailles.heureActivite }}>
+        {a.heure}
+      </Texte>
+      <View style={{ flex: 1, paddingVertical: theme.espacements.e4 }}>
+        <Texte variante="corpsFort">{a.titre}</Texte>
+        <Texte variante="detail" couleur="texteSecondaire">
+          {`${a.lieu ?? 'Lieu à préciser'} · par ${auteur}`}
+        </Texte>
+      </View>
+      {a.peutModifier ? (
+        <BoutonRond
+          icone="crayon"
+          annonce={`Modifier ${a.titre}`}
+          onPress={() => {
+            router.push(`/modifier-activite/${groupeId}/${a.id}`);
+          }}
+        />
+      ) : null}
+      {a.peutSupprimer ? (
+        <BoutonRond
+          icone="poubelle"
+          couleur="erreur"
+          annonce={`Retirer ${a.titre}`}
+          onPress={() => {
+            setConfirmation(true);
+          }}
+        />
+      ) : null}
+      <Confirmation
+        visible={confirmation}
+        onFermer={() => {
+          setConfirmation(false);
+        }}
+        question="Retirer cette activité ?"
+        consequence="Elle disparaîtra du calendrier de tout le groupe."
+        confirmer="Retirer"
+        action={() => retirer(a.id)}
+      />
+    </View>
+  );
+}
+
+/** Une proposition : titre, lieu, description et auteur ; tout membre peut la mettre au calendrier. */
 function CarteProposition({
   groupeId,
   proposition: p,
+  couleur,
 }: {
   groupeId: string;
   proposition: Proposition;
+  couleur: NomCouleur;
 }) {
   const router = useRouter();
   const moiId = useMoi().data?.id;
-  const auteur = p.auteur.utilisateurId === moiId ? 'toi' : p.auteur.pseudo;
-  const { mutateAsync: supprimerProposition, isPending: suppression } =
-    useSupprimerProposition(groupeId);
-
+  const auteur = p.auteur.utilisateurId === moiId ? 'Toi' : p.auteur.pseudo;
   return (
-    <Carte>
-      <Texte variante="titreCarte">{p.titre}</Texte>
-      {p.lieu ? (
-        <Texte variante="legende" couleur="texteSecondaire">
-          {p.lieu}
-        </Texte>
-      ) : null}
-      {p.description ? <Texte variante="corps">{p.description}</Texte> : null}
-      <Texte variante="legende" couleur="texteSecondaire">
-        {`Proposée par ${auteur} · ${horodatageAffiche(p.creeLe)}`}
+    <Carte couleur={couleur} style={{ gap: theme.espacements.e6 }}>
+      <Texte variante="titreActivite" accessibilityRole="header">
+        {p.titre}
       </Texte>
-      <Bouton
-        libelle="Ajouter au calendrier"
-        variante="contour"
-        onPress={() => {
-          router.push({
-            pathname: '/nouvelle-activite/[id]',
-            params: { id: groupeId, proposition: p.id },
-          });
+      {p.lieu ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.espacements.e4 }}>
+          <Icone nom="epingle" taille="petite" trait={2.5} />
+          <Texte variante="detailFort" style={{ flexShrink: 1 }}>
+            {p.lieu}
+          </Texte>
+        </View>
+      ) : null}
+      {p.description ? <Texte variante="resume">{p.description}</Texte> : null}
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: theme.espacements.e4,
+          marginTop: theme.espacements.e4,
         }}
-      />
-      <SuppressionConfirmee
-        autorisee={p.peutSupprimer}
-        libelle="Supprimer"
-        question="Supprimer cette proposition ?"
-        consequence="Elle disparaîtra pour tout le groupe."
-        confirmer="Oui, supprimer"
-        chargement={suppression}
-        supprimer={() => supprimerProposition(p.id)}
-      />
+      >
+        <Texte variante="detail" couleur="texteSurCouleur" style={{ flexShrink: 1 }}>
+          {`Proposée par ${auteur}`}
+        </Texte>
+        <Bouton
+          libelle="Ajouter au calendrier"
+          annonce={`Ajouter au calendrier : ${p.titre}`}
+          variante="clair"
+          taille="petit"
+          onPress={() => {
+            router.push({
+              pathname: '/nouvelle-activite/[id]',
+              params: { id: groupeId, proposition: p.id },
+            });
+          }}
+        />
+      </View>
     </Carte>
   );
 }

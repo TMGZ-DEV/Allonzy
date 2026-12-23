@@ -55,6 +55,7 @@ Copier `apps/api/.env.example` en `apps/api/.env` et y renseigner `DATABASE_URL`
 npm run dev -w @allonzy/api       # lance l'API
 npm run db:migrer -w @allonzy/api # applique les migrations (prisma migrate deploy)
 npm run db:seed -w @allonzy/api   # données de démonstration (4 comptes, 1 groupe), relançable
+npm run db:voyages -w @allonzy/api # voyages en groupe fictifs autour d'un compte existant (SEED_COMPTE), relançable
 npm test -w @allonzy/api
 ```
 

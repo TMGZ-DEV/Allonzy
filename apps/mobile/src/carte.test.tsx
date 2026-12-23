@@ -1,7 +1,7 @@
 // Carte des activités du groupe (T10.1), ouverte depuis l'onglet Plus : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import path from 'node:path';
 import type { LayoutChangeEvent } from 'react-native';
 
@@ -88,18 +88,22 @@ describe('Carte des activités', () => {
     await poserLargeur();
     expect(screen.getByTestId('marqueur-activite-a-1')).toBeTruthy();
     expect(screen.getByTestId('marqueur-proposition-p-1')).toBeTruthy();
-    expect(screen.queryByText('Arriver tôt')).toBeNull();
-
-    await fireEvent.press(screen.getByLabelText('Temple d’or, Kinkaku-ji, Kyoto'));
-    expect(screen.getByText('Activité · sam. 3 avr. 2027 à 14:30')).toBeTruthy();
-    expect(screen.getByText('Arriver tôt')).toBeTruthy();
+    // Le premier lieu est choisi d'office.
+    const fiche = within(screen.getByTestId('fiche-lieu'));
+    expect(fiche.getByText('Temple d’or')).toBeTruthy();
+    expect(fiche.getByText('Kinkaku-ji, Kyoto · sam. 3 avr., 14:30')).toBeTruthy();
     expect(
       screen.getByLabelText('Temple d’or, Kinkaku-ji, Kyoto').props.accessibilityState,
     ).toEqual(expect.objectContaining({ selected: true }));
 
-    await fireEvent.press(screen.getByText('2. Château'));
-    expect(screen.getByRole('header', { name: 'Château' })).toBeTruthy();
-    expect(screen.queryByText('Arriver tôt')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Château, Château d’Osaka'));
+    const autre = within(screen.getByTestId('fiche-lieu'));
+    expect(autre.getByText('Château')).toBeTruthy();
+    expect(autre.getByText('Château d’Osaka · Proposition')).toBeTruthy();
+
+    // La ligne sous la carte choisit aussi le lieu.
+    await fireEvent.press(screen.getByText('Temple d’or'));
+    expect(within(screen.getByTestId('fiche-lieu')).getByText('Temple d’or')).toBeTruthy();
   });
 
   it('signale les activités sans lieu exploitable, sans empêcher l’affichage de la carte', async () => {
@@ -133,17 +137,9 @@ describe('Carte des activités', () => {
     await poserLargeur();
     expect(screen.getByTestId('marqueur-activite-a-1')).toBeTruthy();
     expect(screen.getByText('Pas sur la carte')).toBeTruthy();
-    expect(screen.getByText('Activité — Aucun lieu indiqué')).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Proposition · Quelque part — Lieu introuvable : précise-le (ville, adresse)',
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Activité · Arima — Localisation en cours : tire vers le bas pour rafraîchir',
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText('lieu à préciser')).toBeTruthy();
+    expect(screen.getByText('Proposition · lieu introuvable')).toBeTruthy();
+    expect(screen.getByText('localisation en cours')).toBeTruthy();
   });
 
   it('liste les éléments sans lieu même quand aucun n’est sur la carte', async () => {
@@ -200,13 +196,11 @@ describe('Carte des activités', () => {
     await poserLargeur();
     expect(await screen.findByTestId('carte-trajets')).toBeTruthy();
     expect(screen.getByText('Trajets')).toBeTruthy();
-    expect(screen.getByText('Kyoto → Nara')).toBeTruthy();
+    expect(screen.getByText('1 → 2')).toBeTruthy();
     expect(screen.getByText('45,6 km · 1 h 05 en voiture')).toBeTruthy();
-    expect(screen.getByText('Aucun itinéraire par la route entre ces deux lieux')).toBeTruthy();
-    expect(screen.getByText('Okinawa → Repas')).toBeTruthy();
-    expect(
-      screen.getByText('Trajet non calculé : un des deux lieux n’est pas sur la carte'),
-    ).toBeTruthy();
+    expect(screen.getByText('pas d’itinéraire')).toBeTruthy();
+    expect(screen.getByText('3 → Repas')).toBeTruthy();
+    expect(screen.getAllByText('lieu à préciser')).toHaveLength(2);
   });
   it('signale des trajets indisponibles et permet de réessayer', async () => {
     api.cartes.set('groupe-1', {

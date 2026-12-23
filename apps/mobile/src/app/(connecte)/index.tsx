@@ -1,20 +1,35 @@
-import { classerGroupes, type Groupe, nomPays } from '@allonzy/shared';
+import { classerGroupes, type Groupe } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
-import { Bouton, ElementListe, Ecran, Texte } from '../../composants';
-import { aujourdhui, periodeAffichee } from '../../dates';
-import { EtatRequete, useMesGroupes, useTirerPourRafraichir } from '../../donnees';
+import {
+  Bouton,
+  DessinMer,
+  Ecran,
+  initiale,
+  PileAvatars,
+  Polaroid,
+  Tampon,
+  Texte,
+} from '../../composants';
+import { aujourdhui, moisAffiche, periodeAffichee } from '../../dates';
+import {
+  EtatRequete,
+  useMembres,
+  useMesGroupes,
+  useMoi,
+  useTirerPourRafraichir,
+} from '../../donnees';
+import { destination, lignesTampon } from '../../groupes/affichage';
+import { useAvatars } from '../../membres';
+import { theme, type NomCouleur } from '../../theme';
 
-/** « Lisbonne, Portugal », ou le pays seul quand le groupe n'a pas de ville. */
-function destination(groupe: Groupe): string {
-  const pays = nomPays(groupe.paysCode);
-  return groupe.ville ? `${groupe.ville}, ${pays}` : pays;
-}
+/** Couleurs des voyages à venir après le premier, qui est toujours en corail. */
+const COULEURS_SUIVANTS: readonly NomCouleur[] = ['lilas', 'menthe', 'rose', 'jaune'];
 
 /**
- * Écran racine « Mes groupes » : voyages à venir et en cours en haut, terminés en bas (selon le
- * jour de l'appareil). Toucher un groupe ouvre ses onglets.
+ * Écran racine « Mes groupes » (maquette « 7 ») : le prochain voyage mis en avant, les autres à
+ * venir, puis les terminés, selon le jour de l'appareil. Toucher un groupe ouvre ses onglets.
  */
 export default function MesGroupes() {
   const router = useRouter();
@@ -24,55 +39,191 @@ export default function MesGroupes() {
     router.push('/nouveau-groupe');
   };
 
-  const section = (titre: string, liste: Groupe[]) =>
-    liste.length > 0 && (
-      <View>
-        <Texte variante="legende" couleur="texteSecondaire" accessibilityRole="header">
-          {titre}
-        </Texte>
-        {liste.map((groupe) => (
-          <ElementListe
-            key={groupe.id}
-            titre={groupe.nom}
-            sousTitre={`${destination(groupe)} · ${periodeAffichee(groupe.dateDebut, groupe.dateFin)}`}
-            onPress={() => {
-              router.push(`/groupes/${groupe.id}`);
-            }}
-          />
-        ))}
-      </View>
-    );
-
   return (
     <Ecran rafraichir={rafraichir}>
-      <Texte variante="titreEcran">Mes groupes</Texte>
-      <Bouton
-        libelle="Mon profil"
-        variante="contour"
-        onPress={() => {
-          router.push('/profil');
-        }}
-      />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Texte variante="enseigne">Allonzy</Texte>
+        <AvatarProfil />
+      </View>
+      <Texte variante="titreAccueil" accessibilityRole="header">
+        Mes groupes
+      </Texte>
       <EtatRequete
         requete={groupes}
         vide={{
           estVide: (liste) => liste.length === 0,
           titre: "Aucun voyage pour l'instant",
           message: "Crée un groupe ou rejoins tes amis en ouvrant leur lien d'invitation.",
-          action: { libelle: 'Créer un groupe', onPress: creer },
         }}
       >
         {(liste) => {
           const { aVenirEtEnCours, termines } = classerGroupes(liste, aujourdhui());
+          const [prochain, ...suivants] = aVenirEtEnCours;
           return (
-            <View>
-              {section('À venir et en cours', aVenirEtEnCours)}
-              {section('Terminés', termines)}
-              <Bouton libelle="Créer un groupe" onPress={creer} />
-            </View>
+            <>
+              {prochain ? (
+                <>
+                  <TitreSection titre="À venir et en cours" marge={theme.espacements.e2} />
+                  <CarteProchain groupe={prochain} />
+                  {suivants.map((groupe, i) => (
+                    <CarteGroupe
+                      key={groupe.id}
+                      groupe={groupe}
+                      couleur={COULEURS_SUIVANTS[i % COULEURS_SUIVANTS.length] ?? 'lilas'}
+                    />
+                  ))}
+                </>
+              ) : null}
+              {termines.length > 0 ? (
+                <TitreSection titre="Terminés" marge={theme.espacements.e6} />
+              ) : null}
+              {termines.map((groupe) => (
+                <CarteGroupe key={groupe.id} groupe={groupe} couleur="sable" termine />
+              ))}
+            </>
           );
         }}
       </EtatRequete>
+      <Bouton
+        libelle="Créer un groupe"
+        icone="plus"
+        taille="grand"
+        onPress={creer}
+        style={{ marginTop: 'auto' }}
+      />
     </Ecran>
+  );
+}
+
+function TitreSection({ titre, marge }: { titre: string; marge: number }) {
+  // Marge portée par une vue : le style du titre a déjà la sienne, pour les accents.
+  return (
+    <View style={{ paddingTop: marge }}>
+      <Texte variante="titreSection" accessibilityRole="header">
+        {titre}
+      </Texte>
+    </View>
+  );
+}
+
+/** Pastille de l'utilisateur, en haut à droite : ouvre « Mon profil ». */
+function AvatarProfil() {
+  const router = useRouter();
+  const moi = useMoi().data;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Mon profil"
+      onPress={() => {
+        router.push('/profil');
+      }}
+      style={({ pressed }) => ({
+        width: theme.tailles.avatarMoi,
+        height: theme.tailles.avatarMoi,
+        borderRadius: theme.rayons.rond,
+        borderWidth: theme.tailles.traitEpais,
+        borderColor: theme.couleurs.encre,
+        backgroundColor: theme.couleurs.jaune,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? theme.opacites.appui : 1,
+      })}
+    >
+      <Texte variante="boutonGrand" maxFontSizeMultiplier={1}>
+        {initiale(moi?.prenom ?? moi?.pseudo ?? '')}
+      </Texte>
+    </Pressable>
+  );
+}
+
+/** Le prochain voyage (ou celui en cours) : grande carte corail, ses membres et son tampon. */
+function CarteProchain({ groupe }: { groupe: Groupe }) {
+  const router = useRouter();
+  const membres = useMembres(groupe.id).data ?? [];
+  const avatar = useAvatars(groupe.id);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Ouvre le groupe"
+      onPress={() => {
+        router.push(`/groupes/${groupe.id}`);
+      }}
+      style={({ pressed }) => ({
+        backgroundColor: theme.couleurs.corail,
+        borderRadius: theme.rayons.carte,
+        padding: theme.espacements.e16,
+        gap: theme.espacements.e4,
+        opacity: pressed ? theme.opacites.appui : 1,
+      })}
+    >
+      <Texte variante="etiquette">{destination(groupe)}</Texte>
+      <Texte variante="titreGrandeCarte">{groupe.nom}</Texte>
+      <Texte variante="courant">{periodeAffichee(groupe.dateDebut, groupe.dateFin)}</Texte>
+      <View
+        style={{
+          // Hauteur gardée pendant le chargement des membres : la page ne saute pas.
+          minHeight: theme.tailles.avatar,
+          marginTop: theme.espacements.e10,
+        }}
+      >
+        {membres.length > 0 ? <PileAvatars membres={membres.map(avatar)} fond="corail" /> : null}
+      </View>
+      <Tampon
+        lignes={lignesTampon(groupe)}
+        style={{
+          position: 'absolute',
+          bottom: theme.espacements.e12,
+          right: theme.espacements.e14,
+        }}
+      />
+    </Pressable>
+  );
+}
+
+/** Un autre voyage : à venir, sur sa couleur ; terminé, sur fond sable avec son polaroïd. */
+function CarteGroupe({
+  groupe,
+  couleur,
+  termine = false,
+}: {
+  groupe: Groupe;
+  couleur: NomCouleur;
+  termine?: boolean;
+}) {
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Ouvre le groupe"
+      onPress={() => {
+        router.push(`/groupes/${groupe.id}`);
+      }}
+      style={({ pressed }) => ({
+        backgroundColor: theme.couleurs[couleur],
+        borderRadius: theme.rayons.carte,
+        paddingVertical: theme.espacements.e14,
+        paddingLeft: theme.espacements.e16,
+        paddingRight: termine ? theme.espacements.e20 : theme.espacements.e16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: theme.espacements.e12,
+        opacity: pressed ? theme.opacites.appui : 1,
+      })}
+    >
+      <View style={{ flex: 1, gap: theme.espacements.e4 }}>
+        <Texte variante="etiquette">{destination(groupe)}</Texte>
+        <Texte variante="titreCarte">{groupe.nom}</Texte>
+        <Texte variante="courant">
+          {termine
+            ? moisAffiche(groupe.dateDebut)
+            : periodeAffichee(groupe.dateDebut, groupe.dateFin)}
+        </Texte>
+      </View>
+      {termine ? (
+        <Polaroid rotation={theme.rotations.termine}>
+          <DessinMer />
+        </Polaroid>
+      ) : null}
+    </Pressable>
   );
 }

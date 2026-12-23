@@ -108,6 +108,8 @@ model Groupe {
   dateFin   DateTime @db.Date
   /// Devise ISO 4217 en majuscules (ex. « EUR ») : celle de toutes les dépenses du groupe.
   devise    String   @db.Char(3)
+  /// Mot manuscrit de l'accueil du groupe, modifiable par tout membre ; nul : mot par défaut de l'app.
+  mot       String?  @db.VarChar(20)
   creeLe    DateTime @default(now()) @db.Timestamptz(3)
   modifieLe DateTime @updatedAt @db.Timestamptz(3)
 
@@ -133,6 +135,10 @@ model Membre {
   partiLe              DateTime?  @db.Timestamptz(3)
   /// « Couper les notifications de ce groupe » (T11.0) : réglage propre à ce membre.
   notificationsCoupees Boolean    @default(false)
+  /// Dernière lecture de la messagerie : les messages des autres arrivés ensuite sont non lus.
+  messagesVusLe        DateTime   @default(now()) @db.Timestamptz(3)
+  /// Dernière visite de la galerie : les photos des autres ajoutées ensuite sont nouvelles.
+  photosVuesLe         DateTime   @default(now()) @db.Timestamptz(3)
 
   groupe      Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
   utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)

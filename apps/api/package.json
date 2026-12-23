@@ -12,7 +12,8 @@
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "postinstall": "prisma generate",
     "db:migrer": "prisma migrate deploy",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "db:voyages": "tsx --env-file-if-exists=.env prisma/voyages.ts"
   },
   "dependencies": {
     "@allonzy/shared": "*",

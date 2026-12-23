@@ -7,10 +7,12 @@ import {
 } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { ErreurClientApi } from '../api';
-import { Bouton, ChampSaisie, Ecran, Texte } from '../composants';
-import { jourAffiche, versHeure, versJour } from '../dates';
+import { Bouton, ChampSaisie, Ecran, EnTeteFormulaire, Texte } from '../composants';
+import { DATE_SAISIE_MAX, jourLong, versHeure, versJour } from '../dates';
+import { theme } from '../theme';
 
 type Champ = keyof CreationActivite;
 type Erreurs = Partial<Record<Champ | 'general', string>>;
@@ -43,8 +45,8 @@ export interface FormulaireActiviteProps {
 
 /**
  * Formulaire d'une activité du calendrier commun (T08.1) : titre, date (JJ/MM/AAAA) et heure
- * (HH:MM) obligatoires, lieu et description facultatifs. Sert aussi à la modification (T08.3). Revient à l'écran précédent une fois
- * enregistrée.
+ * (HH:MM) obligatoires, lieu et description facultatifs. Sert aussi à la
+ * modification (T08.3). Revient à l'écran précédent une fois enregistrée.
  */
 export function FormulaireActivite({
   envoyer,
@@ -54,7 +56,7 @@ export function FormulaireActivite({
 }: FormulaireActiviteProps) {
   const router = useRouter();
   const [titre, setTitre] = useState(initiale?.titre ?? '');
-  const [date, setDate] = useState(initiale?.date ? jourAffiche(initiale.date) : '');
+  const [date, setDate] = useState(initiale?.date ? jourLong(initiale.date) : '');
   const [heure, setHeure] = useState(initiale?.heure ?? '');
   const [lieu, setLieu] = useState(initiale?.lieu ?? '');
   const [description, setDescription] = useState(initiale?.description ?? '');
@@ -97,15 +99,14 @@ export function FormulaireActivite({
   }
 
   return (
-    <Ecran>
-      <Bouton
-        libelle="‹ Agenda"
-        variante="contour"
-        onPress={() => {
+    <Ecran ecart="e14">
+      <EnTeteFormulaire
+        titre={titreEcran}
+        retour="Retour à l’agenda"
+        onRetour={() => {
           router.back();
         }}
       />
-      <Texte variante="titreEcran">{titreEcran}</Texte>
       <ChampSaisie
         libelle="Titre"
         value={titre}
@@ -114,24 +115,28 @@ export function FormulaireActivite({
         erreur={erreurs.titre}
         maxLength={TITRE_ACTIVITE_MAX}
       />
-      <ChampSaisie
-        libelle="Date"
-        value={date}
-        onChangeText={setDate}
-        placeholder="JJ/MM/AAAA"
-        erreur={erreurs.date}
-        keyboardType="numbers-and-punctuation"
-        maxLength={10}
-      />
-      <ChampSaisie
-        libelle="Heure"
-        value={heure}
-        onChangeText={setHeure}
-        placeholder="HH:MM"
-        erreur={erreurs.heure}
-        keyboardType="numbers-and-punctuation"
-        maxLength={5}
-      />
+      <View style={{ flexDirection: 'row', gap: theme.espacements.e10 }}>
+        <ChampSaisie
+          libelle="Date"
+          value={date}
+          onChangeText={setDate}
+          placeholder="JJ/MM/AAAA"
+          erreur={erreurs.date}
+          keyboardType="numbers-and-punctuation"
+          maxLength={DATE_SAISIE_MAX}
+          style={{ flex: 1 }}
+        />
+        <ChampSaisie
+          libelle="Heure"
+          value={heure}
+          onChangeText={setHeure}
+          placeholder="HH:MM"
+          erreur={erreurs.heure}
+          keyboardType="numbers-and-punctuation"
+          maxLength={5}
+          style={{ flex: 1 }}
+        />
+      </View>
       <ChampSaisie
         libelle="Lieu (facultatif)"
         value={lieu}
@@ -154,7 +159,9 @@ export function FormulaireActivite({
       ) : null}
       <Bouton
         libelle={libelleBouton}
+        taille="grand"
         chargement={envoi}
+        style={{ marginTop: 'auto' }}
         onPress={() => {
           void valider();
         }}

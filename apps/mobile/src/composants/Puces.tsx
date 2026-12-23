@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 
-import { useTheme } from '../theme';
+import { theme } from '../theme';
+import type { NomCouleur } from '../theme';
 import { Texte } from './Texte';
 
 export interface PucesProps<T extends string> {
@@ -11,28 +12,32 @@ export interface PucesProps<T extends string> {
   onBasculer?: (valeur: T) => void;
 }
 
+/** Suite de couleurs des puces de la maquette (centres d'intérêt du profil). */
+const COULEURS: readonly NomCouleur[] = ['lilas', 'rose', 'menthe', 'jaune'];
+
 /**
- * Puces à choix multiple (ex. centres d'intérêts). Puce choisie pleine (primaire), puce libre
- * entourée ; rayon `petit`, comme le veut docs/design/identite.md.
+ * Puces à choix multiple (ex. centres d'intérêt). Affichées seules, chacune prend sa couleur ; à
+ * cocher, la puce choisie est à l'encre et les autres en pierre.
  */
 export function Puces<T extends string>({ options, selection, onBasculer }: PucesProps<T>) {
-  const theme = useTheme();
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.espacements.s }}>
-      {options.map((option) => {
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.espacements.e8 }}>
+      {options.map((option, i) => {
         const choisie = selection.includes(option.valeur);
+        const fond = onBasculer
+          ? choisie
+            ? 'encre'
+            : 'pierre'
+          : (COULEURS[i % COULEURS.length] ?? 'lilas');
         const style = {
-          minHeight: onBasculer ? theme.tailles.zoneTactile : undefined,
+          minHeight: onBasculer ? theme.tailles.zoneTactile : theme.tailles.puce,
           justifyContent: 'center' as const,
-          paddingHorizontal: theme.espacements.m,
-          paddingVertical: theme.espacements.xs,
-          borderRadius: theme.rayons.petit,
-          borderWidth: theme.tailles.traitFin,
-          borderColor: choisie ? theme.couleurs.primaire : theme.couleurs.bordureChamp,
-          backgroundColor: choisie ? theme.couleurs.primaire : theme.couleurs.surface,
+          paddingHorizontal: theme.espacements.e14,
+          borderRadius: theme.rayons.onglet,
+          backgroundColor: theme.couleurs[fond],
         };
         const libelle = (
-          <Texte variante="legende" couleur={choisie ? 'surPrimaire' : 'texte'}>
+          <Texte variante="texteMoyen" couleur={onBasculer && choisie ? 'blanc' : 'encre'}>
             {option.libelle}
           </Texte>
         );

@@ -1,4 +1,4 @@
-Décidé par l'agent (pilote auto)
+Décidé par l'agent (pilote auto) — remplacée par `2026-12-23-direction-artistique.md`
 
 # Identité visuelle : une seule piste, « Ciel et sentier »
 

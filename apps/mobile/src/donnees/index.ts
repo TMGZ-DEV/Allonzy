@@ -6,6 +6,10 @@ export { FournisseurDonnees, suivrePremierPlan } from './FournisseurDonnees';
 export {
   ajouterMessageAuCache,
   useAccepterConditions,
+  useAccueil,
+  useChangerMot,
+  useGroupe,
+  useMarquerVu,
   useAccepterInvitation,
   useAjouterMembre,
   useQuitterGroupe,

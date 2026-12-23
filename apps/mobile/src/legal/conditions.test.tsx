@@ -58,13 +58,14 @@ describe('lecture des conditions', () => {
     for (const { titre } of CONDITIONS_UTILISATION.sections) {
       expect(screen.getByRole('header', { name: titre })).toBeTruthy();
     }
-    await fireEvent.press(screen.getByRole('link', { name: 'Retour' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Retour' }));
     expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
   });
 
   it('s’ouvrent depuis « Mon profil »', async () => {
     await seConnecter('Mes groupes');
-    await fireEvent.press(screen.getByText('Mon profil'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
+    await fireEvent.press(await screen.findByText('Textes légaux'));
     await fireEvent.press(await screen.findByText('Conditions d’utilisation'));
     expect(await screen.findByRole('header', { name: 'Résiliation' })).toBeTruthy();
     expect(screen).toHavePathname('/conditions');

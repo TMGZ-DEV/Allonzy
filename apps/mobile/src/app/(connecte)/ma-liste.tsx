@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 
-import { Bouton, Ecran, EtatVide, Texte } from '../../composants';
+import { Ecran, EnTetePage, EtatVide, Retour } from '../../composants';
 import {
   EtatRequete,
   useAjouterElementPersonnel,
@@ -24,14 +24,13 @@ export default function EcranListePersonnelle() {
   const rafraichir = useTirerPourRafraichir(liste.refetch);
   return (
     <Ecran rafraichir={rafraichir}>
-      <Bouton
-        libelle="‹ Retour"
-        variante="contour"
+      <Retour
+        libelle="Retour"
         onPress={() => {
           router.back();
         }}
       />
-      <Texte variante="titreEcran">Ma liste personnelle</Texte>
+      <EnTetePage titre="Ma liste" />
       <EtatRequete requete={liste}>
         {({ elements }) => (
           <>

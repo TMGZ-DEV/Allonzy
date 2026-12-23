@@ -2,7 +2,7 @@ import type { SectionPolitique } from '@allonzy/shared';
 import { View } from 'react-native';
 
 import { Texte } from '../composants';
-import { useTheme } from '../theme';
+import { theme } from '../theme';
 
 export interface TexteLegalProps {
   titre: string;
@@ -14,15 +14,16 @@ export interface TexteLegalProps {
  * ou conditions d'utilisation (T15.8). À placer dans un `Ecran`.
  */
 export function TexteLegal({ titre, document: { misAJourLe, sections } }: TexteLegalProps) {
-  const theme = useTheme();
   return (
     <>
-      <Texte variante="titreEcran">{titre}</Texte>
-      <Texte variante="legende" couleur="texteSecondaire">
+      <Texte variante="titreMessages" accessibilityRole="header">
+        {titre}
+      </Texte>
+      <Texte variante="detail" couleur="texteSecondaire">
         Mise à jour le {misAJourLe.split('-').reverse().join('/')}
       </Texte>
       {sections.map(({ titre: titreSection, paragraphes }) => (
-        <View key={titreSection} style={{ gap: theme.espacements.s }}>
+        <View key={titreSection} style={{ gap: theme.espacements.e8 }}>
           <Texte variante="titreSection" accessibilityRole="header">
             {titreSection}
           </Texte>

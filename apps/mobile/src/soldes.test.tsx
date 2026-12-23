@@ -44,27 +44,33 @@ beforeEach(async () => {
 const montant = (signe: '+' | '-', valeur: string) =>
   new RegExp(`^${signe === '+' ? '\\+' : '[-−]'}${valeur}\\s€$`);
 
+/** Segment « Dépenses » de l'écran ; l'onglet du bas porte le même nom. */
+async function ouvrirVueDepenses() {
+  const [segment] = screen.getAllByRole('tab', { name: 'Dépenses' });
+  if (segment) await fireEvent.press(segment);
+}
+
 describe('Soldes du groupe', () => {
   it('montre tout le monde à 0 €, puis les soldes à jour après une nouvelle dépense', async () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
     await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
     expect(await screen.findByText(/^Tout le monde est à 0,00\s€\.$/)).toBeTruthy();
     expect(screen.getByText('Comptes soldés')).toBeTruthy();
-    expect(screen.getByText('Toi')).toBeTruthy();
+    expect(screen.getAllByText('Toi')).not.toHaveLength(0);
 
-    await fireEvent.press(screen.getByRole('tab', { name: 'Dépenses' }));
+    await ouvrirVueDepenses();
     await fireEvent.press(await screen.findByText('Ajouter une dépense'));
     await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Taxi');
-    await fireEvent.changeText(screen.getByLabelText('Montant'), '10');
-    expect(await screen.findByText('Payé par : lea')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+    await fireEvent.changeText(screen.getByLabelText('Montant (€)'), '10');
+    expect(await screen.findByRole('radio', { name: 'Toi', checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByText('Ajouter la dépense'));
     expect(await screen.findByText('Taxi')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Soldes' }));
     // 10 € / 3 = 3,34 (lea, arrivée la première) + 3,33 + 3,33 ; lea a payé.
     expect(await screen.findByText(montant('+', '6,66'))).toBeTruthy();
     expect(screen.getAllByText(montant('-', '3,33'))).toHaveLength(2);
-    expect(screen.getByText('Toi')).toBeTruthy();
+    expect(screen.getAllByText('Toi')).not.toHaveLength(0);
     expect(screen.getByText('sam')).toBeTruthy();
     expect(screen.getAllByText('doit rembourser')).toHaveLength(2);
   });
@@ -109,10 +115,12 @@ describe('Remboursements', () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
     await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
 
-    expect(await screen.findByText(/^sam doit 26,01\s€ à tom$/)).toBeTruthy();
-    expect(screen.getByText(/^zoe doit 22,50\s€ à tom$/)).toBeTruthy();
+    // Les remboursements des autres tiennent en une phrase.
+    expect(
+      await screen.findByText(/^sam doit 26,01\s€ à tom · zoe doit 22,50\s€ à tom$/),
+    ).toBeTruthy();
     expect(screen.getByText(/^Tu dois 15,50\s€ à tom$/)).toBeTruthy();
-    expect(screen.getAllByText('tom a quitté le groupe')).toHaveLength(3);
+    expect(screen.getAllByText('tom a quitté le groupe')).toHaveLength(1);
   });
 
   it('suit les nouvelles dépenses et annonce des comptes soldés', async () => {
@@ -122,12 +130,12 @@ describe('Remboursements', () => {
       await screen.findByText('Aucun remboursement à faire : les comptes sont soldés.'),
     ).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('tab', { name: 'Dépenses' }));
+    await ouvrirVueDepenses();
     await fireEvent.press(await screen.findByText('Ajouter une dépense'));
     await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Taxi');
-    await fireEvent.changeText(screen.getByLabelText('Montant'), '10');
-    expect(await screen.findByText('Payé par : lea')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+    await fireEvent.changeText(screen.getByLabelText('Montant (€)'), '10');
+    expect(await screen.findByRole('radio', { name: 'Toi', checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByText('Ajouter la dépense'));
     expect(await screen.findByText('Taxi')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Soldes' }));
@@ -159,10 +167,8 @@ describe('Remboursement effectué', () => {
     expect(screen.queryByText('Comptes soldés')).toBeNull();
 
     await fireEvent.press(screen.getByText('Marquer comme remboursé'));
-    expect(
-      screen.getByText(/^Marquer ce remboursement de 10,00\s€ comme effectué \?$/),
-    ).toBeTruthy();
-    await fireEvent.press(screen.getByText('Oui, c’est remboursé'));
+    expect(screen.getByText(/^Marquer 10,00\s€ comme remboursés \?$/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('C’est remboursé'));
 
     expect(await screen.findByText(montant('+', '5,00'))).toBeTruthy();
     expect(api.remboursementsRecus).toEqual([
@@ -187,7 +193,7 @@ describe('Remboursement effectué', () => {
     // Le bénéficiaire aussi peut marquer le remboursement.
     expect(await screen.findByText(/^sam te doit 7,00\s€$/)).toBeTruthy();
     await fireEvent.press(screen.getByText('Marquer comme remboursé'));
-    await fireEvent.press(screen.getByText('Oui, c’est remboursé'));
+    await fireEvent.press(screen.getByText('C’est remboursé'));
 
     expect(await screen.findByText('Comptes soldés')).toBeTruthy();
     expect(screen.getByText('Aucun remboursement à faire : les comptes sont soldés.')).toBeTruthy();
@@ -202,7 +208,7 @@ describe('Remboursement effectué', () => {
     await fireEvent.press(await screen.findByRole('tab', { name: 'Soldes' }));
     await fireEvent.press(await screen.findByText('Marquer comme remboursé'));
     const lectures = api.fetch.mock.calls.length;
-    await fireEvent.press(screen.getByText('Oui, c’est remboursé'));
+    await fireEvent.press(screen.getByText('C’est remboursé'));
 
     expect(await screen.findByText('Ce remboursement dépasse ce qui reste à payer.')).toBeTruthy();
     expect(api.remboursementsRecus).toEqual([]);

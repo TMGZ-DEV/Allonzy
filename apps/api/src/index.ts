@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 
 import { Router } from 'express';
 
+import { routesAccueil } from './accueil/routes';
+import { ServiceAccueil } from './accueil/service';
 import { creerApplication } from './application';
 import { creerRevocateurApple, VerificateurApple } from './auth/apple';
 import { VerificateurGoogle } from './auth/google';
@@ -57,6 +59,7 @@ import {
   fermerConnexions,
   retirerDuGroupe,
   type ServeurTempsReel,
+  signalerAccueilModifie,
   signalerAjout,
   signalerGalerieModifiee,
   signalerListeModifiee,
@@ -203,6 +206,17 @@ try {
         },
       });
       api.use(routesMessages(messages, prisma, jetonsAcces));
+      const accueil = new ServiceAccueil(prisma, {
+        surMotModifie: (groupeId) => {
+          // Le mot est déjà enregistré : même règle que pour un nouveau message.
+          try {
+            if (tempsReel.io) signalerAccueilModifie(tempsReel.io, groupeId);
+          } catch (err) {
+            logger.error({ err, groupeId }, 'diffusion du mot du groupe en échec');
+          }
+        },
+      });
+      api.use(routesAccueil(accueil, prisma, jetonsAcces));
       api.use(routesPropositions(new ServicePropositions(prisma), prisma, jetonsAcces));
       api.use(routesCalendrier(new ServiceCalendrier(prisma), prisma, jetonsAcces));
       const carte = new ServiceCarte(prisma, new GeocodeurNominatim());

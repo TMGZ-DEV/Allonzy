@@ -3,15 +3,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Share } from 'react-native';
 
-import { Bouton, Carte, ChampSaisie, Ecran, Texte } from '../../../composants';
+import { Bouton, Carte, ChampSaisie, Ecran, EnTeteFormulaire, Texte } from '../../../composants';
+import { jourInstant } from '../../../dates';
 import { messageErreur, useAjouterMembre, useGenererInvitation } from '../../../donnees';
-
-/** « 2026-12-26T18:00:00.000Z » → « 26/12/2026 » (jour local). */
-function jourLocal(instant: string): string {
-  const date = new Date(instant);
-  const deux = (n: number) => String(n).padStart(2, '0');
-  return `${deux(date.getDate())}/${deux(date.getMonth() + 1)}/${String(date.getFullYear())}`;
-}
 
 /**
  * Inviter des membres (administrateur) : par lien, valable 7 jours et régénérable (l'ancien
@@ -22,15 +16,14 @@ export default function Inviter() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   return (
-    <Ecran>
-      <Bouton
-        libelle="‹ Retour"
-        variante="contour"
-        onPress={() => {
+    <Ecran ecart="e14">
+      <EnTeteFormulaire
+        titre="Inviter des membres"
+        retour="Retour au groupe"
+        onRetour={() => {
           router.back();
         }}
       />
-      <Texte variante="titreEcran">Inviter des membres</Texte>
       <ParLien groupeId={id} />
       <ParPseudo groupeId={id} />
     </Ecran>
@@ -52,17 +45,21 @@ function ParLien({ groupeId }: { groupeId: string }) {
   }
 
   return (
-    <Carte>
-      <Texte variante="titreSection">Par lien</Texte>
-      <Texte variante="legende" couleur="texteSecondaire">
+    <Carte couleur="jaune">
+      <Texte variante="titreActivite" accessibilityRole="header">
+        Par lien
+      </Texte>
+      <Texte variante="resume" couleur="texteSurCouleur">
         Toute personne qui ouvre le lien rejoint le groupe, après avoir créé son compte si besoin.
         Le lien vaut 7 jours ; en créer un nouveau désactive l’ancien.
       </Texte>
       {invitation ? (
         <>
-          <Texte selectable>{invitation.lien}</Texte>
-          <Texte variante="legende" couleur="texteSecondaire">
-            Valable jusqu’au {jourLocal(invitation.expireLe)}
+          <Texte variante="corpsFort" selectable>
+            {invitation.lien}
+          </Texte>
+          <Texte variante="detail" couleur="texteSurCouleur">
+            Valable jusqu’au {jourInstant(invitation.expireLe)}
           </Texte>
           <Bouton
             libelle="Partager le lien"
@@ -76,14 +73,14 @@ function ParLien({ groupeId }: { groupeId: string }) {
       ) : null}
       <Bouton
         libelle={invitation ? 'Créer un nouveau lien' : 'Créer un lien'}
-        variante={invitation ? 'contour' : 'primaire'}
+        variante={invitation ? 'clair' : 'primaire'}
         chargement={isPending}
         onPress={() => {
           void creerLien();
         }}
       />
       {erreur ? (
-        <Texte variante="legende" couleur="erreur">
+        <Texte variante="detail" couleur="erreur">
           {erreur}
         </Texte>
       ) : null}
@@ -116,7 +113,9 @@ function ParPseudo({ groupeId }: { groupeId: string }) {
 
   return (
     <Carte>
-      <Texte variante="titreSection">Par pseudo</Texte>
+      <Texte variante="titreActivite" accessibilityRole="header">
+        Par pseudo
+      </Texte>
       <ChampSaisie
         libelle="Pseudo"
         value={pseudo}
@@ -135,7 +134,7 @@ function ParPseudo({ groupeId }: { groupeId: string }) {
         }}
       />
       {ajoute ? (
-        <Texte variante="legende" couleur="succes">
+        <Texte variante="detail" couleur="succes">
           {ajoute} fait maintenant partie du groupe.
         </Texte>
       ) : null}

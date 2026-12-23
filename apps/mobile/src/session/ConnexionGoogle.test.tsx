@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Platform } from 'react-native';
 
 import { type ApiSimulee, simulerApi } from '../test/apiSimulee';
+import { ConnexionGoogle } from './ConnexionGoogle';
 
 jest.mock('expo-secure-store', () => {
   const valeurs = new Map<string, string>();
@@ -62,7 +63,13 @@ jest.mock('expo-auth-session', () => ({
 
 jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: () => ({ type: 'failed' }) }));
 
-const routes = path.join(__dirname, '..', 'app');
+// La maquette dessine Apple et Google sans les brancher (#205) : le vrai bouton prend ici la place
+// de l'écran de bienvenue, dans les vraies routes.
+const dossier = path.join(__dirname, '..', 'app');
+const routes = {
+  appDir: dossier,
+  overrides: { '(public)/bienvenue': () => <ConnexionGoogle /> },
+};
 let api: ApiSimulee;
 
 beforeEach(() => {
@@ -122,26 +129,7 @@ describe('Continuer avec Google', () => {
   });
 });
 
-describe('Accueil sans session', () => {
-  it('montre Google avant le lien « Continuer avec un e-mail »', async () => {
-    await renderRouter(routes, { initialUrl: '/' });
-
-    await screen.findByRole('button', { name: 'Continuer avec Google' });
-    const arbre = JSON.stringify(screen.toJSON());
-    expect(arbre.indexOf('Continuer avec Google')).toBeLessThan(
-      arbre.indexOf('Continuer avec un e-mail'),
-    );
-  });
-
-  it('sur Android, pas de bouton Apple : Google puis le lien e-mail', async () => {
-    jest.replaceProperty(Platform, 'OS', 'android');
-    await renderRouter(routes, { initialUrl: '/' });
-
-    expect(await screen.findByText('Continuer avec Google')).toBeTruthy();
-    expect(screen.getByText('Continuer avec un e-mail')).toBeTruthy();
-    expect(screen.queryByText('Continuer avec Apple')).toBeNull();
-  });
-
+describe('Bouton Google', () => {
   it('dessine le bouton Google selon sa charte : logo, libellé Roboto Medium 14, hauteur 48', async () => {
     await renderRouter(routes, { initialUrl: '/' });
 
@@ -155,4 +143,28 @@ describe('Accueil sans session', () => {
     // Logo « G » officiel : quatre tracés aux couleurs de Google.
     expect(JSON.stringify(screen.toJSON()).match(/"RNSVGPath"/g)).toHaveLength(4);
   });
+});
+
+describe('Accueil sans session', () => {
+  it.each(['ios', 'android'] as const)(
+    'sur %s, montre Apple, Google puis l’e-mail ; Apple et Google annoncent « Bientôt disponible »',
+    async (plateforme) => {
+      jest.replaceProperty(Platform, 'OS', plateforme);
+      await renderRouter(dossier, { initialUrl: '/' });
+
+      await screen.findByRole('button', { name: 'Continuer avec Google' });
+      const arbre = JSON.stringify(screen.toJSON());
+      const places = ['Apple', 'Google', 'un e-mail'].map((m) =>
+        arbre.indexOf(`Continuer avec ${m}`),
+      );
+      expect(places[0]).toBeGreaterThan(-1);
+      expect(places).toEqual([...places].sort((x, y) => x - y));
+
+      expect(screen.queryByRole('alert')).toBeNull();
+      await fireEvent.press(screen.getByText('Continuer avec Apple'));
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Bientôt disponible/);
+      expect(api.appels()).toEqual([]);
+      expect(screen).toHavePathname('/bienvenue');
+    },
+  );
 });

@@ -3,7 +3,7 @@ import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { ErreurClientApi } from '../../api';
-import { Bouton, Chargement, Ecran, EtatErreur, Texte } from '../../composants';
+import { Bouton, Chargement, Ecran, EnTetePage, EtatErreur } from '../../composants';
 import { messageErreur, useAccepterInvitation } from '../../donnees';
 import { invitationEnAttente } from '../../invitation/attente';
 import { useSession } from '../../session/session';
@@ -105,11 +105,11 @@ function Refus({
   const router = useRouter();
   return (
     <Ecran>
-      <Texte variante="titreEcran">Invitation</Texte>
+      <EnTetePage titre="Invitation" />
       <EtatErreur message={message} onReessayer={onReessayer} />
       <Bouton
         libelle="Aller à mes groupes"
-        variante="contour"
+        variante="neutre"
         onPress={() => {
           // Quitter abandonne l'invitation : sinon la partie connectée y ramènerait aussitôt.
           void invitationEnAttente

@@ -103,7 +103,7 @@ describe('photo dans la messagerie (T03.5)', () => {
   it('envoie une photo HEIC réduite en JPEG et l’affiche en aperçu', async () => {
     mockSelection = { canceled: false, assets: [image()] };
     await ouvrir();
-    await fireEvent.press(screen.getByText('Photo'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Photo' }));
 
     await waitFor(() => {
       expect(api.messages.get(GROUPE)?.[0]?.photo?.id).toBe('photo-1');
@@ -171,7 +171,7 @@ describe('photo dans la messagerie (T03.5)', () => {
       assets: [image({ uri: 'file:///doc.gif', fileName: 'doc.gif', mimeType: 'image/gif' })],
     };
     await ouvrir();
-    await fireEvent.press(screen.getByText('Photo'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Photo' }));
 
     expect(
       await screen.findByText('Photo refusée : format non accepté (JPG, PNG ou HEIC seulement).'),
@@ -183,7 +183,7 @@ describe('photo dans la messagerie (T03.5)', () => {
   it('refuse une photo de plus de 10 Mo avec un message clair', async () => {
     mockSelection = { canceled: false, assets: [image({ fileSize: 11 * 1024 * 1024 })] };
     await ouvrir();
-    await fireEvent.press(screen.getByText('Photo'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Photo' }));
 
     expect(await screen.findByText('Photo refusée : photo de plus de 10 Mo.')).toBeTruthy();
     expect(api.depotsPhotos).toEqual([]);
@@ -193,10 +193,10 @@ describe('photo dans la messagerie (T03.5)', () => {
     mockIllisible = true;
     mockSelection = { canceled: false, assets: [image()] };
     await ouvrir();
-    await fireEvent.press(screen.getByText('Photo'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Photo' }));
 
-    const refus = await screen.findByText('Non envoyé : photo illisible. · Retirer');
-    await fireEvent.press(refus);
+    expect(await screen.findByText('Non envoyé : photo illisible. ·')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Retirer'));
     await waitFor(() => {
       expect(screen.queryByTestId('photo-message')).toBeNull();
     });
@@ -207,8 +207,8 @@ describe('photo dans la messagerie (T03.5)', () => {
     api.messagerieEnPanne = true;
     mockSelection = { canceled: false, assets: [image()] };
     await ouvrir();
-    await fireEvent.press(screen.getByText('Photo'));
-    const reessayer = await screen.findByText('Non envoyé · Réessayer');
+    await fireEvent.press(screen.getByRole('button', { name: 'Photo' }));
+    const reessayer = await screen.findByText('Réessayer');
     expect(api.depotsPhotos).toHaveLength(2);
 
     api.messagerieEnPanne = false;

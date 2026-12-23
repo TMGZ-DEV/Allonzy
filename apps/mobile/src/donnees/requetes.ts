@@ -1,4 +1,5 @@
 import {
+  type AccueilGroupe,
   ajouterMessage,
   CODE_REVOCATION_APPLE_REQUISE,
   type AjoutDisponibilite,
@@ -11,6 +12,7 @@ import {
   type CreationProposition,
   type EnvoiMessage,
   type EnvoiPhotoGalerie,
+  type Groupe,
   MINIATURE_TAILLE_MAX,
   PHOTO_TAILLE_MAX,
   type ListeCommune,
@@ -21,6 +23,7 @@ import {
   remplacerMessage,
   retirerMessage,
   type VoteSondage,
+  type VuGroupe,
   type ModificationActivite,
   type ModificationDepense,
   type ModificationCentresInteret,
@@ -169,6 +172,53 @@ export function useAccepterInvitation() {
 export function useGenererInvitation(groupeId: string) {
   const { client: api } = useSession();
   return useMutation({ mutationFn: () => api.genererInvitation(groupeId) });
+}
+
+/** Un groupe de l'utilisateur, pris dans « Mes groupes » ; absent tant que la liste n'est pas lue. */
+export function useGroupe(groupeId: string): Groupe | undefined {
+  return useMesGroupes().data?.find((g) => g.id === groupeId);
+}
+
+/** Résumé de l'accueil du groupe : mot manuscrit, messages non lus, nombre de photos. */
+export function useAccueil(groupeId: string) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.groupes.accueil(groupeId),
+    queryFn: () => api.accueil(groupeId),
+  });
+}
+
+/**
+ * Marque les messages ou les photos comme vus. L'accueil en cache retombe à zéro aussitôt ; un
+ * échec est sans suite : le compteur reste, et la prochaine visite le remettra à zéro.
+ */
+export function useMarquerVu(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (quoi: VuGroupe['quoi']) => api.marquerVu(groupeId, { quoi }),
+    onSuccess: (_reponse, quoi) => {
+      client.setQueryData<AccueilGroupe>(cles.groupes.accueil(groupeId), (accueil) =>
+        accueil
+          ? { ...accueil, [quoi === 'messages' ? 'messagesNonLus' : 'nouvellesPhotos']: 0 }
+          : accueil,
+      );
+      // Une relecture partie avant ce « vu » ramènerait l'ancien compteur : elle est refaite.
+      void client.invalidateQueries({ queryKey: cles.groupes.accueil(groupeId) });
+    },
+  });
+}
+
+/** Mot manuscrit du groupe, modifiable par tous ses membres ; les autres le reçoivent en direct. */
+export function useChangerMot(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (mot: string) => api.changerMot(groupeId, { mot }),
+    onSuccess: (accueil) => {
+      client.setQueryData(cles.groupes.accueil(groupeId), accueil);
+    },
+  });
 }
 
 /** Membres actifs du groupe, l'administrateur en tête. */

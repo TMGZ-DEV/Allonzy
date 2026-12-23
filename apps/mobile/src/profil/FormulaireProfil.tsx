@@ -1,8 +1,8 @@
 import { BIO_MAX, type CreationProfil, PRENOM_MAX, schemaCreationProfil } from '@allonzy/shared';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { ErreurClientApi } from '../api';
-import { Avatar, Bouton, ChampSaisie, Texte } from '../composants';
+import { Bouton, ChampSaisie, Texte } from '../composants';
 
 type Champ = keyof CreationProfil;
 type Erreurs = Partial<Record<Champ | 'general', string>>;
@@ -13,13 +13,15 @@ interface Props {
   libelleEnvoi: string;
   /** Envoie le profil validé ; une erreur de l'API s'affiche sous le champ ou le formulaire. */
   envoyer: (profil: CreationProfil) => Promise<void>;
+  /** Réglages envoyés avec le profil, placés avant le bouton (centres d'intérêt). */
+  children?: ReactNode;
 }
 
 /**
  * Pseudo obligatoire, prénom et bio facultatifs, validés par le schéma partagé avant l'envoi :
  * le même formulaire sert à la création (T01.1) et à la modification (T01.6) du profil.
  */
-export function FormulaireProfil({ valeursInitiales, libelleEnvoi, envoyer }: Props) {
+export function FormulaireProfil({ valeursInitiales, libelleEnvoi, envoyer, children }: Props) {
   const [valeurs, setValeurs] = useState(valeursInitiales);
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [envoi, setEnvoi] = useState(false);
@@ -59,8 +61,6 @@ export function FormulaireProfil({ valeursInitiales, libelleEnvoi, envoyer }: Pr
 
   return (
     <>
-      {/* Pas de photo de profil : l'avatar affiche les initiales du pseudo. */}
-      {valeurs.pseudo.trim() ? <Avatar nom={valeurs.pseudo.trim()} /> : null}
       <ChampSaisie
         libelle="Pseudo"
         value={valeurs.pseudo}
@@ -90,6 +90,7 @@ export function FormulaireProfil({ valeursInitiales, libelleEnvoi, envoyer }: Pr
         maxLength={BIO_MAX}
         multiline
       />
+      {children}
       {erreurs.general ? (
         <Texte couleur="erreur" accessibilityRole="alert">
           {erreurs.general}
@@ -97,6 +98,7 @@ export function FormulaireProfil({ valeursInitiales, libelleEnvoi, envoyer }: Pr
       ) : null}
       <Bouton
         libelle={libelleEnvoi}
+        taille="grand"
         chargement={envoi}
         onPress={() => {
           void valider();

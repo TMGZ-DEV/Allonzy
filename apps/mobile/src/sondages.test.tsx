@@ -6,6 +6,7 @@ import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testi
 import path from 'node:path';
 
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { confirmer } from './test/gestes';
 import { ServeurTempsReelSimule } from './test/serveurTempsReelSimule';
 
 const GROUPE = '00000000-0000-4000-8000-0000000000a1';
@@ -77,7 +78,7 @@ describe('sondages de la messagerie', () => {
   it('crée un sondage avec une question et des options, puis l’affiche', async () => {
     await ouvrir();
     await screen.findByText('Aucun message');
-    await fireEvent.press(screen.getByText('Sondage'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sondage' }));
 
     const publier = () => screen.getByRole('button', { name: 'Publier le sondage' });
     expect(publier().props.accessibilityState).toMatchObject({ disabled: true });
@@ -98,13 +99,12 @@ describe('sondages de la messagerie', () => {
       'Tapas',
     ]);
     expect(option(/^Tapas, 0 vote$/)).toBeTruthy();
-    expect(screen.getByText('0 vote · Touche une option pour voter')).toBeTruthy();
   });
 
   it('republie sans doublon un sondage dont la réponse s’est perdue', async () => {
     await ouvrir();
     await screen.findByText('Aucun message');
-    await fireEvent.press(screen.getByText('Sondage'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sondage' }));
     await fireEvent.changeText(screen.getByLabelText('Question'), 'On part quand ?');
     await fireEvent.changeText(screen.getByLabelText('Option 1'), 'Vendredi');
     await fireEvent.changeText(screen.getByLabelText('Option 2'), 'Samedi');
@@ -121,14 +121,14 @@ describe('sondages de la messagerie', () => {
   it('limite le sondage à 6 options et en garde au moins 2', async () => {
     await ouvrir();
     await screen.findByText('Aucun message');
-    await fireEvent.press(screen.getByText('Sondage'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sondage' }));
     expect(screen.queryByText(/^Retirer l’option/)).toBeNull();
     for (let i = 0; i < 4; i += 1) await fireEvent.press(screen.getByText('Ajouter une option'));
     expect(screen.getByLabelText('Option 6')).toBeTruthy();
     expect(screen.queryByText('Ajouter une option')).toBeNull();
     await fireEvent.press(screen.getByText('Retirer l’option 6'));
     expect(screen.queryByLabelText('Option 6')).toBeNull();
-    await fireEvent.press(screen.getByText('Annuler'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Retour aux messages' }));
     expect(await screen.findByText('Aucun message')).toBeTruthy();
     expect(api.messagesRecus).toEqual([]);
   });
@@ -143,7 +143,7 @@ describe('sondages de la messagerie', () => {
     await waitFor(() => {
       expect(option(/^Sushi, 1 vote$/).props.accessibilityState).toMatchObject({ checked: true });
     });
-    expect(screen.getByText('2 votes · Touche une autre option pour changer')).toBeTruthy();
+    expect(screen.getByText('Sushi · ton choix')).toBeTruthy();
 
     await fireEvent.press(option(/^Pizza/));
     await waitFor(() => {
@@ -179,7 +179,7 @@ describe('sondages de la messagerie', () => {
     });
 
     expect(await screen.findByRole('radio', { name: /^Sushi, 1 vote$/ })).toBeTruthy();
-    expect(screen.getByText('1 vote · Touche une option pour voter')).toBeTruthy();
+    expect(screen.queryByText(/ton choix$/)).toBeNull();
   });
 
   it('appui long sur une option de son sondage : le retire après confirmation (T03.3)', async () => {
@@ -189,7 +189,7 @@ describe('sondages de la messagerie', () => {
     await screen.findByText('On mange où ?');
 
     await fireEvent(option(/^Pizza/), 'longPress');
-    await fireEvent.press(screen.getByText('Oui, supprimer'));
+    await confirmer('Supprimer');
 
     await waitFor(() => {
       expect(screen.queryByText('On mange où ?')).toBeNull();

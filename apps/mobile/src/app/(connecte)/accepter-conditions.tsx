@@ -41,6 +41,7 @@ export default function AccepterConditions() {
       ) : null}
       <Bouton
         libelle="J’accepte les conditions"
+        taille="grand"
         chargement={isPending}
         onPress={() => {
           setErreur(null);
@@ -61,7 +62,8 @@ export default function AccepterConditions() {
       />
       <Bouton
         libelle="Refuser et se déconnecter"
-        variante="contour"
+        variante="neutre"
+        taille="grand"
         onPress={() => {
           void deconnecter();
         }}

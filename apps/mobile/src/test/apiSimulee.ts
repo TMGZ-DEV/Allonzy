@@ -1,5 +1,6 @@
 // API d'authentification simulée en mémoire pour les tests (aucun appel réseau).
 import {
+  type AccueilGroupe,
   type CreationDepense,
   type CarteGroupe,
   type TrajetsGroupe,
@@ -16,6 +17,7 @@ import {
   type Groupe,
   type MembreGroupe,
   type Message,
+  type MotGroupe,
   calculerSoldes,
   CODE_CONDITIONS_PERIMEES,
   CONDITIONS_UTILISATION,
@@ -29,6 +31,7 @@ import {
   partsEgales,
   type Profil,
   type Proposition,
+  type VuGroupe,
 } from '@allonzy/shared';
 import { jest } from '@jest/globals';
 
@@ -90,6 +93,12 @@ export interface ApiSimulee {
   membresAjoutes: [string, string][];
   /** Membres renvoyés par GET /groupes/:id/membres ; groupe absent : accès refusé (403). */
   membres: Map<string, MembreGroupe[]>;
+  /** Résumés imposés à GET /groupes/:id/accueil ; sinon : aucun mot, tout vu, photos comptées. */
+  accueils: Map<string, AccueilGroupe>;
+  /** Corps reçus par PUT /groupes/:id/vu : [groupeId, quoi]. */
+  vusRecus: [string, VuGroupe['quoi']][];
+  /** Mots reçus par PUT /groupes/:id/mot : [groupeId, mot]. */
+  motsRecus: [string, string][];
   /** Dépenses des groupes (la plus récente d'abord), réservées aux groupes de `membres`. */
   depenses: Map<string, Depense[]>;
   /** Corps reçus par POST /groupes/:id/depenses : [groupeId, corps]. */
@@ -239,6 +248,9 @@ export function simulerApi(): ApiSimulee {
   const pseudosExistants = new Set<string>();
   const membresAjoutes: ApiSimulee['membresAjoutes'] = [];
   const membres: ApiSimulee['membres'] = new Map();
+  const accueils: ApiSimulee['accueils'] = new Map();
+  const vusRecus: ApiSimulee['vusRecus'] = [];
+  const motsRecus: ApiSimulee['motsRecus'] = [];
   const membresRetires: ApiSimulee['membresRetires'] = [];
   const transfertsAdmin: ApiSimulee['transfertsAdmin'] = [];
   const departs: string[] = [];
@@ -1196,6 +1208,37 @@ export function simulerApi(): ApiSimulee {
           );
           return Promise.resolve(reponse(204));
         }
+        const resume = /^\/groupes\/([^/]+)\/(accueil|vu|mot)$/.exec(chemin);
+        if (resume) {
+          if (!accesValides.has(auth.replace('Bearer ', ''))) {
+            return Promise.resolve(erreur(401, 'NON_AUTHENTIFIE', 'Authentification requise.'));
+          }
+          const groupeId = resume[1] ?? '';
+          if (!membres.has(groupeId)) {
+            return Promise.resolve(erreur(403, 'ACCES_REFUSE', 'Tu n’as pas accès à ce groupe.'));
+          }
+          const accueil = accueils.get(groupeId) ?? {
+            mot: null,
+            messagesNonLus: 0,
+            photos: photosGalerie.get(groupeId)?.length ?? 0,
+            nouvellesPhotos: 0,
+          };
+          if (resume[2] === 'accueil') return Promise.resolve(reponse(200, accueil));
+          if (resume[2] === 'vu') {
+            const { quoi } = JSON.parse(init?.body as string) as VuGroupe;
+            vusRecus.push([groupeId, quoi]);
+            accueils.set(groupeId, {
+              ...accueil,
+              [quoi === 'messages' ? 'messagesNonLus' : 'nouvellesPhotos']: 0,
+            });
+            return Promise.resolve(reponse(204));
+          }
+          const { mot } = JSON.parse(init?.body as string) as MotGroupe;
+          motsRecus.push([groupeId, mot]);
+          const change = { ...accueil, mot: mot.trim() || null };
+          accueils.set(groupeId, change);
+          return Promise.resolve(reponse(200, change));
+        }
         const depart = /^\/groupes\/([^/]+)\/quitter$/.exec(chemin);
         if (depart && init?.method === 'POST') {
           if (!accesValides.has(auth.replace('Bearer ', ''))) {
@@ -1348,6 +1391,9 @@ export function simulerApi(): ApiSimulee {
     comptes,
     appareils,
     notificationsCoupees,
+    accueils,
+    vusRecus,
+    motsRecus,
     jetonsValides,
     accesValides,
     get profil() {

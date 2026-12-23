@@ -17,7 +17,12 @@ const ContexteTempsReel = createContext<ConnexionTempsReel | null>(null);
 
 /** Mises à jour du cache des requêtes déclenchées par le temps réel. */
 export function rappelsCache(cache: QueryClient): RappelsTempsReel {
+  // Mot changé, message ou photo de plus ou de moins : le résumé de l'accueil est relu.
+  const relireAccueil = (groupeId: string) => {
+    void cache.invalidateQueries({ queryKey: cles.groupes.accueil(groupeId) });
+  };
   return {
+    accueilModifie: relireAccueil,
     // Des événements ont pu être manqués : on relit les données des groupes affichées.
     resynchroniser: () => {
       void cache.invalidateQueries({ queryKey: cles.groupes.tous });
@@ -36,6 +41,7 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
     // Nouveau message : il s'ajoute à la conversation affichée, sans relecture.
     messageRecu: (message) => {
       ajouterMessageAuCache(cache, message);
+      relireAccueil(message.groupeId);
     },
     // Sondage voté : ses résultats se mettent à jour dans la conversation affichée.
     messageModifie: (message) => {
@@ -44,6 +50,7 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
     // Message retiré par son auteur : il disparaît de la conversation affichée.
     messageSupprime: (groupeId, messageId) => {
       retirerMessageDuCache(cache, groupeId, messageId);
+      relireAccueil(groupeId);
     },
     // Élément ajouté par un membre : la liste commune affichée est relue.
     listeModifiee: (groupeId) => {
@@ -54,6 +61,7 @@ export function rappelsCache(cache: QueryClient): RappelsTempsReel {
     galerieModifiee: (groupeId) => {
       void cache.invalidateQueries({ queryKey: cles.groupes.galerie(groupeId) });
       void cache.invalidateQueries({ queryKey: cles.groupes.messages(groupeId) });
+      relireAccueil(groupeId);
     },
   };
 }

@@ -4,8 +4,17 @@ import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import path from 'node:path';
 
-import { aujourdhui, aujourdhuiAffiche, jourAffiche, periodeAffichee, versJour } from './dates';
+import {
+  aujourdhui,
+  DATE_SAISIE_MAX,
+  jourCourt,
+  jourLong,
+  moisAffiche,
+  periodeAffichee,
+  versJour,
+} from './dates';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { confirmer } from './test/gestes';
 
 const SAM = '00000000-0000-4000-8000-00000000000a';
 const TOM = '00000000-0000-4000-8000-00000000000b';
@@ -64,24 +73,35 @@ describe('dates', () => {
   it('convertit les jours entre saisie et API', () => {
     expect(versJour('3/4/2027')).toBe('2027-04-03');
     expect(versJour('2027-04-03')).toBeNull();
-    expect(jourAffiche('2027-04-03')).toBe('03/04/2027');
-    expect(aujourdhuiAffiche(new Date(2027, 0, 5, 23, 30))).toBe('05/01/2027');
+    expect(jourCourt('2027-04-03')).toBe('3 avr.');
+    expect(moisAffiche('2026-08-03')).toBe('Août 2026');
+  });
+
+  it('relit les dates qu’elle affiche, quel que soit le mois', () => {
+    for (let mois = 1; mois <= 12; mois += 1) {
+      const jour = `2027-${String(mois).padStart(2, '0')}-28`;
+      expect(jourLong(jour).length).toBeLessThanOrEqual(DATE_SAISIE_MAX);
+      expect(versJour(jourLong(jour))).toBe(jour);
+    }
   });
 });
 
 describe('Dépenses du groupe', () => {
   it('crée une dépense (moi payeur, tous participants, aujourd’hui) et la montre dans la liste', async () => {
     await ouvrirFormulaire();
-    expect(screen.getByLabelText('Date').props.value).toBe(aujourdhuiAffiche());
-    expect(await screen.findByText('Payé par : lea')).toBeTruthy();
+    expect(screen.getByLabelText('Date').props.value).toBe(jourLong(aujourdhui()));
+    expect(await screen.findByRole('radio', { name: 'Toi', checked: true })).toBeTruthy();
 
     await fireEvent.changeText(screen.getByLabelText('Titre'), 'Restaurant');
-    await fireEvent.changeText(screen.getByLabelText('Montant'), '45,90');
-    await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+    await fireEvent.changeText(screen.getByLabelText('Montant (€)'), '45,90');
+    // La part de chacun suit le montant.
+    expect(screen.getAllByText(/^15,30\s€$/)).toHaveLength(3);
+    await fireEvent.press(screen.getByText('Ajouter la dépense'));
 
     expect(await screen.findByText('Restaurant')).toBeTruthy();
     expect(screen.getByLabelText(/^Coût total du voyage : 45,90/)).toBeTruthy();
-    expect(screen.getByText(`Payé par lea · ${aujourdhuiAffiche()}`)).toBeTruthy();
+    expect(screen.getByText(/^soit 15,30\s€ par personne$/)).toBeTruthy();
+    expect(screen.getByText(`Payé par Toi · ${jourCourt(aujourdhui())}`)).toBeTruthy();
     expect(api.depensesRecues).toEqual([
       [
         'groupe-1',
@@ -90,7 +110,7 @@ describe('Dépenses du groupe', () => {
           montantCentimes: 4590,
           payeurId: ID_MOI,
           participantIds: [ID_MOI, SAM, TOM],
-          date: versJour(aujourdhuiAffiche()),
+          date: aujourdhui(),
         },
       ],
     ]);
@@ -100,8 +120,8 @@ describe('Dépenses du groupe', () => {
     await ouvrirFormulaire();
     const ajouterDepense = async (titre: string, montant: string) => {
       await fireEvent.changeText(screen.getByLabelText('Titre'), titre);
-      await fireEvent.changeText(screen.getByLabelText('Montant'), montant);
-      await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+      await fireEvent.changeText(screen.getByLabelText('Montant (€)'), montant);
+      await fireEvent.press(screen.getByText('Ajouter la dépense'));
       expect(await screen.findByText(titre)).toBeTruthy();
     };
     await ajouterDepense('Train', '12,50');
@@ -116,17 +136,16 @@ describe('Dépenses du groupe', () => {
   it('change le payeur, décoche un participant et prend la date saisie', async () => {
     await ouvrirFormulaire();
     await fireEvent.changeText(screen.getByLabelText('Titre'), 'Essence');
-    await fireEvent.changeText(screen.getByLabelText('Montant'), '60');
+    await fireEvent.changeText(screen.getByLabelText('Montant (€)'), '60');
     await fireEvent.changeText(screen.getByLabelText('Date'), '02/04/2027');
-    await fireEvent.press(await screen.findByText('Payé par : lea'));
-    await fireEvent.press(screen.getByRole('button', { name: /sam/ }));
-    expect(screen.getByText('Payé par : sam')).toBeTruthy();
-    await fireEvent.press(screen.getByText('tom'));
+    await fireEvent.press(await screen.findByRole('radio', { name: 'sam' }));
+    expect(screen.getByRole('radio', { name: 'sam', checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('checkbox', { name: /tom/ }));
     expect(screen.getByRole('checkbox', { name: /tom/ }).props.accessibilityState).toMatchObject({
       checked: false,
     });
 
-    await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+    await fireEvent.press(screen.getByText('Ajouter la dépense'));
     expect(await screen.findByText('Essence')).toBeTruthy();
     expect(api.depensesRecues[0]?.[1]).toEqual({
       titre: 'Essence',
@@ -139,18 +158,18 @@ describe('Dépenses du groupe', () => {
 
   it('refuse un formulaire incomplet ou un montant invalide, sans appeler l’API', async () => {
     await ouvrirFormulaire();
-    await fireEvent.changeText(screen.getByLabelText('Montant'), '12,345');
-    for (const pseudo of ['lea', 'sam', 'tom']) {
+    await fireEvent.changeText(screen.getByLabelText('Montant (€)'), '12,345');
+    for (const pseudo of ['Toi', 'sam', 'tom']) {
       await fireEvent.press(screen.getByRole('checkbox', { name: new RegExp(pseudo) }));
     }
-    await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+    await fireEvent.press(screen.getByText('Ajouter la dépense'));
 
     expect(await screen.findByText('Donne un titre à la dépense')).toBeTruthy();
     expect(screen.getByText(/2 décimales au plus/)).toBeTruthy();
     expect(screen.getByText('Coche au moins un participant')).toBeTruthy();
 
-    await fireEvent.changeText(screen.getByLabelText('Montant'), '0');
-    await fireEvent.press(screen.getByText('Enregistrer la dépense'));
+    await fireEvent.changeText(screen.getByLabelText('Montant (€)'), '0');
+    await fireEvent.press(screen.getByText('Ajouter la dépense'));
     expect(await screen.findByText(/supérieur à zéro/)).toBeTruthy();
     expect(api.depensesRecues).toEqual([]);
   });
@@ -185,14 +204,15 @@ describe('Détail d’une dépense', () => {
     await renderRouter(routes, { initialUrl: '/groupes/groupe-1/depenses' });
     await fireEvent.press(await screen.findByText('Taxi'));
 
-    expect(await screen.findByText('Participants (3)')).toBeTruthy();
+    expect(await screen.findByText('Participants · 3')).toBeTruthy();
     expect(screen.getByText(/10,00/)).toBeTruthy();
-    expect(screen.getByText('Payé par sam · 03/04/2027')).toBeTruthy();
-    expect(screen.getByText('Toi')).toBeTruthy();
+    expect(screen.getByText('Payé par sam · 3 avr. 2027')).toBeTruthy();
+    // Le nom et l'avatar.
+    expect(screen.getAllByText('Toi')).toHaveLength(2);
     expect(screen.getByText(/3,34/)).toBeTruthy();
     expect(screen.getAllByText(/3,33/)).toHaveLength(2);
 
-    await fireEvent.press(screen.getByText('‹ Dépenses'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Dépenses' }));
     expect(await screen.findByText('Ajouter une dépense')).toBeTruthy();
   });
 
@@ -201,13 +221,13 @@ describe('Détail d’une dépense', () => {
     expect(await screen.findByText('Cette dépense n’existe pas.')).toBeTruthy();
   });
 
-  it('nomme « toi » le payeur quand c’est l’utilisateur connecté et revient à la liste sans historique', async () => {
+  it('nomme « Toi » le payeur quand c’est l’utilisateur connecté et revient à la liste sans historique', async () => {
     const [taxi] = api.depenses.get('groupe-1') ?? [];
     if (taxi) taxi.payeur = { utilisateurId: ID_MOI, pseudo: 'lea' };
     await renderRouter(routes, { initialUrl: '/depense/groupe-1/depense-taxi' });
-    expect(await screen.findByText('Payé par toi · 03/04/2027')).toBeTruthy();
+    expect(await screen.findByText('Payé par Toi · 3 avr. 2027')).toBeTruthy();
 
-    await fireEvent.press(screen.getByText('‹ Dépenses'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Dépenses' }));
     expect(await screen.findByText('Ajouter une dépense')).toBeTruthy();
   });
 
@@ -241,7 +261,7 @@ describe('Modifier ou supprimer une dépense', () => {
     const [taxi] = api.depenses.get('groupe-1') ?? [];
     if (taxi) taxi.peutModifier = false;
     await renderRouter(routes, { initialUrl: '/depense/groupe-1/depense-taxi' });
-    expect(await screen.findByText('Participants (3)')).toBeTruthy();
+    expect(await screen.findByText('Participants · 3')).toBeTruthy();
     expect(screen.queryByText('Modifier')).toBeNull();
     expect(screen.queryByText('Supprimer')).toBeNull();
   });
@@ -258,7 +278,7 @@ describe('Modifier ou supprimer une dépense', () => {
     expect(api.suppressions).toEqual([]);
 
     await fireEvent.press(screen.getByText('Supprimer'));
-    await fireEvent.press(screen.getByText('Oui, supprimer'));
+    await confirmer('Supprimer');
     expect(await screen.findByText('Aucune dépense')).toBeTruthy();
     expect(api.suppressions).toEqual(['depense-taxi']);
   });
@@ -269,7 +289,7 @@ describe('Modifier ou supprimer une dépense', () => {
     // L'administrateur a changé entre-temps : l'API refuse.
     const [taxi] = api.depenses.get('groupe-1') ?? [];
     if (taxi) taxi.peutModifier = false;
-    await fireEvent.press(screen.getByText('Oui, supprimer'));
+    await confirmer('Supprimer');
     expect(await screen.findByText('Seul l’auteur peut la modifier.')).toBeTruthy();
   });
 
@@ -278,15 +298,15 @@ describe('Modifier ou supprimer une dépense', () => {
     await fireEvent.press(await screen.findByText('Modifier'));
     expect(await screen.findByText('Modifier la dépense')).toBeTruthy();
     expect((await screen.findByLabelText('Titre')).props.value).toBe('Taxi');
-    expect(screen.getByLabelText('Montant').props.value).toBe('10,00');
-    expect(screen.getByLabelText('Date').props.value).toBe('03/04/2027');
-    expect(await screen.findByText('Payé par : sam')).toBeTruthy();
+    expect((await screen.findByLabelText('Montant (€)')).props.value).toBe('10,00');
+    expect(screen.getByLabelText('Date').props.value).toBe('3 avr. 2027');
+    expect(await screen.findByRole('radio', { name: 'sam', checked: true })).toBeTruthy();
 
-    await fireEvent.changeText(screen.getByLabelText('Montant'), '12');
-    await fireEvent.press(screen.getByText('tom'));
+    await fireEvent.changeText(screen.getByLabelText('Montant (€)'), '12');
+    await fireEvent.press(screen.getByRole('checkbox', { name: /tom/ }));
     await fireEvent.press(screen.getByText('Enregistrer les modifications'));
 
-    expect(await screen.findByText('Participants (2)')).toBeTruthy();
+    expect(await screen.findByText('Participants · 2')).toBeTruthy();
     expect(api.modificationsRecues).toEqual([
       [
         'depense-taxi',

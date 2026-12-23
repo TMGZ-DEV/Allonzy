@@ -60,7 +60,12 @@ jest.mock('expo-apple-authentication', () => {
   };
 });
 
-const routes = path.join(__dirname, '..', 'app');
+// La maquette dessine Apple et Google sans les brancher (#205) : le vrai bouton prend ici la place
+// de l'écran de bienvenue, dans les vraies routes.
+const routes = {
+  appDir: path.join(__dirname, '..', 'app'),
+  overrides: { '(public)/bienvenue': () => <ConnexionApple /> },
+};
 let api: ApiSimulee;
 
 beforeEach(() => {
@@ -149,17 +154,6 @@ describe('Continuer avec Apple', () => {
 });
 
 describe('Affichage selon la plateforme', () => {
-  it('sur iOS, l’accueil montre Apple en premier, avant le lien e-mail', async () => {
-    await renderRouter(routes, { initialUrl: '/' });
-
-    expect(await screen.findByText('Continuer avec Apple')).toBeTruthy();
-    expect(screen).toHavePathname('/bienvenue');
-    const arbre = JSON.stringify(screen.toJSON());
-    expect(arbre.indexOf('Continuer avec Apple')).toBeLessThan(
-      arbre.indexOf('Continuer avec un e-mail'),
-    );
-  });
-
   it.each(['android', 'web'] as const)('pas de bouton Apple sur %s', async (plateforme) => {
     await render(<ConnexionApple plateforme={plateforme} />);
     await waitFor(() => {

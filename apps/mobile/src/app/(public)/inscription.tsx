@@ -1,7 +1,7 @@
 import { MOT_DE_PASSE_MIN, schemaInscription } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
 
-import { Bouton, ChampSaisie, Ecran, Texte } from '../../composants';
+import { Bouton, ChampSaisie, Ecran, EnTetePage, Lien, Retour } from '../../composants';
 import { useFormulaireIdentifiants } from '../../session/formulaire';
 import { useSession } from '../../session/session';
 
@@ -17,7 +17,13 @@ export default function Inscription() {
 
   return (
     <Ecran>
-      <Texte variante="titreEcran">Inscription</Texte>
+      <Retour
+        libelle="Connexion"
+        onPress={() => {
+          router.dismissTo('/connexion');
+        }}
+      />
+      <EnTetePage titre="Inscription" />
       <ChampSaisie
         libelle="E-mail"
         value={f.email}
@@ -40,14 +46,14 @@ export default function Inscription() {
       />
       <Bouton
         libelle="Créer mon compte"
+        taille="grand"
         chargement={f.envoi}
         onPress={() => {
           void f.valider();
         }}
       />
-      <Bouton
+      <Lien
         libelle="J'ai déjà un compte"
-        variante="contour"
         onPress={() => {
           router.dismissTo('/connexion');
         }}

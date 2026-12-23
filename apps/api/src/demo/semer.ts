@@ -24,14 +24,18 @@ const HOTES_LOCAUX = ['127.0.0.1', 'localhost', '[::1]'];
 /**
  * Vérifie qu'on peut semer, sans rien supposer de la production : NODE_ENV development ou test
  * déclaré (jamais vide ni production), base sur la machine locale ou sur un hôte listé dans
- * SEED_HOTES_AUTORISES, mot de passe de démo fourni hors du dépôt (SEED_MOT_DE_PASSE).
- * Renvoie ce mot de passe.
+ * SEED_HOTES_AUTORISES.
  */
-export function verifierEnvironnementDemo(env: NodeJS.ProcessEnv): string {
+export function verifierBaseDemo(env: NodeJS.ProcessEnv): void {
   if (env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test') {
     throw new Error('Seed de démonstration réservé à NODE_ENV=development ou test.');
   }
-  const hote = URL.canParse(env.DATABASE_URL ?? '') ? new URL(env.DATABASE_URL ?? '').hostname : '';
+  const base = URL.canParse(env.DATABASE_URL ?? '') ? new URL(env.DATABASE_URL ?? '') : null;
+  // Le pilote pg préfère `?host=` à l'hôte de l'adresse : il contournerait ce contrôle.
+  if (base?.searchParams.has('host') || base?.searchParams.has('hostaddr')) {
+    throw new Error('Seed refusé : paramètre « host » interdit dans DATABASE_URL.');
+  }
+  const hote = base?.hostname ?? '';
   const autorises = (env.SEED_HOTES_AUTORISES ?? '')
     .split(',')
     .map((h) => h.trim().toLowerCase())
@@ -41,6 +45,14 @@ export function verifierEnvironnementDemo(env: NodeJS.ProcessEnv): string {
       `Seed refusé sur l'hôte « ${hote} » : base locale seulement, ou hôte listé dans SEED_HOTES_AUTORISES.`,
     );
   }
+}
+
+/**
+ * Même contrôle pour les comptes connectables, dont le mot de passe commun est fourni hors du dépôt
+ * (SEED_MOT_DE_PASSE). Renvoie ce mot de passe.
+ */
+export function verifierEnvironnementDemo(env: NodeJS.ProcessEnv): string {
+  verifierBaseDemo(env);
   const motDePasse = env.SEED_MOT_DE_PASSE ?? '';
   if (
     motDePasse.length < LONGUEUR_MIN_MOT_DE_PASSE ||

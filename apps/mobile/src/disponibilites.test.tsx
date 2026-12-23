@@ -5,6 +5,7 @@ import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-li
 import path from 'node:path';
 
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { confirmer } from './test/gestes';
 
 const SAM = '00000000-0000-4000-8000-00000000000a';
 
@@ -61,13 +62,12 @@ describe('Disponibilités', () => {
       dispo('d-3', '2027-04-28', '2027-05-02', SAM, 'sam'),
     ]);
     await ouvrir();
-    expect(await screen.findByText('Toi')).toBeTruthy();
-    expect(screen.getByText('5 avr. 2027')).toBeTruthy();
-    expect(screen.getByText('sam')).toBeTruthy();
+    expect(await screen.findByText('5 avr. 2027')).toBeTruthy();
     expect(screen.getByText('1 – 3 avr. 2027')).toBeTruthy();
     expect(screen.getByText('28 avr. – 2 mai 2027')).toBeTruthy();
-    const titres = screen.getAllByText(/^(Toi|sam)$/).map((t) => t.props.children as string);
-    expect(titres).toEqual(['Toi', 'sam']);
+    // Une ligne par période : l'avatar puis le nom.
+    const avatars = screen.getAllByRole('image', { name: /^(Toi|sam)$/ });
+    expect(avatars.map((a) => a.props.accessibilityLabel as string)).toEqual(['Toi', 'sam', 'sam']);
   });
 
   it('ajoute une plage de jours, visible ensuite, et vide les champs', async () => {
@@ -125,12 +125,13 @@ describe('Disponibilités', () => {
     ]);
     await ouvrir();
     expect(await screen.findByText('5 avr. 2027')).toBeTruthy();
-    const [premier, ...autres] = screen.getAllByText('Retirer');
+    const [premier, ...autres] = screen.getAllByRole('button', { name: /^Retirer/ });
     expect(autres).toHaveLength(1);
     if (!premier) throw new Error('bouton Retirer absent');
     await fireEvent.press(premier);
-    expect(screen.getByText('Retirer « 5 avr. 2027 » ?')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Oui, retirer'));
+    expect(screen.getByText('Retirer cette période ?')).toBeTruthy();
+    expect(screen.getByText(/^« 5 avr\. 2027 » disparaîtra/)).toBeTruthy();
+    await confirmer('Retirer');
     await waitFor(() => {
       expect(screen.queryByText('5 avr. 2027')).toBeNull();
     });
@@ -142,19 +143,19 @@ describe('Disponibilités', () => {
   it('garde la disponibilité si le retrait est annulé', async () => {
     api.disponibilites.set('groupe-1', [dispo('d-2', '2027-04-05', '2027-04-05', ID_MOI, 'lea')]);
     await ouvrir();
-    await fireEvent.press(await screen.findByText('Retirer'));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Retirer/ }));
     await fireEvent.press(screen.getByText('Annuler'));
     expect(screen.getByText('5 avr. 2027')).toBeTruthy();
-    expect(screen.queryByText('Oui, retirer')).toBeNull();
+    expect(screen.queryByText('Retirer cette période ?')).toBeNull();
     expect(api.disponibilitesRetirees).toEqual([]);
   });
 
   it('relit la liste si la disponibilité est déjà retirée', async () => {
     api.disponibilites.set('groupe-1', [dispo('d-2', '2027-04-05', '2027-04-05', ID_MOI, 'lea')]);
     await ouvrir();
-    await fireEvent.press(await screen.findByText('Retirer'));
+    await fireEvent.press(await screen.findByRole('button', { name: /^Retirer/ }));
     api.disponibilites.set('groupe-1', []);
-    await fireEvent.press(screen.getByText('Oui, retirer'));
+    await confirmer('Retirer');
     expect(await screen.findByText('Aucune disponibilité')).toBeTruthy();
     expect(api.disponibilitesRetirees).toEqual([]);
   });

@@ -9,7 +9,9 @@ import type * as Preparation from './galerie/preparation';
 import { trierSelection } from './galerie/preparation';
 import { oublierTriGalerie } from './galerie/tri';
 import type { PhotoReduite } from './photos/reduction';
+import { aujourdhui, jourLong } from './dates';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { confirmer } from './test/gestes';
 import { ServeurTempsReelSimule } from './test/serveurTempsReelSimule';
 
 const SAM = '00000000-0000-4000-8000-00000000000a';
@@ -157,7 +159,7 @@ describe('Galerie photo', () => {
       cleMiniature: 'envois/groupe-1/envoi-1.jpg',
     });
     expect(api.ajoutsPhotos).toHaveLength(3);
-    expect(await screen.findByLabelText('Photo 1 sur 3')).toBeTruthy();
+    expect(await screen.findByLabelText(/^Photo 1 sur 3,/)).toBeTruthy();
   });
 
   it('refuse un format non autorisé et une photo de plus de 10 Mo, avec un message clair', async () => {
@@ -237,7 +239,7 @@ describe('Galerie photo', () => {
     await act(() => {
       mockServeur.socket.recevoir('galerie:modifiee', { groupeId: GROUPE });
     });
-    expect(await screen.findByLabelText('Photo 1 sur 1')).toBeTruthy();
+    expect(await screen.findByLabelText(/^Photo 1 sur 1,/)).toBeTruthy();
   });
 });
 
@@ -271,7 +273,7 @@ describe('détail d’une photo (T07.2)', () => {
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
 
     // T07.10 : la grille montre les miniatures, le détail la photo complète.
-    const vignette = await screen.findByLabelText('Photo 2 sur 2');
+    const vignette = await screen.findByLabelText(/^Photo 2 sur 2,/);
     expect((vignette.children[0] as { props: object }).props).toMatchObject({
       source: { uri: 'https://stockage.test/miniature-sam' },
     });
@@ -280,18 +282,18 @@ describe('détail d’une photo (T07.2)', () => {
     expect(screen.getByLabelText('Photo ajoutée par sam').props).toMatchObject({
       source: { uri: 'https://stockage.test/lecture-sam' },
     });
-    expect(screen.getByText(/^Ajoutée le 1 \S+ 2025 à 10:30$/)).toBeTruthy();
+    expect(screen.getByText('1 avr. 2025')).toBeTruthy();
     expect(screen.getByLabelText('Photo ajoutée par sam')).toBeTruthy();
 
-    await fireEvent.press(screen.getByText('‹ Galerie'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Fermer la photo' }));
     await waitFor(() => {
       expect(screen.queryByText('Ajoutée par sam')).toBeNull();
     });
 
     // Ma propre photo : « toi », et la date du jour.
-    await fireEvent.press(screen.getByLabelText('Photo 1 sur 2'));
+    await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 2,/));
     expect(await screen.findByText('Ajoutée par toi')).toBeTruthy();
-    expect(screen.getByText(/^Ajoutée aujourd’hui à \d{2}:\d{2}$/)).toBeTruthy();
+    expect(screen.getByText(jourLong(aujourdhui()))).toBeTruthy();
   });
 });
 
@@ -311,7 +313,7 @@ describe('sélection de photos (T07.3)', () => {
   }
 
   function cochee(libelle: string) {
-    const etat = screen.getByLabelText(libelle).props.accessibilityState as
+    const etat = screen.getByLabelText(new RegExp(`^${libelle},`)).props.accessibilityState as
       { checked?: boolean } | undefined;
     return etat?.checked;
   }
@@ -321,30 +323,28 @@ describe('sélection de photos (T07.3)', () => {
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
 
     await fireEvent.press(await screen.findByText('Sélectionner'));
-    expect(screen.getByText('Aucune photo sélectionnée')).toBeTruthy();
+    expect(screen.getByText('0 sélectionnée')).toBeTruthy();
     expect(cochee('Photo 1 sur 3')).toBe(false);
 
-    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
-    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
-    expect(await screen.findByText('2 photos sélectionnées')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 3,/));
+    expect(await screen.findByText('1 sélectionnée')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^Photo 3 sur 3,/));
+    expect(await screen.findByText('2 sélectionnées')).toBeTruthy();
     expect([cochee('Photo 1 sur 3'), cochee('Photo 2 sur 3'), cochee('Photo 3 sur 3')]).toEqual([
       true,
       false,
       true,
     ]);
-    // Les photos cochées portent une coche visible ; aucune ne s'ouvre en grand.
-    expect(screen.getAllByText('✓')).toHaveLength(2);
+    // Aucune ne s'ouvre en grand.
     expect(screen.queryByText('Ajoutée par sam')).toBeNull();
 
-    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
-    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 3,/));
+    expect(await screen.findByText('1 sélectionnée')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Annuler'));
     expect(await screen.findByText('Sélectionner')).toBeTruthy();
-    expect(screen.queryByText('✓')).toBeNull();
     // Hors du mode sélection, la photo s'ouvre de nouveau en grand.
-    await fireEvent.press(screen.getByLabelText('Photo 2 sur 3'));
+    await fireEvent.press(screen.getByLabelText(/^Photo 2 sur 3,/));
     expect(await screen.findByText('Ajoutée par sam')).toBeTruthy();
   });
 
@@ -352,34 +352,10 @@ describe('sélection de photos (T07.3)', () => {
     api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b')]);
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
 
-    await fireEvent(await screen.findByLabelText('Photo 2 sur 2'), 'longPress');
-    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+    await fireEvent(await screen.findByLabelText(/^Photo 2 sur 2,/), 'longPress');
+    expect(await screen.findByText('1 sélectionnée')).toBeTruthy();
     expect(cochee('Photo 2 sur 2')).toBe(true);
     expect(screen.queryByText('Ajoutée par sam')).toBeNull();
-  });
-
-  it('désélectionne tout en une action, sans quitter le mode sélection (T07.4)', async () => {
-    api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b'), photoDe('c')]);
-    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
-
-    await fireEvent.press(await screen.findByText('Sélectionner'));
-    // Rien à désélectionner : le bouton n'apparaît pas.
-    expect(screen.queryByText('Tout désélectionner')).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
-    await fireEvent.press(screen.getByLabelText('Photo 2 sur 3'));
-    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
-    expect(await screen.findByText('3 photos sélectionnées')).toBeTruthy();
-
-    await fireEvent.press(screen.getByText('Tout désélectionner'));
-    expect(await screen.findByText('Aucune photo sélectionnée')).toBeTruthy();
-    expect([cochee('Photo 1 sur 3'), cochee('Photo 2 sur 3'), cochee('Photo 3 sur 3')]).toEqual([
-      false,
-      false,
-      false,
-    ]);
-    expect(screen.queryByText('✓')).toBeNull();
-    expect(screen.queryByText('Tout désélectionner')).toBeNull();
-    expect(screen.getByText('Annuler')).toBeTruthy();
   });
 
   it('télécharge les photos cochées avec la progression, puis une seule photo (T07.5)', async () => {
@@ -395,9 +371,9 @@ describe('sélection de photos (T07.3)', () => {
 
     await fireEvent.press(await screen.findByText('Sélectionner'));
     // Rien de coché : rien à télécharger.
-    expect(screen.queryByText('Télécharger')).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
-    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
+    expect(screen.getByRole('button', { name: 'Télécharger' })).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 3,/));
+    await fireEvent.press(screen.getByLabelText(/^Photo 3 sur 3,/));
     await fireEvent.press(screen.getByText('Télécharger'));
 
     expect(await screen.findByText('Téléchargement… 40 %')).toBeTruthy();
@@ -416,8 +392,8 @@ describe('sélection de photos (T07.3)', () => {
     });
 
     mockIssueTelechargement = () => Promise.resolve();
-    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
-    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^Photo 3 sur 3,/));
+    expect(await screen.findByText('1 sélectionnée')).toBeTruthy();
     await fireEvent.press(screen.getByText('Télécharger'));
     await waitFor(() => {
       expect(mockTelechargements).toHaveLength(2);
@@ -431,7 +407,7 @@ describe('sélection de photos (T07.3)', () => {
     api.photosGalerie.set(GROUPE, [photoDe('a')]);
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
 
-    await fireEvent(await screen.findByLabelText('Photo 1 sur 1'), 'longPress');
+    await fireEvent(await screen.findByLabelText(/^Photo 1 sur 1,/), 'longPress');
     await fireEvent.press(await screen.findByText('Télécharger'));
     expect(
       await screen.findByText('Le téléchargement a échoué. Vérifie ta connexion et réessaie.'),
@@ -446,15 +422,15 @@ describe('sélection de photos (T07.3)', () => {
     await waitFor(() => {
       expect(mockServeur.socket.salons()).toEqual([GROUPE]);
     });
-    await fireEvent.press(screen.getByLabelText('Photo 1 sur 2'));
-    await fireEvent.press(screen.getByLabelText('Photo 2 sur 2'));
-    expect(await screen.findByText('2 photos sélectionnées')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 2,/));
+    await fireEvent.press(screen.getByLabelText(/^Photo 2 sur 2,/));
+    expect(await screen.findByText('2 sélectionnées')).toBeTruthy();
 
     api.photosGalerie.set(GROUPE, [photoDe('b')]);
     await act(() => {
       mockServeur.socket.recevoir('galerie:modifiee', { groupeId: GROUPE });
     });
-    expect(await screen.findByText('1 photo sélectionnée')).toBeTruthy();
+    expect(await screen.findByText('1 sélectionnée')).toBeTruthy();
   });
 
   const MOI = { utilisateurId: ID_MOI, pseudo: 'lea' };
@@ -465,21 +441,21 @@ describe('sélection de photos (T07.3)', () => {
 
     await fireEvent.press(await screen.findByText('Sélectionner'));
     // Rien de coché : rien à supprimer.
-    expect(screen.queryByText('Supprimer')).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Photo 1 sur 3'));
-    await fireEvent.press(screen.getByLabelText('Photo 3 sur 3'));
+    expect(screen.getByRole('button', { name: 'Supprimer' })).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 3,/));
+    await fireEvent.press(screen.getByLabelText(/^Photo 3 sur 3,/));
     await fireEvent.press(await screen.findByText('Supprimer'));
     expect(screen.getByText('Supprimer ces 2 photos ?')).toBeTruthy();
 
     // Annuler la confirmation : rien n'est envoyé, la sélection reste.
     await fireEvent.press(screen.getAllByText('Annuler')[1] ?? screen.getByText('Annuler'));
     expect(api.suppressionsPhotos).toHaveLength(0);
-    expect(screen.getByText('2 photos sélectionnées')).toBeTruthy();
+    expect(screen.getByText('2 sélectionnées')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Supprimer'));
-    await fireEvent.press(screen.getByText('Supprimer définitivement'));
+    await confirmer('Supprimer');
     await waitFor(() => {
-      expect(screen.getAllByLabelText(/^Photo \d sur 1$/)).toHaveLength(1);
+      expect(screen.getAllByLabelText(/^Photo \d sur 1,/)).toHaveLength(1);
     });
     expect(api.suppressionsPhotos).toEqual([[GROUPE, ['a', 'c']]]);
     // La suppression faite, le mode sélection est quitté.
@@ -490,12 +466,12 @@ describe('sélection de photos (T07.3)', () => {
     api.photosGalerie.set(GROUPE, [photoDe('a', MOI), photoDe('b')]);
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
 
-    await fireEvent(await screen.findByLabelText('Photo 2 sur 2'), 'longPress');
+    await fireEvent(await screen.findByLabelText(/^Photo 2 sur 2,/), 'longPress');
     expect(await screen.findByText('Tu ne peux supprimer que tes photos.')).toBeTruthy();
-    expect(screen.queryByText('Supprimer')).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Photo 2 sur 2'));
-    await fireEvent.press(screen.getByLabelText('Photo 1 sur 2'));
-    expect(await screen.findByText('Supprimer')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Supprimer' })).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText(/^Photo 2 sur 2,/));
+    await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 2,/));
+    expect(screen.getByRole('button', { name: 'Supprimer' })).toBeEnabled();
   });
 
   it('laisse l’administrateur supprimer les photos des autres (T07.6)', async () => {
@@ -507,10 +483,13 @@ describe('sélection de photos (T07.3)', () => {
     api.photosGalerie.set(GROUPE, [photoDe('b')]);
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
 
-    await fireEvent(await screen.findByLabelText('Photo 1 sur 1'), 'longPress');
-    await fireEvent.press(await screen.findByText('Supprimer'));
+    await fireEvent(await screen.findByLabelText(/^Photo 1 sur 1,/), 'longPress');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Supprimer' })).toBeEnabled();
+    });
+    await fireEvent.press(screen.getByText('Supprimer'));
     expect(screen.getByText('Supprimer cette photo ?')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Supprimer définitivement'));
+    await confirmer('Supprimer');
     expect(await screen.findByText('Aucune photo')).toBeTruthy();
     expect(api.suppressionsPhotos).toEqual([[GROUPE, ['b']]]);
   });
@@ -524,12 +503,12 @@ describe('sélection de photos (T07.3)', () => {
     api.photosGalerie.set(GROUPE, [photoDe('a', MOI)]);
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
 
-    await fireEvent(await screen.findByLabelText('Photo 1 sur 1'), 'longPress');
+    await fireEvent(await screen.findByLabelText(/^Photo 1 sur 1,/), 'longPress');
     await fireEvent.press(await screen.findByText('Supprimer'));
-    await fireEvent.press(screen.getByText('Supprimer définitivement'));
+    await confirmer('Supprimer');
     expect(await screen.findByText('Tu ne peux supprimer que tes photos.')).toBeTruthy();
-    expect(screen.getByText('1 photo sélectionnée')).toBeTruthy();
-    expect(screen.getByLabelText('Photo 1 sur 1')).toBeTruthy();
+    expect(screen.getByText('1 sélectionnée')).toBeTruthy();
+    expect(screen.getByLabelText(/^Photo 1 sur 1,/)).toBeTruthy();
   });
 });
 
@@ -564,7 +543,7 @@ describe('tri des photos (T07.7)', () => {
   /** Identifiants des photos de la grille, dans l'ordre affiché. */
   function ordreAffiche(): string[] {
     return [1, 2, 3].map((rang) => {
-      const vignette = screen.getByLabelText(`Photo ${String(rang)} sur 3`);
+      const vignette = screen.getByLabelText(new RegExp(`^Photo ${String(rang)} sur 3,`));
       const { source } = (vignette.children[0] as { props: object }).props as {
         source: { uri: string };
       };
@@ -577,35 +556,37 @@ describe('tri des photos (T07.7)', () => {
     api.photosGalerie.set(GROUPE, [photoDe('x', 'lea'), photoDe('y', 'sam'), photoDe('z', 'lea')]);
   });
 
-  it('trie par date d’ajout ou par auteur, dans les deux ordres', async () => {
+  it('trie par date d’ajout, la plus récente d’abord, ou par auteur, de A à Z', async () => {
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
-    await screen.findByLabelText('Photo 1 sur 3');
+    await screen.findByLabelText(/^Photo 1 sur 3,/);
     expect(ordreAffiche()).toEqual(['x', 'y', 'z']);
+    expect(screen.getByRole('tab', { name: 'Par date', selected: true })).toBeTruthy();
 
-    await fireEvent.press(screen.getByLabelText('Plus anciennes'));
-    await waitFor(() => {
-      expect(ordreAffiche()).toEqual(['z', 'y', 'x']);
-    });
-    expect(api.appels()).toContain(`/groupes/${GROUPE}/photos?tri=date&ordre=asc`);
-
-    // Changer de critère reprend son ordre naturel : les auteurs de A à Z.
-    await fireEvent.press(screen.getByLabelText('Auteur'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Par auteur' }));
     await waitFor(() => {
       expect(ordreAffiche()).toEqual(['x', 'z', 'y']);
     });
     expect(api.appels()).toContain(`/groupes/${GROUPE}/photos?tri=auteur&ordre=asc`);
-    expect(screen.getByLabelText('A → Z').props.accessibilityState).toEqual({ selected: true });
 
-    await fireEvent.press(screen.getByLabelText('Z → A'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Par date' }));
     await waitFor(() => {
-      expect(ordreAffiche()).toEqual(['y', 'x', 'z']);
+      expect(ordreAffiche()).toEqual(['x', 'y', 'z']);
+    });
+  });
+
+  it('remet les nouvelles photos à zéro à l’ouverture', async () => {
+    api.membres.set(GROUPE, [{ utilisateurId: ID_MOI, pseudo: 'lea', role: 'ADMIN' }]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await screen.findByLabelText(/^Photo 1 sur 3,/);
+    await waitFor(() => {
+      expect(api.vusRecus).toEqual([[GROUPE, 'photos']]);
     });
   });
 
   it('garde le tri choisi pendant la session, galerie rouverte', async () => {
     const premier = await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
-    await screen.findByLabelText('Photo 1 sur 3');
-    await fireEvent.press(screen.getByLabelText('Auteur'));
+    await screen.findByLabelText(/^Photo 1 sur 3,/);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Par auteur' }));
     await waitFor(() => {
       expect(ordreAffiche()).toEqual(['x', 'z', 'y']);
     });
@@ -613,8 +594,8 @@ describe('tri des photos (T07.7)', () => {
 
     // Galerie rouverte : le tri par auteur est toujours là.
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
-    await screen.findByLabelText('Photo 1 sur 3');
-    expect(screen.getByLabelText('Auteur').props.accessibilityState).toEqual({ selected: true });
+    await screen.findByLabelText(/^Photo 1 sur 3,/);
+    expect(screen.getByRole('tab', { name: 'Par auteur', selected: true })).toBeTruthy();
     expect(ordreAffiche()).toEqual(['x', 'z', 'y']);
   });
 });

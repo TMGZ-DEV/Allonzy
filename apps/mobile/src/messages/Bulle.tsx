@@ -1,8 +1,8 @@
 import { Image, Pressable, View } from 'react-native';
 
-import { Texte } from '../composants';
+import { Lien, Texte } from '../composants';
 import { horodatageAffiche } from '../dates';
-import { useTheme } from '../theme';
+import { theme } from '../theme';
 
 /**
  * État d'un message de l'utilisateur pas encore enregistré par l'API : en cours, échec passager
@@ -22,7 +22,7 @@ export interface BulleProps {
   creeLe?: string;
   /** Pseudo de l'auteur, affiché au-dessus des messages des autres. */
   auteur: string;
-  /** Message de l'utilisateur connecté : à droite, en couleur primaire. */
+  /** Message de l'utilisateur connecté : à droite, en bleu. */
   moi: boolean;
   etat?: EtatEnvoi;
   onReessayer?: () => void;
@@ -32,8 +32,9 @@ export interface BulleProps {
 }
 
 /**
- * Bulle de la messagerie (maquette docs/design/maquettes/messagerie.svg) : « Hugo · 18:02 »
- * au-dessus des messages des autres, « 09:43 · Envoyé » sous les siens.
+ * Bulle de la messagerie (maquette « 12 ») : blanche à gauche sous « Hugo · 18:02 », bleue à droite
+ * pour l'utilisateur, en pointillé rouge si l'envoi a échoué. Une photo est un polaroïd dont le
+ * texte est la légende manuscrite.
  */
 export function Bulle({
   contenu,
@@ -46,87 +47,137 @@ export function Bulle({
   onRetirer,
   onAppuiLong,
 }: BulleProps) {
-  const theme = useTheme();
   const heure = creeLe ? horodatageAffiche(creeLe) : '';
   const texte = photo === null && !contenu ? 'Photo retirée' : contenu;
   const description = photo ? `Photo${contenu ? `, ${contenu}` : ''}` : texte;
+  const echec = etat === 'echec' || typeof etat === 'object';
   return (
-    <Pressable
-      style={{ alignItems: moi ? 'flex-end' : 'flex-start', gap: theme.espacements.xs }}
-      accessible
-      accessibilityLabel={`${moi ? 'Toi' : auteur}${heure ? `, ${heure}` : ''} : ${description}`}
-      onLongPress={onAppuiLong}
-      // Lecteur d'écran : l'appui long devient une action nommée.
-      accessibilityActions={onAppuiLong ? [{ name: 'longpress', label: 'Supprimer' }] : undefined}
-      onAccessibilityAction={onAppuiLong}
+    <View
+      style={{
+        alignItems: moi ? 'flex-end' : 'flex-start',
+        gap: photo ? theme.espacements.e6 : theme.espacements.e3,
+      }}
     >
-      {!moi && (
-        <Texte variante="legende" couleur="texteSecondaire">
-          {`${auteur} · ${heure}`}
-        </Texte>
-      )}
-      <View
+      <Pressable
+        accessible
+        accessibilityLabel={`${moi ? 'Toi' : auteur}${heure ? `, ${heure}` : ''} : ${description}${etat === 'envoi' ? ', envoi en cours' : ''}`}
+        onLongPress={onAppuiLong}
+        // Lecteur d'écran : l'appui long devient une action nommée.
+        accessibilityActions={onAppuiLong ? [{ name: 'longpress', label: 'Supprimer' }] : undefined}
+        onAccessibilityAction={onAppuiLong}
         style={{
-          maxWidth: '80%',
-          paddingHorizontal: theme.espacements.m,
-          paddingVertical: theme.espacements.s,
-          borderRadius: theme.rayons.moyen,
-          backgroundColor: moi ? theme.couleurs.primaire : theme.couleurs.surfaceAlt,
-          opacity: etat === 'envoi' ? theme.opacites.appui : 1,
-          gap: theme.espacements.s,
+          alignItems: moi ? 'flex-end' : 'flex-start',
+          gap: photo ? theme.espacements.e6 : theme.espacements.e3,
+          opacity: etat === 'envoi' ? theme.opacites.desactive : 1,
         }}
       >
+        {moi ? null : <EnTeteMessage auteur={auteur} suite={heure} />}
         {photo ? (
-          <Image
-            testID="photo-message"
-            source={{ uri: photo }}
-            accessibilityIgnoresInvertColors
-            resizeMode="cover"
-            style={{
-              width: theme.tailles.photoMessage,
-              aspectRatio: 1,
-              borderRadius: theme.rayons.petit,
-              backgroundColor: theme.couleurs.surfaceAlt,
-            }}
-          />
-        ) : null}
-        {texte ? (
-          <Texte
-            variante={moi ? 'corpsFort' : 'corps'}
-            couleur={moi ? 'surPrimaire' : photo === null ? 'texteSecondaire' : 'texte'}
-          >
-            {texte}
-          </Texte>
-        ) : null}
-      </View>
-      {moi &&
-        (typeof etat === 'object' ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Non envoyé : ${etat.refus} Retirer`}
-            onPress={onRetirer}
-            hitSlop={theme.espacements.m}
-          >
-            <Texte variante="legende" couleur="erreur">
-              {`Non envoyé : ${etat.refus} · Retirer`}
-            </Texte>
-          </Pressable>
-        ) : etat === 'echec' ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Non envoyé, réessayer"
-            onPress={onReessayer}
-            hitSlop={theme.espacements.m}
-          >
-            <Texte variante="legende" couleur="erreur">
-              Non envoyé · Réessayer
-            </Texte>
-          </Pressable>
+          <PhotoMessage uri={photo} legende={contenu} moi={moi} />
         ) : (
-          <Texte variante="legende" couleur="texteSecondaire">
-            {etat === 'envoi' ? 'Envoi…' : `${heure} · Envoyé`}
-          </Texte>
-        ))}
-    </Pressable>
+          <View
+            style={{
+              maxWidth: theme.tailles.bulle,
+              paddingHorizontal: theme.espacements.e12,
+              paddingVertical: echec ? theme.espacements.e8 : theme.tailles.margeBulle,
+              borderRadius: theme.rayons.bulle,
+              borderBottomLeftRadius: moi ? theme.rayons.bulle : theme.rayons.coin,
+              borderBottomRightRadius: moi ? theme.rayons.coin : theme.rayons.bulle,
+              backgroundColor: theme.couleurs[echec ? 'transparent' : moi ? 'bleu' : 'blanc'],
+              borderWidth: echec ? theme.tailles.contour : 0,
+              borderStyle: echec ? 'dashed' : 'solid',
+              borderColor: theme.couleurs.erreur,
+            }}
+          >
+            <Texte couleur={photo === null ? 'texteSecondaire' : moi && !echec ? 'blanc' : 'encre'}>
+              {texte}
+            </Texte>
+          </View>
+        )}
+      </Pressable>
+      {echec ? (
+        <NonEnvoye
+          refus={typeof etat === 'object' ? etat.refus : null}
+          onReessayer={onReessayer}
+          onRetirer={onRetirer}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** « **Léa** · 09:12 » au-dessus d'un message reçu. */
+export function EnTeteMessage({ auteur, suite }: { auteur: string; suite: string }) {
+  return (
+    <Texte variante="mention" couleur="texteSecondaire">
+      <Texte variante="mentionForte">{auteur}</Texte>
+      {` · ${suite}`}
+    </Texte>
+  );
+}
+
+function PhotoMessage({ uri, legende, moi }: { uri: string; legende: string; moi: boolean }) {
+  return (
+    <View
+      style={{
+        width: theme.tailles.polaroidMessage,
+        padding: theme.espacements.e6,
+        paddingBottom: legende ? theme.espacements.e2 : theme.espacements.e14,
+        backgroundColor: theme.couleurs.blanc,
+        boxShadow: theme.ombres.polaroidGrand,
+        transform: [{ rotate: moi ? theme.rotations.maPhoto : theme.rotations.photoMessage }],
+      }}
+    >
+      <Image
+        testID="photo-message"
+        source={{ uri }}
+        accessibilityIgnoresInvertColors
+        resizeMode="cover"
+        style={{
+          width: theme.tailles.photoMessage,
+          height: theme.tailles.photoMessageHauteur,
+          backgroundColor: theme.couleurs.pierre,
+        }}
+      />
+      {legende ? (
+        <Texte variante="legendeMessage" style={{ textAlign: 'center' }}>
+          {legende}
+        </Texte>
+      ) : null}
+    </View>
+  );
+}
+
+/** « Non envoyé · Réessayer » ou, sur un refus de l'API, son motif et « Retirer ». */
+function NonEnvoye({
+  refus,
+  onReessayer,
+  onRetirer,
+}: {
+  refus: string | null;
+  onReessayer?: () => void;
+  onRetirer?: () => void;
+}) {
+  return (
+    <View
+      style={{
+        maxWidth: theme.tailles.bulle,
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'flex-end',
+        alignItems: 'center',
+        columnGap: theme.espacements.e4,
+      }}
+    >
+      <Texte variante="detail" couleur="erreur">
+        {refus === null ? 'Non envoyé ·' : `Non envoyé : ${refus} ·`}
+      </Texte>
+      <Lien
+        ton="erreur"
+        libelle={refus === null ? 'Réessayer' : 'Retirer'}
+        annonce={refus === null ? 'Non envoyé, réessayer' : `Non envoyé : ${refus} Retirer`}
+        onPress={() => (refus === null ? onReessayer : onRetirer)?.()}
+      />
+    </View>
   );
 }

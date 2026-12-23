@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { ErreurClientApi } from '../../api';
-import { Bouton, ChampSaisie, Ecran, Texte } from '../../composants';
+import { Bouton, ChampSaisie, Ecran, EnTetePage, Retour, Texte } from '../../composants';
 import { useSession } from '../../session/session';
 
 /**
@@ -40,7 +40,13 @@ export default function MotDePasseOublie() {
 
   return (
     <Ecran>
-      <Texte variante="titreEcran">Mot de passe oublié</Texte>
+      <Retour
+        libelle="Retour à la connexion"
+        onPress={() => {
+          router.dismissTo('/connexion');
+        }}
+      />
+      <EnTetePage titre="Mot de passe oublié" />
       {envoye ? (
         <Texte>
           Si un compte existe avec cet e-mail, un lien vient de lui être envoyé. Ouvre-le dans les
@@ -64,6 +70,7 @@ export default function MotDePasseOublie() {
           />
           <Bouton
             libelle="Recevoir un lien"
+            taille="grand"
             chargement={envoi}
             onPress={() => {
               void envoyer();
@@ -71,13 +78,6 @@ export default function MotDePasseOublie() {
           />
         </>
       )}
-      <Bouton
-        libelle="Retour à la connexion"
-        variante="contour"
-        onPress={() => {
-          router.dismissTo('/connexion');
-        }}
-      />
     </Ecran>
   );
 }

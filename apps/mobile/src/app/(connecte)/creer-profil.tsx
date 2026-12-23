@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 
-import { Bouton, Ecran, Texte } from '../../composants';
+import { Ecran, EnTetePage, Lien, Texte } from '../../composants';
 import { useCreerProfil } from '../../donnees';
 import { FormulaireProfil } from '../../profil/FormulaireProfil';
 import { useSession } from '../../session/session';
@@ -16,7 +16,7 @@ export default function CreerProfil() {
 
   return (
     <Ecran>
-      <Texte variante="titreEcran">Crée ton profil</Texte>
+      <EnTetePage titre="Crée ton profil" />
       <Texte couleur="texteSecondaire">
         Ton pseudo te fait reconnaître par les membres de tes groupes.
       </Texte>
@@ -30,9 +30,8 @@ export default function CreerProfil() {
           router.push('/profil');
         }}
       />
-      <Bouton
+      <Lien
         libelle="Se déconnecter"
-        variante="contour"
         onPress={() => {
           void deconnecter();
         }}

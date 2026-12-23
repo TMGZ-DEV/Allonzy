@@ -1,6 +1,15 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { dateAjoutAffichee, horodatageAffiche, jourCalendrier, versHeure } from './dates';
+import {
+  horodatageAffiche,
+  jourCalendrier,
+  jourCourt,
+  jourInstant,
+  jourLong,
+  moisAffiche,
+  versHeure,
+  versJour,
+} from './dates';
 
 describe('horodatageAffiche', () => {
   // Instants construits en heure locale : le test ne dépend pas du fuseau de la machine.
@@ -23,25 +32,28 @@ describe('horodatageAffiche', () => {
   });
 });
 
-describe('dateAjoutAffichee', () => {
-  const maintenant = new Date(2026, 11, 19, 21, 0);
-
-  it('dit « aujourd’hui » le jour même et le jour sinon, avec l’heure', () => {
-    expect(dateAjoutAffichee(new Date(2026, 11, 19, 8, 5).toISOString(), maintenant)).toBe(
-      'Ajoutée aujourd’hui à 08:05',
-    );
-    expect(dateAjoutAffichee(new Date(2026, 3, 13, 18, 2).toISOString(), maintenant)).toMatch(
-      /^Ajoutée le 13 \S+ à 18:02$/,
-    );
-    expect(dateAjoutAffichee(new Date(2025, 3, 13, 18, 2).toISOString(), maintenant)).toMatch(
-      /^Ajoutée le 13 \S+ 2025 à 18:02$/,
-    );
+describe('versJour', () => {
+  it('lit les chiffres comme les mois en lettres, tels que l’app les affiche', () => {
+    expect(versJour('1/4/2027')).toBe('2027-04-01');
+    expect(versJour('14 avr. 2027')).toBe('2027-04-14');
+    expect(versJour('1er Août 2027')).toBe('2027-08-01');
+    for (const jour of ['2027-01-31', '2027-02-05', '2027-07-14', '2027-12-25']) {
+      expect(versJour(jourLong(jour))).toBe(jour);
+    }
   });
 
-  it('ne dit pas « aujourd’hui » la veille à 23:59', () => {
-    expect(dateAjoutAffichee(new Date(2026, 11, 18, 23, 59).toISOString(), maintenant)).toMatch(
-      /^Ajoutée le 18 \S+ à 23:59$/,
-    );
+  it('refuse un mois inconnu ou ambigu', () => {
+    for (const saisie of ['14 avr.', '14 jui 2027', '14 xyz 2027', '2027-04-14', '']) {
+      expect(versJour(saisie)).toBeNull();
+    }
+  });
+});
+
+describe('jours affichés', () => {
+  it('raccourcit le jour, garde le mois entier d’un voyage terminé', () => {
+    expect(jourCourt('2027-04-14')).toBe('14 avr.');
+    expect(moisAffiche('2026-08-03')).toBe('Août 2026');
+    expect(jourInstant(new Date(2027, 3, 14, 23, 30).toISOString())).toBe('14 avr. 2027');
   });
 });
 
@@ -61,8 +73,8 @@ describe('versHeure', () => {
 });
 
 describe('jourCalendrier', () => {
-  it('affiche le jour de la semaine, le jour, le mois et l’année', () => {
-    expect(jourCalendrier('2027-04-03')).toBe('sam. 3 avr. 2027');
-    expect(jourCalendrier('2026-12-20')).toBe('dim. 20 déc. 2026');
+  it('affiche le jour de la semaine, le jour et le mois', () => {
+    expect(jourCalendrier('2027-04-03')).toBe('sam. 3 avr.');
+    expect(jourCalendrier('2026-12-20')).toBe('dim. 20 déc.');
   });
 });
