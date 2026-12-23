@@ -12,23 +12,28 @@ import {
   Avatar,
   Bouton,
   Carte,
+  Confirmation,
   ElementListe,
   Ecran,
+  EnTetePage,
   EtatVide,
   Segments,
-  SuppressionConfirmee,
   Texte,
 } from '../../../../composants';
-import { jourAffiche } from '../../../../dates';
+import { jourCourt } from '../../../../dates';
 import {
   EtatRequete,
   useDepenses,
+  useGroupe,
+  useMembres,
   useMoi,
   useRembourser,
   useRemboursements,
   useSoldes,
   useTirerPourRafraichir,
 } from '../../../../donnees';
+import { useAvatars } from '../../../../membres';
+import { theme } from '../../../../theme';
 
 type Vue = 'depenses' | 'soldes';
 
@@ -38,13 +43,16 @@ const VUES = [
 ] as const;
 
 /**
- * Onglet Dépenses du groupe, en deux vues : les dépenses (coût total du voyage, puis la plus
- * récente d'abord, avec l'ajout) et les soldes (celui de chaque membre, puis qui rembourse qui).
+ * Onglet Dépenses du groupe (maquette « 11 »), en deux vues : les dépenses (coût total du voyage,
+ * puis la plus récente d'abord) et les soldes (chaque membre, puis qui rembourse qui).
  */
 export default function OngletDepenses() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [vue, setVue] = useState<Vue>('depenses');
+  const groupe = useGroupe(id);
+  const nombreMembres = useMembres(id).data?.length ?? 0;
+  const avatar = useAvatars(id);
   const depenses = useDepenses(id);
   const soldes = useSoldes(id);
   const remboursements = useRemboursements(id);
@@ -64,13 +72,19 @@ export default function OngletDepenses() {
     router.push(`/nouvelle-depense/${id}`);
   };
   return (
-    <Ecran rafraichir={rafraichir}>
-      <Texte variante="titreEcran">Dépenses</Texte>
+    <Ecran rafraichir={rafraichir} onglet>
+      <EnTetePage surtitre={groupe?.nom ?? ''} titre="Dépenses" />
       <Segments options={VUES} valeur={vue} onChange={setVue} />
       {vue === 'soldes' ? (
-        <View>
-          <EtatRequete requete={soldes}>{(liste) => <Soldes liste={liste} />}</EtatRequete>
-          <Texte variante="titreSection">Remboursements</Texte>
+        <View style={{ gap: theme.espacements.e10 }}>
+          <EtatRequete requete={soldes}>
+            {(liste) => <Soldes groupeId={id} liste={liste} />}
+          </EtatRequete>
+          <View style={{ paddingTop: theme.espacements.e4 }}>
+            <Texte variante="titreSection" accessibilityRole="header">
+              Remboursements
+            </Texte>
+          </View>
           <EtatRequete requete={remboursements}>
             {(liste) => <Remboursements groupeId={id} liste={liste} />}
           </EtatRequete>
@@ -85,33 +99,46 @@ export default function OngletDepenses() {
                 action={{ libelle: 'Ajouter une dépense', onPress: ajouter }}
               />
             ) : (
-              <View>
+              <>
                 <Carte
                   accessible
                   accessibilityLabel={`Coût total du voyage : ${formaterMontant(totalCentimes, devise)}`}
+                  couleur="jaune"
+                  style={{ paddingHorizontal: theme.espacements.e16, gap: theme.espacements.e2 }}
                 >
-                  <Texte variante="legende" couleur="texteSecondaire">
-                    Coût total du voyage
-                  </Texte>
-                  <Texte variante="montant">{formaterMontant(totalCentimes, devise)}</Texte>
+                  <Texte variante="etiquette">Coût total du voyage</Texte>
+                  <Texte variante="titrePage">{formaterMontant(totalCentimes, devise)}</Texte>
+                  {nombreMembres > 0 ? (
+                    <Texte variante="detail" couleur="texteSurCouleur">
+                      {`soit ${formaterMontant(Math.round(totalCentimes / nombreMembres), devise)} par personne`}
+                    </Texte>
+                  ) : null}
                 </Carte>
-                <Bouton libelle="Ajouter une dépense" onPress={ajouter} />
-                {liste.map((depense) => (
-                  <ElementListe
-                    key={depense.id}
-                    titre={depense.titre}
-                    sousTitre={`Payé par ${depense.payeur.pseudo} · ${jourAffiche(depense.date)}`}
-                    onPress={() => {
-                      router.push(`/depense/${id}/${depense.id}`);
-                    }}
-                    droite={
-                      <Texte variante="corpsFort">
-                        {formaterMontant(depense.montantCentimes, depense.devise)}
-                      </Texte>
-                    }
-                  />
-                ))}
-              </View>
+                <Bouton libelle="Ajouter une dépense" icone="plus" onPress={ajouter} />
+                <View>
+                  {liste.map((depense) => {
+                    const payeur = avatar(depense.payeur);
+                    return (
+                      <ElementListe
+                        key={depense.id}
+                        hauteur="depense"
+                        trait="bas"
+                        gauche={<Avatar {...payeur} taille="ligne" />}
+                        titre={depense.titre}
+                        sousTitre={`Payé par ${payeur.nom} · ${jourCourt(depense.date)}`}
+                        onPress={() => {
+                          router.push(`/depense/${id}/${depense.id}`);
+                        }}
+                        droite={
+                          <Texte variante="corpsFort">
+                            {formaterMontant(depense.montantCentimes, depense.devise)}
+                          </Texte>
+                        }
+                      />
+                    );
+                  })}
+                </View>
+              </>
             )
           }
         </EtatRequete>
@@ -121,62 +148,67 @@ export default function OngletDepenses() {
 }
 
 /**
- * Solde de chaque membre, dans l'ordre d'arrivée : positif, il doit recevoir ; négatif, il doit
- * rembourser. Le signe est toujours écrit, la couleur ne fait que le doubler. Tous à zéro : le
- * groupe affiche « Comptes soldés » (T04.7).
+ * Solde de chaque membre, du plus créditeur au plus débiteur : positif, il doit recevoir ; négatif,
+ * il doit rembourser. Le signe est toujours écrit, la couleur ne fait que le doubler. Tous à zéro :
+ * le groupe affiche « Comptes soldés » (T04.7).
  */
-function Soldes({ liste: { devise, soldes } }: { liste: ListeSoldes }) {
-  const moiId = useMoi().data?.id;
+function Soldes({ groupeId, liste: { devise, soldes } }: { groupeId: string; liste: ListeSoldes }) {
+  const avatar = useAvatars(groupeId);
+  const tries = [...soldes].sort((a, b) => b.soldeCentimes - a.soldeCentimes);
   return (
-    <View>
+    <>
       {soldes.every((s) => s.soldeCentimes === 0) && (
-        <Carte>
-          <Texte variante="titreCarte" couleur="succes">
-            Comptes soldés
-          </Texte>
-          <Texte variante="corps" couleur="texteSecondaire">
+        <Carte couleur="menthe">
+          <Texte variante="titreActivite">Comptes soldés</Texte>
+          <Texte variante="courant" couleur="texteSurCouleur">
             {`Tout le monde est à ${formaterSolde(0, devise)}.`}
           </Texte>
         </Carte>
       )}
-      {soldes.map((s) => {
-        const moi = s.utilisateurId === moiId;
-        const sens =
-          s.soldeCentimes > 0
-            ? 'doit recevoir'
-            : s.soldeCentimes < 0
-              ? 'doit rembourser'
-              : 'à jour';
-        return (
-          <ElementListe
-            key={s.utilisateurId}
-            gauche={<Avatar nom={s.pseudo} />}
-            titre={moi ? 'Toi' : s.pseudo}
-            sousTitre={s.parti ? `A quitté le groupe · ${sens}` : sens}
-            droite={
-              <Texte
-                variante="corpsFort"
-                couleur={
-                  s.soldeCentimes > 0
-                    ? 'succes'
-                    : s.soldeCentimes < 0
-                      ? 'erreur'
-                      : 'texteSecondaire'
-                }
-              >
-                {formaterSolde(s.soldeCentimes, devise)}
-              </Texte>
-            }
-          />
-        );
-      })}
-    </View>
+      <View>
+        {tries.map((s) => {
+          const membre = avatar(s);
+          const sens =
+            s.soldeCentimes > 0
+              ? 'doit recevoir'
+              : s.soldeCentimes < 0
+                ? 'doit rembourser'
+                : 'à jour';
+          return (
+            <ElementListe
+              key={s.utilisateurId}
+              hauteur="total"
+              trait="bas"
+              gauche={<Avatar {...membre} taille="ligne" />}
+              titre={membre.nom}
+              sousTitre={s.parti ? `A quitté le groupe · ${sens}` : sens}
+              droite={
+                <Texte
+                  variante="corpsFort"
+                  couleur={
+                    s.soldeCentimes > 0
+                      ? 'succes'
+                      : s.soldeCentimes < 0
+                        ? 'erreur'
+                        : 'texteSecondaire'
+                  }
+                >
+                  {formaterSolde(s.soldeCentimes, devise)}
+                </Texte>
+              }
+            />
+          );
+        })}
+      </View>
+    </>
   );
 }
 
+type Remboursement = ListeRemboursements['remboursements'][number];
+
 /**
- * Qui doit combien à qui, en un minimum de virements : une ligne « A doit X € à B » par virement,
- * tutoyée quand l'utilisateur connecté est concerné ; il peut alors le marquer effectué (T04.7).
+ * Qui doit combien à qui, en un minimum de virements. Ceux qui concernent l'utilisateur ont leur
+ * carte, où il peut les marquer comme remboursés (T04.7) ; ceux des autres tiennent en une phrase.
  */
 function Remboursements({
   groupeId,
@@ -186,55 +218,95 @@ function Remboursements({
   liste: ListeRemboursements;
 }) {
   const moiId = useMoi().data?.id;
-  const marquage = useRembourser(groupeId);
   if (remboursements.length === 0) {
     return (
-      <Texte variante="corps" couleur="texteSecondaire">
+      <Texte couleur="texteSecondaire">
         Aucun remboursement à faire : les comptes sont soldés.
       </Texte>
     );
   }
+  const meConcerne = ({ de, a }: Remboursement) =>
+    de.utilisateurId === moiId || a.utilisateurId === moiId;
+  const autres = remboursements.filter((r) => !meConcerne(r));
   return (
-    <View>
-      {remboursements.map(({ de, a, montantCentimes }) => {
-        const somme = formaterMontant(montantCentimes, devise);
-        const phrase =
-          de.utilisateurId === moiId
-            ? `Tu dois ${somme} à ${a.pseudo}`
-            : a.utilisateurId === moiId
-              ? `${de.pseudo} te doit ${somme}`
-              : `${de.pseudo} doit ${somme} à ${a.pseudo}`;
-        const partis = [de, a].filter((m) => m.parti).map((m) => m.pseudo);
-        const virement = { deId: de.utilisateurId, aId: a.utilisateurId, montantCentimes };
-        return (
-          <View key={`${de.utilisateurId}-${a.utilisateurId}`}>
-            <ElementListe
-              gauche={<Avatar nom={de.pseudo} />}
-              titre={phrase}
-              sousTitre={
-                partis.length === 0
-                  ? undefined
-                  : `${partis.join(' et ')} ${partis.length > 1 ? 'ont' : 'a'} quitté le groupe`
-              }
-            />
-            <SuppressionConfirmee
-              autorisee={moiId === de.utilisateurId || moiId === a.utilisateurId}
-              libelle="Marquer comme remboursé"
-              question={`Marquer ce remboursement de ${somme} comme effectué ?`}
-              consequence="Les soldes de tout le groupe seront mis à jour."
-              confirmer="Oui, c’est remboursé"
-              chargement={
-                marquage.isPending &&
-                marquage.variables.deId === virement.deId &&
-                marquage.variables.aId === virement.aId
-              }
-              supprimer={async () => {
-                await marquage.mutateAsync(virement);
-              }}
-            />
-          </View>
-        );
-      })}
-    </View>
+    <>
+      {remboursements.filter(meConcerne).map((r) => (
+        <MonRemboursement
+          key={`${r.de.utilisateurId}-${r.a.utilisateurId}`}
+          groupeId={groupeId}
+          remboursement={r}
+          devise={devise}
+        />
+      ))}
+      {autres.length > 0 ? (
+        <Texte variante="phrase" couleur="texteAttenue">
+          {autres
+            .map(
+              ({ de, a, montantCentimes }) =>
+                `${de.pseudo} doit ${formaterMontant(montantCentimes, devise)} à ${a.pseudo}`,
+            )
+            .join(' · ')}
+        </Texte>
+      ) : null}
+      <Partis remboursements={remboursements} />
+    </>
+  );
+}
+
+/** Personnes parties du groupe qui restent dans les comptes. */
+function Partis({ remboursements }: { remboursements: readonly Remboursement[] }) {
+  const partis = new Map(
+    remboursements
+      .flatMap(({ de, a }) => [de, a])
+      .filter((m) => m.parti)
+      .map((m) => [m.utilisateurId, m.pseudo]),
+  );
+  if (partis.size === 0) return null;
+  return (
+    <Texte variante="phrase" couleur="texteSecondaire">
+      {`${[...partis.values()].join(' et ')} ${partis.size > 1 ? 'ont' : 'a'} quitté le groupe`}
+    </Texte>
+  );
+}
+
+function MonRemboursement({
+  groupeId,
+  remboursement: { de, a, montantCentimes },
+  devise,
+}: {
+  groupeId: string;
+  remboursement: Remboursement;
+  devise: string;
+}) {
+  const moiId = useMoi().data?.id;
+  const { mutateAsync: rembourser } = useRembourser(groupeId);
+  const [confirmation, setConfirmation] = useState(false);
+  const somme = formaterMontant(montantCentimes, devise);
+  return (
+    <Carte couleur="jaune">
+      <Texte variante="boutonGrand">
+        {de.utilisateurId === moiId
+          ? `Tu dois ${somme} à ${a.pseudo}`
+          : `${de.pseudo} te doit ${somme}`}
+      </Texte>
+      <Bouton
+        libelle="Marquer comme remboursé"
+        taille="petit"
+        onPress={() => {
+          setConfirmation(true);
+        }}
+      />
+      <Confirmation
+        visible={confirmation}
+        onFermer={() => {
+          setConfirmation(false);
+        }}
+        question={`Marquer ${somme} comme remboursés ?`}
+        consequence="Les soldes de tout le groupe seront mis à jour."
+        confirmer="C’est remboursé"
+        sansPerte
+        action={() => rembourser({ deId: de.utilisateurId, aId: a.utilisateurId, montantCentimes })}
+      />
+    </Carte>
   );
 }

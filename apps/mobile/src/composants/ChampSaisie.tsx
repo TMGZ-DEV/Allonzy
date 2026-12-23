@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
-import type { TextInputProps } from 'react-native';
+import type { TextInputProps, ViewStyle } from 'react-native';
 
-import { useTheme } from '../theme';
+import { theme } from '../theme';
+import type { NomCouleur } from '../theme';
 import { Texte } from './Texte';
 
 export interface ChampSaisieProps extends Omit<TextInputProps, 'style'> {
@@ -10,6 +11,10 @@ export interface ChampSaisieProps extends Omit<TextInputProps, 'style'> {
   /** Texte d'aide sous le champ, remplacé par le message d'erreur s'il y en a un. */
   aide?: string;
   erreur?: string;
+  /** Champ mis en avant : grands chiffres sur fond jaune (montant d'une dépense). */
+  montant?: boolean;
+  /** Place du champ dans sa ligne. */
+  style?: ViewStyle;
 }
 
 /** Champ de saisie avec libellé visible, aide et message d'erreur. */
@@ -17,28 +22,26 @@ export function ChampSaisie({
   libelle,
   aide,
   erreur,
+  montant = false,
+  multiline,
   onFocus,
   onBlur,
+  style,
   ...reste
 }: ChampSaisieProps) {
-  const theme = useTheme();
   const [actif, setActif] = useState(false);
   const message = erreur ?? aide;
-
-  const couleurContour = erreur
-    ? theme.couleurs.erreur
-    : actif
-      ? theme.couleurs.primaire
-      : theme.couleurs.bordureChamp;
+  const contour: NomCouleur = erreur ? 'erreur' : actif ? 'bleu' : 'encre';
 
   return (
-    <View style={{ gap: theme.espacements.xs }}>
-      <Texte variante="corpsFort">{libelle}</Texte>
+    <View style={[{ gap: theme.espacements.e6 }, style]}>
+      <Texte variante="detailFort">{libelle}</Texte>
       <TextInput
         accessibilityLabel={libelle}
         accessibilityHint={message}
         placeholderTextColor={theme.couleurs.texteSecondaire}
-        maxFontSizeMultiplier={theme.echelleTexteMax}
+        maxFontSizeMultiplier={montant ? theme.echelleTitreMax : theme.echelleTexteMax}
+        multiline={multiline}
         onFocus={(e) => {
           setActif(true);
           onFocus?.(e);
@@ -47,23 +50,24 @@ export function ChampSaisie({
           setActif(false);
           onBlur?.(e);
         }}
-        style={[
-          theme.typographie.corps,
-          {
-            minHeight: theme.tailles.hauteurCommande,
-            paddingHorizontal: theme.espacements.m,
-            borderRadius: theme.rayons.petit,
-            borderWidth: actif || erreur ? theme.tailles.traitEpais : theme.tailles.traitFin,
-            borderColor: couleurContour,
-            backgroundColor: theme.couleurs.surface,
-            color: theme.couleurs.texte,
-          },
-        ]}
+        style={{
+          // Sans interligne : il décale le texte saisi vers le bas sur iPhone.
+          fontFamily: (montant ? theme.typographie.enseigne : theme.typographie.saisie).fontFamily,
+          fontSize: (montant ? theme.typographie.enseigne : theme.typographie.saisie).fontSize,
+          minHeight: theme.tailles.boutonMoyen,
+          paddingHorizontal: theme.espacements.e14,
+          paddingVertical: multiline ? theme.espacements.e12 : 0,
+          borderRadius: theme.rayons.bouton,
+          borderWidth: theme.tailles.contour,
+          borderColor: theme.couleurs[contour],
+          backgroundColor: theme.couleurs[montant ? 'jaune' : 'blanc'],
+          color: theme.couleurs.encre,
+        }}
         {...reste}
       />
       {message ? (
         <Texte
-          variante="legende"
+          variante="detail"
           couleur={erreur ? 'erreur' : 'texteSecondaire'}
           accessibilityLiveRegion={erreur ? 'polite' : 'none'}
         >

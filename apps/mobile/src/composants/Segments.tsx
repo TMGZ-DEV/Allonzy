@@ -1,6 +1,6 @@
 import { Pressable, View } from 'react-native';
 
-import { useTheme } from '../theme';
+import { theme } from '../theme';
 import { Texte } from './Texte';
 
 export interface SegmentsProps<T extends string> {
@@ -11,19 +11,14 @@ export interface SegmentsProps<T extends string> {
 
 /** Choix exclusif entre quelques vues d'un même écran (ex. « Dépenses | Soldes »). */
 export function Segments<T extends string>({ options, valeur, onChange }: SegmentsProps<T>) {
-  const theme = useTheme();
   return (
     <View
       accessibilityRole="tablist"
       style={{
         flexDirection: 'row',
-        gap: theme.espacements.xs,
-        padding: theme.espacements.xs,
-        marginBottom: theme.espacements.l,
-        borderRadius: theme.rayons.moyen,
-        backgroundColor: theme.couleurs.surface,
-        borderWidth: theme.tailles.traitFin,
-        borderColor: theme.couleurs.bordureChamp,
+        padding: theme.espacements.e4,
+        borderRadius: theme.rayons.bulle,
+        backgroundColor: theme.couleurs.pierre,
       }}
     >
       {options.map((option) => {
@@ -34,19 +29,20 @@ export function Segments<T extends string>({ options, valeur, onChange }: Segmen
             accessibilityRole="tab"
             accessibilityLabel={option.libelle}
             accessibilityState={{ selected: actif }}
+            hitSlop={theme.espacements.e4}
             onPress={() => {
               onChange(option.valeur);
             }}
             style={{
               flex: 1,
-              minHeight: theme.tailles.hauteurCommande,
-              borderRadius: theme.rayons.petit,
+              minHeight: theme.tailles.segment,
+              borderRadius: theme.rayons.segment,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: actif ? theme.couleurs.primaire : theme.couleurs.surface,
+              backgroundColor: theme.couleurs[actif ? 'encre' : 'transparent'],
             }}
           >
-            <Texte variante="bouton" couleur={actif ? 'surPrimaire' : 'texteSecondaire'}>
+            <Texte variante="bouton" couleur={actif ? 'blanc' : 'encre'}>
               {option.libelle}
             </Texte>
           </Pressable>

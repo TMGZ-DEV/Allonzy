@@ -1,49 +1,49 @@
-import { Switch } from 'react-native';
+import { View } from 'react-native';
 
-import { ErreurClientApi } from '../api';
-import { ElementListe, Texte } from '../composants';
-import { useReglageNotifications, useReglerNotifications } from '../donnees';
-import { useTheme } from '../theme';
+import { Interrupteur, Texte } from '../composants';
+import { messageErreur, useReglageNotifications, useReglerNotifications } from '../donnees';
+import { theme } from '../theme';
 
 /**
- * « Couper les notifications de ce groupe » (T11.0) : réglage du membre connecté, gardé par
- * l'API ; les autres membres et les autres groupes ne changent pas.
+ * « Notifications du groupe » (T11.0) : réglage du membre connecté, gardé par l'API ; les autres
+ * membres et les autres groupes ne changent pas.
  */
 export function ReglageNotifications({ groupeId }: { groupeId: string }) {
-  const theme = useTheme();
   const reglage = useReglageNotifications(groupeId);
   const { mutate: regler, isPending, error } = useReglerNotifications(groupeId);
   const coupees = reglage.data?.coupees;
   return (
-    <>
-      <ElementListe
-        titre="Notifications de ce groupe"
-        sousTitre={
-          coupees === undefined
-            ? reglage.isError
-              ? 'Indisponible pour le moment'
-              : 'Chargement…'
-            : coupees
-              ? 'Coupées'
-              : 'Activées sur ce compte'
-        }
-        droite={
-          <Switch
-            accessibilityLabel="Recevoir les notifications de ce groupe"
-            value={coupees === false}
-            disabled={coupees === undefined || isPending}
-            onValueChange={(actives) => {
-              regler(!actives);
-            }}
-            trackColor={{ false: theme.couleurs.bordure, true: theme.couleurs.primaire }}
-          />
-        }
-      />
+    <View>
+      <View
+        style={{
+          minHeight: theme.tailles.ligneProfil,
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: theme.espacements.e12,
+        }}
+      >
+        <Texte variante="corpsMoyen" style={{ flexShrink: 1 }}>
+          Notifications du groupe
+        </Texte>
+        <Interrupteur
+          annonce="Notifications du groupe"
+          actif={coupees === false}
+          desactive={coupees === undefined || isPending}
+          onChange={(actives) => {
+            regler(!actives);
+          }}
+        />
+      </View>
       {error ? (
-        <Texte variante="legende" couleur="erreur">
-          {error instanceof ErreurClientApi ? error.message : 'Réglage non enregistré. Réessaie.'}
+        <Texte variante="detail" couleur="erreur" accessibilityRole="alert">
+          {messageErreur(error)}
+        </Texte>
+      ) : reglage.isError && coupees === undefined ? (
+        <Texte variante="detail" couleur="texteSecondaire">
+          Indisponible pour le moment
         </Texte>
       ) : null}
-    </>
+    </View>
   );
 }

@@ -3,8 +3,8 @@ import { useMemo, useState } from 'react';
 import { Image, Linking, PanResponder, Pressable, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 
-import { Texte } from '../composants';
-import { useTheme } from '../theme';
+import { Texte, useHautEcran } from '../composants';
+import { theme } from '../theme';
 import {
   cadrer,
   COTE_TUILE,
@@ -43,13 +43,15 @@ export interface CarteTuilesProps {
 
 /**
  * Carte OpenStreetMap des activités (T10.1), sans dépendance : tuiles en images, un marqueur par
- * point (activité du calendrier en couleur primaire, proposition en secondaire), tracés des
- * trajets (T10.2) en SVG sous les marqueurs. Cadrée d'abord sur tous les points ; se déplace au
+ * point (corail et plus grand pour le lieu choisi, noir sinon), tracés des trajets (T10.2) en
+ * pointillé sous les marqueurs. Cadrée d'abord sur tous les points ; se déplace au
  * doigt, se zoome par les boutons « + » et « − ».
  */
 export function CarteTuiles({ points, selection, onSelection, traces = [] }: CarteTuilesProps) {
-  const theme = useTheme();
   const hauteur = theme.tailles.hauteurCarte;
+  // Le titre couvre le haut de la carte et la fiche son bas : les lieux se cadrent entre les deux.
+  const sousTitre = useHautEcran() + theme.tailles.zoneTactile + theme.espacements.e8;
+  const sousFiche = -theme.tailles.remonteeFiche;
   const [largeur, setLargeur] = useState(0);
   const [vue, setVue] = useState<Vue | null>(null);
   const [decalage, setDecalage] = useState<Pixel>({ x: 0, y: 0 });
@@ -82,8 +84,10 @@ export function CarteTuiles({ points, selection, onSelection, traces = [] }: Car
   );
 
   function cadrerTout(l: number) {
-    const { centre, zoom } = cadrer(points, l, hauteur, theme.tailles.marqueurCarte);
-    setVue({ zoom, centre: versPixel(centre, zoom) });
+    const visible = hauteur - sousTitre - sousFiche;
+    const { centre, zoom } = cadrer(points, l, visible, theme.tailles.marqueurChoisi / 2);
+    const pixel = versPixel(centre, zoom);
+    setVue({ zoom, centre: { x: pixel.x, y: pixel.y - (sousTitre - sousFiche) / 2 } });
   }
 
   // Points ajoutés ou retirés (rafraîchissement) : la vue est recadrée sur tous, dès ce rendu.
@@ -102,16 +106,13 @@ export function CarteTuiles({ points, selection, onSelection, traces = [] }: Car
   }
 
   const centre = vue ? { x: vue.centre.x - decalage.x, y: vue.centre.y - decalage.y } : null;
-  const demi = theme.tailles.marqueurCarte / 2;
-  const marge = theme.espacements.s;
 
   return (
     <View
       style={{
         height: hauteur,
         overflow: 'hidden',
-        borderRadius: theme.rayons.moyen,
-        backgroundColor: theme.couleurs.surfaceAlt,
+        backgroundColor: theme.couleurs.pierre,
       }}
       testID="carte-tuiles"
       onLayout={(e) => {
@@ -165,8 +166,9 @@ export function CarteTuiles({ points, selection, onSelection, traces = [] }: Car
                 })
                 .join(' ')}
               fill="none"
-              stroke={theme.couleurs.primaire}
-              strokeWidth={theme.tailles.traitEpais * 2}
+              stroke={theme.couleurs.encre}
+              strokeWidth={2.5}
+              strokeDasharray="2 7"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -177,12 +179,7 @@ export function CarteTuiles({ points, selection, onSelection, traces = [] }: Car
         ? points.map((point, i) => {
             const p = positionDansVue(point, centre, vue.zoom, largeur, hauteur);
             const choisi = selection === cleDuPoint(point);
-            const fond =
-              point.source === 'activite' ? theme.couleurs.primaire : theme.couleurs.secondaire;
-            const texte =
-              point.source === 'activite'
-                ? theme.couleurs.surPrimaire
-                : theme.couleurs.surSecondaire;
+            const cote = theme.tailles[choisi ? 'marqueurChoisi' : 'marqueur'];
             return (
               <Pressable
                 key={cleDuPoint(point)}
@@ -190,26 +187,30 @@ export function CarteTuiles({ points, selection, onSelection, traces = [] }: Car
                 accessibilityRole="button"
                 accessibilityLabel={`${point.titre}, ${point.lieu}`}
                 accessibilityState={{ selected: choisi }}
-                hitSlop={theme.espacements.s}
+                hitSlop={theme.espacements.e8}
                 onPress={() => {
                   onSelection(point);
                 }}
                 style={{
                   position: 'absolute',
-                  left: p.x - demi,
-                  top: p.y - demi,
-                  width: theme.tailles.marqueurCarte,
-                  height: theme.tailles.marqueurCarte,
+                  left: p.x - cote / 2,
+                  top: p.y - cote / 2,
+                  width: cote,
+                  height: cote,
                   borderRadius: theme.rayons.rond,
-                  backgroundColor: fond,
-                  borderWidth: choisi ? theme.tailles.traitEpais * 2 : theme.tailles.traitEpais,
-                  borderColor: choisi ? theme.couleurs.texte : theme.couleurs.surface,
+                  backgroundColor: theme.couleurs[choisi ? 'corail' : 'encre'],
+                  borderWidth: choisi ? theme.tailles.traitEpais : 0,
+                  borderColor: theme.couleurs.encre,
                   alignItems: 'center',
                   justifyContent: 'center',
                   zIndex: choisi ? 1 : 0,
                 }}
               >
-                <Texte variante="legende" style={{ color: texte }}>
+                <Texte
+                  variante="corpsFort"
+                  couleur={choisi ? 'encre' : 'jaune'}
+                  maxFontSizeMultiplier={1}
+                >
                   {String(i + 1)}
                 </Texte>
               </Pressable>
@@ -219,9 +220,9 @@ export function CarteTuiles({ points, selection, onSelection, traces = [] }: Car
       <View
         style={{
           position: 'absolute',
-          top: marge,
-          right: marge,
-          gap: theme.espacements.xs,
+          top: sousTitre,
+          right: theme.tailles.margeEcran,
+          gap: theme.espacements.e4,
         }}
       >
         <BoutonCarte
@@ -253,14 +254,14 @@ export function CarteTuiles({ points, selection, onSelection, traces = [] }: Car
         }}
         style={{
           position: 'absolute',
-          right: 0,
-          bottom: 0,
-          paddingHorizontal: theme.espacements.xs,
-          backgroundColor: theme.couleurs.surface,
-          borderTopLeftRadius: theme.rayons.petit,
+          left: 0,
+          bottom: sousFiche,
+          paddingHorizontal: theme.espacements.e4,
+          backgroundColor: theme.couleurs.fond,
+          borderTopRightRadius: theme.rayons.coin,
         }}
       >
-        <Texte variante="legende" couleur="texteSecondaire">
+        <Texte variante="mention" couleur="texteSecondaire">
           © contributeurs OpenStreetMap
         </Texte>
       </Pressable>
@@ -277,7 +278,6 @@ function BoutonCarte({
   description: string;
   onPress: () => void;
 }) {
-  const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -286,16 +286,14 @@ function BoutonCarte({
       style={({ pressed }) => ({
         width: theme.tailles.zoneTactile,
         height: theme.tailles.zoneTactile,
-        borderRadius: theme.rayons.petit,
-        backgroundColor: theme.couleurs.surface,
-        borderWidth: theme.tailles.traitFin,
-        borderColor: theme.couleurs.bordure,
+        borderRadius: theme.rayons.bouton,
+        backgroundColor: theme.couleurs.fond,
         alignItems: 'center',
         justifyContent: 'center',
         opacity: pressed ? theme.opacites.appui : 1,
       })}
     >
-      <Texte variante="titreCarte">{libelle}</Texte>
+      <Texte variante="boutonGrand">{libelle}</Texte>
     </Pressable>
   );
 }

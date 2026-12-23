@@ -1,21 +1,23 @@
 import { View } from 'react-native';
 import type { ViewProps } from 'react-native';
 
-import { useTheme } from '../theme';
+import { theme } from '../theme';
+import type { NomCouleur } from '../theme';
 
-/** Carte plate : surface, bordure fine décorative, rayon moyen, sans ombre. */
-export function Carte({ style, ...reste }: ViewProps) {
-  const theme = useTheme();
+export interface CarteProps extends ViewProps {
+  couleur?: NomCouleur;
+}
+
+/** Carte d'une couleur pleine, très arrondie, sans contour ni ombre. */
+export function Carte({ couleur = 'sable', style, ...reste }: CarteProps) {
   return (
     <View
       style={[
         {
-          backgroundColor: theme.couleurs.surface,
-          borderColor: theme.couleurs.bordure,
-          borderWidth: theme.tailles.traitFin,
-          borderRadius: theme.rayons.moyen,
-          padding: theme.espacements.l,
-          gap: theme.espacements.s,
+          backgroundColor: theme.couleurs[couleur],
+          borderRadius: theme.rayons.carte,
+          padding: theme.espacements.e14,
+          gap: theme.espacements.e10,
         },
         style,
       ]}

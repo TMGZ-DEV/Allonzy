@@ -11,8 +11,8 @@ import { TexteLegal } from '../legal/TexteLegal';
 export default function Confidentialite() {
   return (
     <Ecran>
-      <TexteLegal titre="Politique de confidentialité" document={POLITIQUE_CONFIDENTIALITE} />
       <RetourLegal />
+      <TexteLegal titre="Politique de confidentialité" document={POLITIQUE_CONFIDENTIALITE} />
     </Ecran>
   );
 }

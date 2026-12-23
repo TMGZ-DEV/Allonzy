@@ -5,6 +5,7 @@ import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-li
 import path from 'node:path';
 
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { confirmer } from './test/gestes';
 
 const SAM = '00000000-0000-4000-8000-00000000000a';
 
@@ -63,13 +64,15 @@ describe('Calendrier commun', () => {
       activite('a-3', '2027-04-04', '08:00', 'Train pour Kyoto'),
     ]);
     await ouvrirCalendrier();
-    expect(await screen.findByText('10:00 · Musée Ghibli')).toBeTruthy();
-    expect(screen.getByText('19:30 · Izakaya')).toBeTruthy();
-    expect(screen.getByText('08:00 · Train pour Kyoto')).toBeTruthy();
-    expect(screen.getByText('Mitaka')).toBeTruthy();
-    expect(screen.getAllByText('sam. 3 avr. 2027')).toHaveLength(1);
-    expect(screen.getByText('dim. 4 avr. 2027')).toBeTruthy();
-    expect(screen.getAllByText('Ajoutée par sam')).toHaveLength(3);
+    expect(await screen.findByText('Musée Ghibli')).toBeTruthy();
+    expect(screen.getByText('10:00')).toBeTruthy();
+    expect(screen.getByText('Izakaya')).toBeTruthy();
+    expect(screen.getByText('19:30')).toBeTruthy();
+    expect(screen.getByText('Train pour Kyoto')).toBeTruthy();
+    expect(screen.getByText('Mitaka · par sam')).toBeTruthy();
+    expect(screen.getAllByText('sam. 3 avr.')).toHaveLength(1);
+    expect(screen.getByText('dim. 4 avr.')).toBeTruthy();
+    expect(screen.getAllByText('Lieu à préciser · par sam')).toHaveLength(2);
   });
 
   it('ajoute une activité, qui apparaît à sa date dans le calendrier', async () => {
@@ -82,9 +85,10 @@ describe('Calendrier commun', () => {
     await fireEvent.changeText(screen.getByLabelText('Lieu (facultatif)'), 'Hakone');
     await fireEvent.press(screen.getByText('Ajouter au calendrier'));
 
-    expect(await screen.findByText('17:00 · Onsen')).toBeTruthy();
-    expect(screen.getByText('lun. 5 avr. 2027')).toBeTruthy();
-    expect(screen.getByText('Ajoutée par toi')).toBeTruthy();
+    expect(await screen.findByText('Onsen')).toBeTruthy();
+    expect(screen.getByText('17:00')).toBeTruthy();
+    expect(screen.getByText('lun. 5 avr.')).toBeTruthy();
+    expect(screen.getByText('Hakone · par Toi')).toBeTruthy();
     expect(api.activitesRecues).toEqual([
       [
         'groupe-1',
@@ -176,16 +180,16 @@ describe('Calendrier commun', () => {
     it('demande une confirmation, puis retire l’activité du calendrier', async () => {
       api.activites.set('groupe-1', [activite('a-1', 'Musée Ghibli', true)]);
       await ouvrirCalendrier();
-      await fireEvent.press(await screen.findByText('Retirer'));
-      expect(screen.getByText('Retirer cette activité du calendrier ?')).toBeTruthy();
+      await fireEvent.press(await screen.findByRole('button', { name: /^Retirer/ }));
+      expect(screen.getByText('Retirer cette activité ?')).toBeTruthy();
       expect(api.activitesSupprimees).toEqual([]);
 
       await fireEvent.press(screen.getByText('Annuler'));
-      expect(screen.queryByText('Retirer cette activité du calendrier ?')).toBeNull();
+      expect(screen.queryByText('Retirer cette activité ?')).toBeNull();
       expect(api.activitesSupprimees).toEqual([]);
 
-      await fireEvent.press(screen.getByText('Retirer'));
-      await fireEvent.press(screen.getByText('Oui, retirer'));
+      await fireEvent.press(screen.getByRole('button', { name: /^Retirer/ }));
+      await confirmer('Retirer');
       expect(await screen.findByText('Calendrier vide')).toBeTruthy();
       expect(api.activitesSupprimees).toEqual([['groupe-1', 'a-1']]);
     });
@@ -193,16 +197,16 @@ describe('Calendrier commun', () => {
     it('ne propose le retrait qu’à qui en a le droit', async () => {
       api.activites.set('groupe-1', [activite('a-1', 'Izakaya', false)]);
       await ouvrirCalendrier();
-      expect(await screen.findByText('10:00 · Izakaya')).toBeTruthy();
-      expect(screen.queryByText('Retirer')).toBeNull();
+      expect(await screen.findByText('Izakaya')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /^Retirer/ })).toBeNull();
     });
 
     it('relit le calendrier si l’activité a déjà été retirée', async () => {
       api.activites.set('groupe-1', [activite('a-1', 'Onsen', true)]);
       await ouvrirCalendrier();
-      await fireEvent.press(await screen.findByText('Retirer'));
+      await fireEvent.press(await screen.findByRole('button', { name: /^Retirer/ }));
       api.activites.set('groupe-1', []);
-      await fireEvent.press(screen.getByText('Oui, retirer'));
+      await confirmer('Retirer');
       expect(await screen.findByText('Calendrier vide')).toBeTruthy();
       await waitFor(() => {
         expect(api.activitesSupprimees).toEqual([]);
@@ -212,13 +216,13 @@ describe('Calendrier commun', () => {
     it('affiche le refus si le droit de retrait a été perdu', async () => {
       api.activites.set('groupe-1', [activite('a-1', 'Onsen', true)]);
       await ouvrirCalendrier();
-      await fireEvent.press(await screen.findByText('Retirer'));
+      await fireEvent.press(await screen.findByRole('button', { name: /^Retirer/ }));
       api.activites.set('groupe-1', [activite('a-1', 'Onsen', false)]);
-      await fireEvent.press(screen.getByText('Oui, retirer'));
+      await confirmer('Retirer');
       expect(
         await screen.findByText('Seul l’auteur de l’activité ou l’administrateur peut la retirer.'),
       ).toBeTruthy();
-      expect(screen.getByText('10:00 · Onsen')).toBeTruthy();
+      expect(screen.getByText('Onsen')).toBeTruthy();
       expect(api.activitesSupprimees).toEqual([]);
     });
   });
@@ -240,10 +244,10 @@ describe('Calendrier commun', () => {
     it('ouvre le formulaire prérempli, puis affiche l’activité modifiée à sa nouvelle date', async () => {
       api.activites.set('groupe-1', [activite(true)]);
       await ouvrirCalendrier();
-      await fireEvent.press(await screen.findByText('Modifier'));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Modifier Musée Ghibli' }));
       expect(await screen.findByText('Modifier l’activité')).toBeTruthy();
       expect(screen.getByLabelText('Titre').props.value).toBe('Musée Ghibli');
-      expect(screen.getByLabelText('Date').props.value).toBe('03/04/2027');
+      expect(screen.getByLabelText('Date').props.value).toBe('3 avr. 2027');
       expect(screen.getByLabelText('Heure').props.value).toBe('10:00');
       expect(screen.getByLabelText('Lieu (facultatif)').props.value).toBe('Mitaka');
 
@@ -253,10 +257,11 @@ describe('Calendrier commun', () => {
       await fireEvent.changeText(screen.getByLabelText('Lieu (facultatif)'), 'Ueno');
       await fireEvent.press(screen.getByText('Enregistrer les modifications'));
 
-      expect(await screen.findByText('15:30 · Musée national')).toBeTruthy();
-      expect(screen.getByText('dim. 4 avr. 2027')).toBeTruthy();
-      expect(screen.getByText('Ueno')).toBeTruthy();
-      expect(screen.queryByText('10:00 · Musée Ghibli')).toBeNull();
+      expect(await screen.findByText('Musée national')).toBeTruthy();
+      expect(screen.getByText('15:30')).toBeTruthy();
+      expect(screen.getByText('dim. 4 avr.')).toBeTruthy();
+      expect(screen.getByText('Ueno · par sam')).toBeTruthy();
+      expect(screen.queryByText('Musée Ghibli')).toBeNull();
       expect(api.activitesModifiees).toEqual([
         [
           'groupe-1',
@@ -288,8 +293,8 @@ describe('Calendrier commun', () => {
     it('ne propose la modification qu’à qui en a le droit', async () => {
       api.activites.set('groupe-1', [activite(false)]);
       await ouvrirCalendrier();
-      expect(await screen.findByText('10:00 · Musée Ghibli')).toBeTruthy();
-      expect(screen.queryByText('Modifier')).toBeNull();
+      expect(await screen.findByText('Musée Ghibli')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /^Modifier/ })).toBeNull();
     });
 
     it('affiche le refus de l’API sans quitter le formulaire', async () => {

@@ -1,18 +1,4 @@
-// Jours sans heure (AAAA-MM-JJ, comme l'API) et leur saisie à la française (JJ/MM/AAAA).
-
-/** « 1/4/2027 » ou « 01/04/2027 » → « 2027-04-01 » ; null si la forme n'est pas JJ/MM/AAAA. */
-export function versJour(saisie: string): string | null {
-  const morceaux = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(saisie.trim());
-  if (!morceaux) return null;
-  const [, jour = '', mois = '', annee = ''] = morceaux;
-  return `${annee}-${mois.padStart(2, '0')}-${jour.padStart(2, '0')}`;
-}
-
-/** « 2027-04-01 » → « 01/04/2027 ». */
-export function jourAffiche(jour: string): string {
-  const [annee = '', mois = '', j = ''] = jour.split('-');
-  return `${j}/${mois}/${annee}`;
-}
+// Jours sans heure (AAAA-MM-JJ, comme l'API), leur affichage et leur saisie à la française.
 
 const MOIS = [
   'janv.',
@@ -28,6 +14,76 @@ const MOIS = [
   'nov.',
   'déc.',
 ] as const;
+
+/** Mois tel que saisi, sans point ni accent : « avr. », « Avril » → « avril » ou son début. */
+const simplifierMois = (mois: string) =>
+  mois
+    .normalize('NFD')
+    .replace(/[\p{M}.]/gu, '')
+    .toLowerCase();
+
+const MOIS_ENTIERS = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+] as const;
+
+/**
+ * « 1/4/2027 », « 01/04/2027 » ou « 1 avr. 2027 » → « 2027-04-01 » ; null si la forme n'est ni
+ * JJ/MM/AAAA, ni un jour, un mois en lettres et une année.
+ */
+export function versJour(saisie: string): string | null {
+  const chiffres = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(saisie.trim());
+  if (chiffres) {
+    const [, jour = '', mois = '', annee = ''] = chiffres;
+    return `${annee}-${mois.padStart(2, '0')}-${jour.padStart(2, '0')}`;
+  }
+  const lettres = /^(\d{1,2})(?:er)?\s+(\p{L}{3,}\.?)\s+(\d{4})$/u.exec(saisie.trim());
+  if (!lettres) return null;
+  const [, jour = '', mois = '', annee = ''] = lettres;
+  // « jui » vaudrait juin comme juillet : un début de mois ambigu est refusé.
+  const debut = simplifierMois(mois);
+  const possibles = MOIS_ENTIERS.filter((m) => simplifierMois(m).startsWith(debut));
+  const [trouve] = possibles;
+  if (!trouve || possibles.length > 1) return null;
+  const rang = MOIS_ENTIERS.indexOf(trouve) + 1;
+  return `${annee}-${String(rang).padStart(2, '0')}-${jour.padStart(2, '0')}`;
+}
+
+/** Longueur au plus d'une date saisie : « 14 septembre 2027 ». */
+export const DATE_SAISIE_MAX = 17;
+
+/** « 2027-04-14 » → « 14 avr. ». */
+export function jourCourt(jour: string): string {
+  const [, mois = 0, j = 0] = jour.split('-').map(Number);
+  return `${String(j)} ${MOIS[mois - 1] ?? ''}`;
+}
+
+/** « 2027-03-28 » → « 28 mars 2027 », que `versJour` sait relire. */
+export function jourLong(jour: string): string {
+  return `${jourCourt(jour)} ${jour.slice(0, 4)}`;
+}
+
+/** Mois d'un voyage terminé : « 2026-08-03 » → « Août 2026 ». */
+export function moisAffiche(jour: string): string {
+  const [annee = 0, mois = 0] = jour.split('-').map(Number);
+  const nom = MOIS_ENTIERS[mois - 1] ?? '';
+  return `${nom.charAt(0).toLocaleUpperCase('fr-FR')}${nom.slice(1)} ${String(annee)}`;
+}
+
+/** Jour local d'un instant ISO UTC : « 14 avr. 2027 ». */
+export function jourInstant(instant: string): string {
+  return jourLong(aujourdhui(new Date(instant)));
+}
 
 /**
  * Période d'un voyage, sans répéter le mois ni l'année communs : « 12 – 19 avr. 2027 »,
@@ -53,12 +109,6 @@ export function aujourdhui(maintenant = new Date()): string {
   return `${String(maintenant.getFullYear())}-${deux(maintenant.getMonth() + 1)}-${deux(maintenant.getDate())}`;
 }
 
-/** Jour local de l'appareil (pas le jour UTC) au format JJ/MM/AAAA. */
-export function aujourdhuiAffiche(maintenant = new Date()): string {
-  const deux = (n: number) => String(n).padStart(2, '0');
-  return `${deux(maintenant.getDate())}/${deux(maintenant.getMonth() + 1)}/${String(maintenant.getFullYear())}`;
-}
-
 /**
  * Horodatage d'un message (instant ISO UTC) dans l'heure locale de l'appareil : « 18:02 » le jour
  * même, « 13 avr. 18:02 » un autre jour de l'année, « 13 avr. 2026 18:02 » une autre année.
@@ -73,20 +123,6 @@ export function horodatageAffiche(instant: string, maintenant = new Date()): str
   return `${jour} ${String(date.getFullYear())} ${heure}`;
 }
 
-/**
- * Date d'ajout d'une photo (T07.2), toujours avec le jour : « Ajoutée aujourd'hui à 18:02 », sinon
- * « Ajoutée le 13 avr. à 18:02 » (année ajoutée si ce n'est pas l'année en cours).
- */
-export function dateAjoutAffichee(instant: string, maintenant = new Date()): string {
-  const date = new Date(instant);
-  const deux = (n: number) => String(n).padStart(2, '0');
-  const heure = `${deux(date.getHours())}:${deux(date.getMinutes())}`;
-  if (aujourdhui(date) === aujourdhui(maintenant)) return `Ajoutée aujourd’hui à ${heure}`;
-  const annee =
-    date.getFullYear() === maintenant.getFullYear() ? '' : ` ${String(date.getFullYear())}`;
-  return `Ajoutée le ${String(date.getDate())} ${MOIS[date.getMonth()] ?? ''}${annee} à ${heure}`;
-}
-
 /** « 9:30 », « 09:30 » ou « 9h30 » → « 09:30 » ; null si ce n'est pas une heure de la journée. */
 export function versHeure(saisie: string): string | null {
   const morceaux = /^(\d{1,2})\s*[:hH]\s*(\d{2})$/.exec(saisie.trim());
@@ -98,10 +134,14 @@ export function versHeure(saisie: string): string | null {
 
 const JOURS_SEMAINE = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] as const;
 
-/** En-tête d'un jour du calendrier : « 2027-04-03 » → « sam. 3 avr. 2027 ». */
-export function jourCalendrier(jour: string): string {
+/** Jour de la semaine : « 2027-04-14 » → « mer. ». */
+export function jourSemaine(jour: string): string {
   const [annee = 0, mois = 0, j = 0] = jour.split('-').map(Number);
-  // Jour de la semaine calculé en UTC : le fuseau de l'appareil ne décale pas le jour.
-  const semaine = JOURS_SEMAINE[new Date(Date.UTC(annee, mois - 1, j)).getUTCDay()] ?? '';
-  return `${semaine} ${String(j)} ${MOIS[mois - 1] ?? ''} ${String(annee)}`;
+  // Calculé en UTC : le fuseau de l'appareil ne décale pas le jour.
+  return JOURS_SEMAINE[new Date(Date.UTC(annee, mois - 1, j)).getUTCDay()] ?? '';
+}
+
+/** Jour d'une activité : « 2027-04-14 » → « mer. 14 avr. ». */
+export function jourCalendrier(jour: string): string {
+  return `${jourSemaine(jour)} ${jourCourt(jour)}`;
 }

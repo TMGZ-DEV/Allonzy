@@ -10,11 +10,21 @@ import {
 } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { ErreurClientApi } from '../../api';
-import { Bouton, ChampSaisie, ElementListe, Ecran, Texte } from '../../composants';
-import { versJour } from '../../dates';
+import {
+  Bouton,
+  ChampSaisie,
+  Choix,
+  ElementListe,
+  Ecran,
+  EnTeteFormulaire,
+  Texte,
+} from '../../composants';
+import { DATE_SAISIE_MAX, versJour } from '../../dates';
 import { useCreerGroupe } from '../../donnees';
+import { theme } from '../../theme';
 
 type Champ = keyof CreationGroupe;
 type Erreurs = Partial<Record<Champ | 'general', string>>;
@@ -43,7 +53,6 @@ export default function NouveauGroupe() {
   const [debut, setDebut] = useState('');
   const [fin, setFin] = useState('');
   const [devise, setDevise] = useState<Devise>(DEVISE_PAR_DEFAUT);
-  const [choixDevise, setChoixDevise] = useState(false);
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [envoi, setEnvoi] = useState(false);
 
@@ -93,15 +102,14 @@ export default function NouveauGroupe() {
   }
 
   return (
-    <Ecran>
-      <Bouton
-        libelle="‹ Mes groupes"
-        variante="contour"
-        onPress={() => {
+    <Ecran ecart="e14">
+      <EnTeteFormulaire
+        titre="Nouveau groupe"
+        retour="Retour à mes groupes"
+        onRetour={() => {
           router.back();
         }}
       />
-      <Texte variante="titreEcran">Nouveau groupe</Texte>
       <ChampSaisie
         libelle="Nom du groupe"
         value={nom}
@@ -121,16 +129,21 @@ export default function NouveauGroupe() {
         erreur={erreurs.paysCode}
         autoCorrect={false}
       />
-      {suggestions.map((pays) => (
-        <ElementListe
-          key={pays.code}
-          titre={pays.nom}
-          onPress={() => {
-            setPaysCode(pays.code);
-            setRecherche(pays.nom);
-          }}
-        />
-      ))}
+      {suggestions.length > 0 ? (
+        <View>
+          {suggestions.map((pays) => (
+            <ElementListe
+              key={pays.code}
+              titre={pays.nom}
+              trait="bas"
+              onPress={() => {
+                setPaysCode(pays.code);
+                setRecherche(pays.nom);
+              }}
+            />
+          ))}
+        </View>
+      ) : null}
       <ChampSaisie
         libelle="Ville (facultatif)"
         value={ville}
@@ -138,45 +151,36 @@ export default function NouveauGroupe() {
         erreur={erreurs.ville}
         maxLength={VILLE_MAX}
       />
-      <ChampSaisie
-        libelle="Date de début"
-        value={debut}
-        onChangeText={setDebut}
-        placeholder="JJ/MM/AAAA"
-        erreur={erreurs.dateDebut}
-        keyboardType="numbers-and-punctuation"
-        maxLength={10}
+      <View style={{ flexDirection: 'row', gap: theme.espacements.e10 }}>
+        <ChampSaisie
+          libelle="Date de début"
+          value={debut}
+          onChangeText={setDebut}
+          placeholder="JJ/MM/AAAA"
+          erreur={erreurs.dateDebut}
+          keyboardType="numbers-and-punctuation"
+          maxLength={DATE_SAISIE_MAX}
+          style={{ flex: 1 }}
+        />
+        <ChampSaisie
+          libelle="Date de fin"
+          value={fin}
+          onChangeText={setFin}
+          placeholder="JJ/MM/AAAA"
+          erreur={erreurs.dateFin}
+          keyboardType="numbers-and-punctuation"
+          maxLength={DATE_SAISIE_MAX}
+          style={{ flex: 1 }}
+        />
+      </View>
+      <Choix
+        libelle="Devise"
+        options={DEVISES.map((code) => ({ valeur: code, libelle: code }))}
+        valeur={devise}
+        onChange={setDevise}
+        aide="Ne pourra plus être changée ensuite"
+        erreur={erreurs.devise}
       />
-      <ChampSaisie
-        libelle="Date de fin"
-        value={fin}
-        onChangeText={setFin}
-        placeholder="JJ/MM/AAAA"
-        erreur={erreurs.dateFin}
-        keyboardType="numbers-and-punctuation"
-        maxLength={10}
-      />
-      <ElementListe
-        titre={`Devise : ${devise}`}
-        sousTitre="Ne pourra plus être changée ensuite"
-        onPress={() => {
-          setChoixDevise((avant) => !avant);
-        }}
-      />
-      {choixDevise
-        ? DEVISES.map((code) => (
-            <ElementListe
-              key={code}
-              titre={code}
-              sousTitre={code === devise ? 'Choisie' : undefined}
-              onPress={() => {
-                setDevise(code);
-                setChoixDevise(false);
-              }}
-            />
-          ))
-        : null}
-      {erreurs.devise ? <Texte couleur="erreur">{erreurs.devise}</Texte> : null}
       {erreurs.general ? (
         <Texte couleur="erreur" accessibilityRole="alert">
           {erreurs.general}
@@ -184,7 +188,9 @@ export default function NouveauGroupe() {
       ) : null}
       <Bouton
         libelle="Créer le groupe"
+        taille="grand"
         chargement={envoi}
+        style={{ marginTop: 'auto' }}
         onPress={() => {
           void valider();
         }}

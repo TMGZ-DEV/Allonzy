@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 import { POLITIQUE_CONFIDENTIALITE } from '@allonzy/shared';
 
 import { type ApiSimulee, simulerApi } from '../test/apiSimulee';
+import { confirmer } from '../test/gestes';
 
 jest.mock('expo-secure-store', () => {
   const valeurs = new Map<string, string>();
@@ -94,27 +95,26 @@ async function surProfil() {
   await fireEvent.changeText(await screen.findByLabelText('E-mail'), 'lea@exemple.fr');
   await fireEvent.changeText(screen.getByLabelText('Mot de passe'), MOT_DE_PASSE);
   await fireEvent.press(screen.getByText('Se connecter'));
-  await fireEvent.press(await screen.findByText('Mon profil'));
-  expect(await screen.findByText('lea')).toBeTruthy();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Mon profil' }));
+  expect(await screen.findByText('@lea')).toBeTruthy();
 }
 
 describe('politique de confidentialité', () => {
   it('s’ouvre depuis l’accueil, sans session, puis revient', async () => {
     await renderRouter(routes, { initialUrl: '/' });
-    await fireEvent.press(
-      await screen.findByRole('link', { name: 'Politique de confidentialité' }),
-    );
+    await fireEvent.press(await screen.findByRole('link', { name: 'Confidentialité' }));
     expect(screen).toHavePathname('/confidentialite');
     for (const { titre } of POLITIQUE_CONFIDENTIALITE.sections) {
       expect(screen.getByRole('header', { name: titre })).toBeTruthy();
     }
-    await fireEvent.press(screen.getByRole('link', { name: 'Retour' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Retour' }));
     expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
   });
 
   it('s’ouvre depuis « Mon profil »', async () => {
     await surProfil();
-    await fireEvent.press(screen.getByText('Politique de confidentialité'));
+    await fireEvent.press(screen.getByText('Textes légaux'));
+    await fireEvent.press(await screen.findByText('Politique de confidentialité'));
     expect(await screen.findByText('Tes droits')).toBeTruthy();
     expect(screen).toHavePathname('/confidentialite');
   });
@@ -139,15 +139,15 @@ describe('export de mes données', () => {
 });
 
 describe('suppression d’un compte relié à Apple', () => {
-  async function confirmer() {
+  async function supprimer() {
     api.compteApple = true;
     await surProfil();
     await fireEvent.press(screen.getByText('Supprimer mon compte'));
-    await fireEvent.press(await screen.findByText('Oui, supprimer mon compte'));
+    await confirmer('Supprimer');
   }
 
   it('sur iOS, demande une connexion Apple puis supprime en révoquant l’accès', async () => {
-    await confirmer();
+    await supprimer();
     expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
     expect(apple.options).toEqual({ requestedScopes: [] });
     expect(api.corpsSuppression).toEqual([
@@ -159,7 +159,7 @@ describe('suppression d’un compte relié à Apple', () => {
 
   it('sur Android, supprime sans révocation Apple', async () => {
     Platform.OS = 'android';
-    await confirmer();
+    await supprimer();
     expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
     expect(apple.options).toBeNull();
     expect(api.corpsSuppression).toEqual([{}, { sansRevocationApple: true }]);
@@ -167,11 +167,14 @@ describe('suppression d’un compte relié à Apple', () => {
 
   it('fenêtre d’Apple fermée : le compte reste, sans message d’erreur', async () => {
     apple.resultat = Object.assign(new Error('annulé'), { code: 'ERR_REQUEST_CANCELED' });
-    await confirmer();
+    await supprimer();
     await waitFor(() => {
       expect(apple.options).not.toBeNull();
     });
-    expect(screen.getByText('Supprimer ton compte ?')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText('Supprimer ton compte ?')).toBeNull();
+    });
+    expect(screen).toHavePathname('/profil');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(api.comptesSupprimes).toBe(0);
   });

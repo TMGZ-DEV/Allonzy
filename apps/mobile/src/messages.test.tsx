@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import { horodatageAffiche } from './dates';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { confirmer } from './test/gestes';
 import { ServeurTempsReelSimule } from './test/serveurTempsReelSimule';
 
 const GROUPE = '00000000-0000-4000-8000-0000000000a1';
@@ -78,20 +79,25 @@ describe('messagerie du groupe', () => {
     api.messages.set(GROUPE, [deHugo('L’appart est réservé !', creeLe)]);
     await ouvrir();
     expect(await screen.findByText('L’appart est réservé !')).toBeTruthy();
-    expect(screen.getByText(`hugo · ${horodatageAffiche(creeLe)}`)).toBeTruthy();
+    expect(
+      screen.getByLabelText(`hugo, ${horodatageAffiche(creeLe)} : L’appart est réservé !`),
+    ).toBeTruthy();
   });
 
   it('envoie un message, puis l’affiche avec son heure', async () => {
     await ouvrir();
     await screen.findByText('Aucun message');
     await ecrire('  On réserve le tram 28 ?  ');
-    await fireEvent.press(screen.getByText('Envoyer'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Envoyer' }));
 
     expect(await screen.findByText('On réserve le tram 28 ?')).toBeTruthy();
     expect(api.messagesRecus).toEqual([[GROUPE, 'On réserve le tram 28 ?']]);
     const envoye = api.messages.get(GROUPE)?.[0];
+    // Heure annoncée au lecteur d'écran ; la maquette ne l'écrit pas sous mes messages.
     expect(
-      await screen.findByText(`${horodatageAffiche(envoye?.creeLe ?? '')} · Envoyé`),
+      await screen.findByLabelText(
+        `Toi, ${horodatageAffiche(envoye?.creeLe ?? '')} : On réserve le tram 28 ?`,
+      ),
     ).toBeTruthy();
     expect(screen.getByLabelText('Écrire un message').props.value).toBe('');
   });
@@ -102,7 +108,7 @@ describe('messagerie du groupe', () => {
     const champ = screen.getByLabelText('Écrire un message');
     expect(champ.props.maxLength).toBe(2000);
     await ecrire('   ');
-    await fireEvent.press(screen.getByText('Envoyer'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Envoyer' }));
     expect(screen.getByRole('button', { name: 'Envoyer' }).props.accessibilityState).toMatchObject({
       disabled: true,
     });
@@ -114,14 +120,14 @@ describe('messagerie du groupe', () => {
     await ouvrir();
     await screen.findByText('Aucun message');
     await ecrire('Rendez-vous à 9 h');
-    await fireEvent.press(screen.getByText('Envoyer'));
-    expect(await screen.findByText('Non envoyé · Réessayer')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Envoyer' }));
+    expect(await screen.findByText('Réessayer')).toBeTruthy();
     expect(screen.getByText('Rendez-vous à 9 h')).toBeTruthy();
 
     api.messagerieEnPanne = false;
-    await fireEvent.press(screen.getByText('Non envoyé · Réessayer'));
+    await fireEvent.press(screen.getByText('Réessayer'));
     await waitFor(() => {
-      expect(screen.queryByText('Non envoyé · Réessayer')).toBeNull();
+      expect(screen.queryByText('Réessayer')).toBeNull();
     });
     expect(screen.getAllByText('Rendez-vous à 9 h')).toHaveLength(1);
     expect(api.messagesRecus).toEqual([[GROUPE, 'Rendez-vous à 9 h']]);
@@ -132,11 +138,11 @@ describe('messagerie du groupe', () => {
     await ouvrir();
     await screen.findByText('Aucun message');
     await ecrire('Je viens aussi');
-    await fireEvent.press(screen.getByText('Envoyer'));
-    const refus = await screen.findByText('Non envoyé : Tu n’as pas accès à ce groupe. · Retirer');
-    expect(screen.queryByText('Non envoyé · Réessayer')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Envoyer' }));
+    expect(await screen.findByText('Non envoyé : Tu n’as pas accès à ce groupe. ·')).toBeTruthy();
+    expect(screen.queryByText('Réessayer')).toBeNull();
 
-    await fireEvent.press(refus);
+    await fireEvent.press(screen.getByText('Retirer'));
     await waitFor(() => {
       expect(screen.queryByText(/Retirer/)).toBeNull();
     });
@@ -149,13 +155,13 @@ describe('messagerie du groupe', () => {
     await ouvrir();
     await screen.findByText('Aucun message');
     await ecrire('Billets pris');
-    await fireEvent.press(screen.getByText('Envoyer'));
-    expect(await screen.findByText('Non envoyé · Réessayer')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Envoyer' }));
+    expect(await screen.findByText('Réessayer')).toBeTruthy();
 
     api.messagerieEnPanne = false;
-    await fireEvent.press(screen.getByText('Non envoyé · Réessayer'));
+    await fireEvent.press(screen.getByText('Réessayer'));
     await waitFor(() => {
-      expect(screen.queryByText('Non envoyé · Réessayer')).toBeNull();
+      expect(screen.queryByText('Réessayer')).toBeNull();
     });
     expect(screen.getAllByText('Billets pris')).toHaveLength(1);
     expect(api.messages.get(GROUPE)).toHaveLength(1);
@@ -174,7 +180,7 @@ describe('messagerie du groupe', () => {
     });
 
     expect(await screen.findByText('Trop bien merci')).toBeTruthy();
-    expect(screen.getByText(/^hugo · /)).toBeTruthy();
+    expect(screen.getByLabelText(/^hugo, .* : Trop bien merci$/)).toBeTruthy();
     expect(api.appels().filter((a) => a.endsWith('/messages'))).toHaveLength(lecturesAvant);
   });
 
@@ -194,7 +200,7 @@ describe('messagerie du groupe', () => {
 
       await fireEvent(await screen.findByLabelText(/^Toi.*Oups, mauvais groupe$/), 'longPress');
       expect(screen.getByText('Supprimer ce message ?')).toBeTruthy();
-      await fireEvent.press(screen.getByText('Oui, supprimer'));
+      await confirmer('Supprimer');
 
       await waitFor(() => {
         expect(screen.queryByText('Oups, mauvais groupe')).toBeNull();
@@ -231,7 +237,7 @@ describe('messagerie du groupe', () => {
       api.messagerieEnPanne = true;
 
       await fireEvent(await screen.findByLabelText(/Toujours là$/), 'longPress');
-      await fireEvent.press(screen.getByText('Oui, supprimer'));
+      await confirmer('Supprimer');
 
       expect(await screen.findByRole('alert')).toBeTruthy();
       expect(screen.getByText('Toujours là')).toBeTruthy();
@@ -290,7 +296,6 @@ describe('messagerie du groupe', () => {
       expect(numeros()).toEqual([...numeros()].sort((x, y) => y - x));
       expect(lecturesAnciens()).toEqual([]);
       expect(screen.getByText('Messages précédents')).toBeTruthy();
-      expect(screen.queryByText('Début de la conversation')).toBeNull();
 
       await remonter();
 
@@ -300,12 +305,13 @@ describe('messagerie du groupe', () => {
           `/groupes/${GROUPE}/messages?avant=${historique[10]?.id ?? ''}`,
         ]);
       });
-      expect(await screen.findByText('Début de la conversation')).toBeTruthy();
       expect(numeros()[0]).toBe(TOTAL - 1);
       expect(numeros()).toEqual([...numeros()].sort((x, y) => y - x));
 
       // Tout est chargé : plus rien à demander.
-      expect(screen.queryByText('Messages précédents')).toBeNull();
+      await waitFor(() => {
+        expect(screen.queryByText('Messages précédents')).toBeNull();
+      });
       expect(lecturesAnciens()).toHaveLength(1);
     });
 
@@ -313,7 +319,9 @@ describe('messagerie du groupe', () => {
       await ouvrir();
       await screen.findByText(`Message ${String(TOTAL - 1)}`);
       await remonter();
-      await screen.findByText('Début de la conversation');
+      await waitFor(() => {
+        expect(screen.queryByText('Messages précédents')).toBeNull();
+      });
       await waitFor(() => {
         expect(mockServeur.socket.salons()).toEqual([GROUPE]);
       });
@@ -329,25 +337,26 @@ describe('messagerie du groupe', () => {
         expect(affiches()[0]).toBe('Tout dernier');
       });
       expect(affiches()[1]).toBe(`Message ${String(TOTAL - 1)}`);
-      expect(screen.getByText('Début de la conversation')).toBeTruthy();
     });
 
     it('propose de réessayer quand les anciens messages ne se chargent pas', async () => {
       const fetchApi = api.fetch;
       let enPanne = true;
-      global.fetch = jest.fn<typeof fetch>((entree, init) =>
-        enPanne && (entree as string).includes('avant=')
-          ? // Erreur que le client ne relance pas seul (un échec réseau est d'abord réessayé).
-            Promise.resolve({
-              status: 404,
-              ok: false,
-              json: () =>
-                Promise.resolve({
-                  erreur: { code: 'MESSAGE_INTROUVABLE', message: 'Introuvable.' },
-                }),
-            } as Response)
-          : fetchApi(entree, init),
-      );
+      let lecturesReussies = 0;
+      global.fetch = jest.fn<typeof fetch>((entree, init) => {
+        const anciens = (entree as string).includes('avant=');
+        // Erreur que le client ne relance pas seul (un échec réseau est d'abord réessayé).
+        if (enPanne && anciens) {
+          return Promise.resolve({
+            status: 404,
+            ok: false,
+            json: () =>
+              Promise.resolve({ erreur: { code: 'MESSAGE_INTROUVABLE', message: 'Introuvable.' } }),
+          } as Response);
+        }
+        if (anciens) lecturesReussies += 1;
+        return fetchApi(entree, init);
+      });
       await ouvrir();
       await screen.findByText(`Message ${String(TOTAL - 1)}`);
 
@@ -358,7 +367,10 @@ describe('messagerie du groupe', () => {
       ).toBeTruthy();
       enPanne = false;
       await fireEvent.press(screen.getByText('Réessayer'));
-      expect(await screen.findByText('Début de la conversation')).toBeTruthy();
+      await waitFor(() => {
+        expect(lecturesReussies).toBe(1);
+      });
+      expect(screen.queryByText('Messages précédents')).toBeNull();
     });
   });
 });

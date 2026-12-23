@@ -6,7 +6,7 @@ import { PRENOM_MAX, type SuppressionCompte } from '@allonzy/shared';
 
 import { ErreurClientApi } from '../api';
 import { Texte } from '../composants';
-import { useTheme } from '../theme';
+import { theme } from '../theme';
 import { useSession } from './session';
 
 const ERREUR_GENERIQUE = 'Connexion Apple impossible. Réessaie.';
@@ -69,7 +69,6 @@ function BoutonApple() {
   const { connecterApple } = useSession();
   // Apple ne donne le prénom qu'une fois : gardé jusqu'à une connexion réussie, pour un réessai.
   const prenomRecu = useRef<string | null>(null);
-  const theme = useTheme();
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -104,14 +103,10 @@ function BoutonApple() {
     <>
       <AppleAuthentication.AppleAuthenticationButton
         buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-        buttonStyle={
-          theme.sombre
-            ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
-            : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-        }
-        cornerRadius={theme.rayons.moyen}
+        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+        cornerRadius={theme.rayons.bouton}
         style={{
-          height: theme.tailles.hauteurCommande,
+          height: theme.tailles.boutonMoyen,
           opacity: envoi ? theme.opacites.desactive : 1,
         }}
         onPress={() => {
@@ -119,7 +114,7 @@ function BoutonApple() {
         }}
       />
       {erreur ? (
-        <Texte variante="legende" couleur="erreur" accessibilityRole="alert">
+        <Texte variante="detail" couleur="erreur" accessibilityRole="alert">
           {erreur}
         </Texte>
       ) : null}

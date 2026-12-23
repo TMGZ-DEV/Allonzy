@@ -52,7 +52,7 @@ describe('Inviter des membres', () => {
 
     await fireEvent.press(screen.getByText('Créer un lien'));
     expect(await screen.findByText('https://allonzy.exemple/invitation/code-1')).toBeTruthy();
-    expect(screen.getByText(/Valable jusqu’au \d{2}\/\d{2}\/2027/)).toBeTruthy();
+    expect(screen.getByText(/Valable jusqu’au \d+ janv\. 2027/)).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Partager le lien'));
     expect(partage.mock.calls[0]?.[0]).toMatchObject({

@@ -68,7 +68,7 @@ function UtilisateurIndisponible() {
       )}
       <Bouton
         libelle="Se déconnecter"
-        variante="contour"
+        variante="neutre"
         onPress={() => {
           void deconnecter();
         }}

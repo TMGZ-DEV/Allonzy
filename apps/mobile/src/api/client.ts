@@ -1,5 +1,8 @@
 import { CODE_MISE_A_JOUR_REQUISE, ENTETE_VERSION_APP } from '@allonzy/shared';
 import type {
+  AccueilGroupe,
+  MotGroupe,
+  VuGroupe,
   CarteGroupe,
   TrajetsGroupe,
   Activite,
@@ -450,6 +453,31 @@ export class ClientApi {
     await this.requete<undefined>('/notifications/appareil', {
       methode: 'PUT',
       corps,
+      authentifie: true,
+    });
+  }
+
+  /** Résumé de l'accueil du groupe, propre au membre connecté : mot, non lus, photos. */
+  accueil(groupeId: string): Promise<AccueilGroupe> {
+    return this.requete<AccueilGroupe>(`/groupes/${encodeURIComponent(groupeId)}/accueil`, {
+      authentifie: true,
+    });
+  }
+
+  /** Les messages ou les photos du groupe viennent d'être regardés. */
+  marquerVu(groupeId: string, vu: VuGroupe): Promise<void> {
+    return this.requete(`/groupes/${encodeURIComponent(groupeId)}/vu`, {
+      methode: 'PUT',
+      corps: vu,
+      authentifie: true,
+    });
+  }
+
+  /** Change le mot manuscrit du groupe ; vide, le mot par défaut revient. */
+  changerMot(groupeId: string, mot: MotGroupe): Promise<AccueilGroupe> {
+    return this.requete<AccueilGroupe>(`/groupes/${encodeURIComponent(groupeId)}/mot`, {
+      methode: 'PUT',
+      corps: mot,
       authentifie: true,
     });
   }

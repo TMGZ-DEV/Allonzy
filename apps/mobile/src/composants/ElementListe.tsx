@@ -1,8 +1,22 @@
-import { Pressable, View } from 'react-native';
 import type { ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
 
-import { useTheme } from '../theme';
+import { theme } from '../theme';
 import { Texte } from './Texte';
+
+const HAUTEURS = {
+  membre: theme.tailles.ligneMembre,
+  participant: theme.tailles.ligneParticipant,
+  /** Ligne à cocher d'un formulaire, élément d'une liste. */
+  simple: theme.tailles.ligneProfil,
+  /** Solde d'un membre. */
+  total: theme.tailles.ligneTotal,
+  depense: theme.tailles.ligneDepense,
+  activite: theme.tailles.ligneActivite,
+  /** Lieu et trajet de la carte. */
+  lieu: theme.tailles.ligneCarte,
+  trajet: theme.tailles.ligneTrajet,
+};
 
 export interface ElementListeProps {
   titre: string;
@@ -14,9 +28,12 @@ export interface ElementListeProps {
   onPress?: () => void;
   /** Ligne à cocher : annoncée comme case à cocher, dans cet état. */
   coche?: boolean;
+  hauteur?: keyof typeof HAUTEURS;
+  /** Côté du trait de séparation : en haut par défaut. */
+  trait?: 'haut' | 'bas';
 }
 
-/** Ligne de liste : titre, sous-titre et éléments optionnels à gauche et à droite. */
+/** Ligne de liste : titre, sous-titre, éléments à gauche et à droite, trait fin. */
 export function ElementListe({
   titre,
   sousTitre,
@@ -24,37 +41,43 @@ export function ElementListe({
   droite,
   onPress,
   coche,
+  hauteur = 'simple',
+  trait = 'haut',
 }: ElementListeProps) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole={coche !== undefined ? 'checkbox' : onPress ? 'button' : undefined}
-      accessibilityState={coche !== undefined ? { checked: coche } : undefined}
-      disabled={!onPress}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: theme.tailles.zoneTactile,
-        paddingVertical: theme.espacements.m,
-        paddingHorizontal: theme.tailles.margeEcran,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: theme.espacements.m,
-        backgroundColor: theme.couleurs.surface,
-        borderBottomWidth: theme.tailles.traitFin,
-        borderBottomColor: theme.couleurs.bordure,
-        opacity: pressed ? theme.opacites.appui : 1,
-      })}
-    >
+  const style = {
+    minHeight: HAUTEURS[hauteur],
+    paddingVertical: sousTitre ? theme.espacements.e4 : 0,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: theme.espacements.e12,
+    borderTopWidth: trait === 'haut' ? theme.tailles.traitFin : 0,
+    borderBottomWidth: trait === 'bas' ? theme.tailles.traitFin : 0,
+    borderColor: theme.couleurs.trait,
+  };
+  const contenu = (
+    <>
       {gauche}
       <View style={{ flex: 1 }}>
         <Texte variante="corpsFort">{titre}</Texte>
         {sousTitre ? (
-          <Texte variante="legende" couleur="texteSecondaire">
+          <Texte variante="detail" couleur="texteSecondaire">
             {sousTitre}
           </Texte>
         ) : null}
       </View>
       {droite}
+    </>
+  );
+  // Ligne inerte : une simple vue, dont les boutons restent atteignables au lecteur d'écran.
+  if (!onPress) return <View style={style}>{contenu}</View>;
+  return (
+    <Pressable
+      accessibilityRole={coche === undefined ? 'button' : 'checkbox'}
+      accessibilityState={coche === undefined ? undefined : { checked: coche }}
+      onPress={onPress}
+      style={({ pressed }) => [style, { opacity: pressed ? theme.opacites.appui : 1 }]}
+    >
+      {contenu}
     </Pressable>
   );
 }

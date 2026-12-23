@@ -56,7 +56,7 @@ describe('Lien d’invitation', () => {
     await sessionOuverte();
     await renderRouter(routes, { initialUrl: `/invitation/${CODE}` });
 
-    expect(await screen.findByText("Rien pour l'instant")).toBeTruthy();
+    expect(await screen.findByText('Prochaine activité')).toBeTruthy();
     expect(screen).toHavePathname('/groupes/groupe-1');
     expect(acceptations()).toEqual([`/invitations/${CODE}/accepter`]);
     expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBeNull();
@@ -80,7 +80,7 @@ describe('Lien d’invitation', () => {
     await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'nouveau');
     await fireEvent.press(screen.getByText('Enregistrer mon profil'));
 
-    expect(await screen.findByText("Rien pour l'instant")).toBeTruthy();
+    expect(await screen.findByText('Prochaine activité')).toBeTruthy();
     expect(screen).toHavePathname('/groupes/groupe-1');
     expect(acceptations()).toEqual([`/invitations/${CODE}/accepter`]);
     expect(await SecureStore.getItemAsync(CLE_INVITATION)).toBeNull();
@@ -92,7 +92,7 @@ describe('Lien d’invitation', () => {
     await remplir('lea@exemple.fr', MOT_DE_PASSE);
     await fireEvent.press(await screen.findByText('Se connecter'));
 
-    expect(await screen.findByText("Rien pour l'instant")).toBeTruthy();
+    expect(await screen.findByText('Prochaine activité')).toBeTruthy();
     expect(screen).toHavePathname('/groupes/groupe-1');
   });
 

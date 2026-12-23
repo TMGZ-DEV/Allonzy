@@ -1,28 +1,39 @@
-import type { CritereTriGalerie, OrdreTri, PhotoGalerie } from '@allonzy/shared';
+import type { CritereTriGalerie, PhotoGalerie } from '@allonzy/shared';
 import {
   PHOTOS_PAR_ENVOI,
   PHOTOS_SUPPRESSION_MAX,
   PHOTOS_TELECHARGEMENT_MAX,
 } from '@allonzy/shared';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useState } from 'react';
 import { Image, Modal, Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   Bouton,
+  BoutonRond,
+  Confirmation,
+  DessinAzulejo,
+  DessinMer,
+  DessinTram,
   Ecran,
   EtatVide,
+  Icone,
+  Polaroid,
+  Retour,
   Segments,
-  SuppressionConfirmee,
   Texte,
+  useHautEcran,
 } from '../../../composants';
-import { dateAjoutAffichee } from '../../../dates';
+import { jourInstant } from '../../../dates';
 import {
   type BilanEnvoi,
   EtatRequete,
   useAjouterPhotos,
   useGalerie,
+  useMarquerVu,
   useMembres,
   useMoi,
   useSupprimerPhotos,
@@ -32,244 +43,215 @@ import {
 import { trierSelection, type Refus } from '../../../galerie/preparation';
 import { choisirTriGalerie, ORDRE_NATUREL, useTriGalerie } from '../../../galerie/tri';
 import { useSalonGroupe } from '../../../temps-reel';
-import { useTheme } from '../../../theme';
+import { theme } from '../../../theme';
 
 /**
- * Galerie photo du groupe (T07.1), ouverte depuis l'onglet Plus : la même pour tous ses membres.
- * « Ajouter des photos » ouvre la photothèque (10 photos au plus) ; les photos des autres membres
- * arrivent par le temps réel. Toucher une photo l'ouvre en grand, avec son auteur et sa date (T07.2).
- * Les photos se trient par date d'ajout ou par auteur (T07.7).
+ * Galerie photo du groupe (T07.1, maquette « 22 »), ouverte depuis l'accueil ou l'onglet Plus : la même
+ * pour tous ses membres. « Ajouter des photos » ouvre la photothèque (10 photos au plus) ; les photos des
+ * autres membres arrivent par le temps réel. Toucher une photo l'ouvre en grand (T07.2) ;
+ * « Sélectionner » ou un appui long ouvre la sélection (T07.3), à télécharger (T07.5) ou à supprimer
+ * (T07.6). Ouvrir la galerie remet les nouvelles photos à zéro.
  */
 export default function EcranGalerie() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, depuis } = useLocalSearchParams<{ id: string; depuis?: string }>();
   const router = useRouter();
   const tri = useTriGalerie();
   const galerie = useGalerie(id, tri);
   const rafraichir = useTirerPourRafraichir(galerie.refetch);
+  /** Photos cochées ; null hors du mode sélection. */
+  const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
   useSalonGroupe(id);
+
+  const photos = galerie.data?.photos ?? [];
+  const nombre = photos.length;
+  // Une photo retirée entre-temps ne compte plus.
+  const cochees = selection ? photos.filter((p) => selection.has(p.id)) : [];
+
+  const { mutate: marquerVu } = useMarquerVu(id);
+  useFocusEffect(
+    useCallback(() => {
+      if (nombre > 0) marquerVu('photos');
+    }, [nombre, marquerVu]),
+  );
+
   return (
     <Ecran rafraichir={rafraichir}>
-      <Bouton
-        libelle="‹ Plus"
-        variante="contour"
-        onPress={() => {
-          router.back();
-        }}
-      />
-      <Texte variante="titreEcran">Galerie</Texte>
-      <AjoutPhotos groupeId={id} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Retour
+          libelle={depuis === 'accueil' ? 'Accueil' : 'Plus'}
+          onPress={() => {
+            router.back();
+          }}
+        />
+        {nombre > 0 ? (
+          <Bouton
+            libelle={selection ? 'Annuler' : 'Sélectionner'}
+            variante="neutre"
+            taille="petit"
+            onPress={() => {
+              setSelection(selection ? null : new Set());
+            }}
+          />
+        ) : null}
+      </View>
+      <View
+        style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}
+      >
+        <Texte variante="titrePage" accessibilityRole="header">
+          Galerie
+        </Texte>
+        {nombre > 0 ? (
+          <Texte
+            variante="bouton"
+            accessibilityLiveRegion={selection ? 'polite' : 'none'}
+            style={{ paddingBottom: theme.espacements.e6 }}
+          >
+            {selection
+              ? `${String(cochees.length)} ${cochees.length > 1 ? 'sélectionnées' : 'sélectionnée'}`
+              : `${String(nombre)} ${nombre > 1 ? 'photos' : 'photo'}`}
+          </Texte>
+        ) : null}
+      </View>
       <EtatRequete requete={galerie}>
-        {({ photos }) =>
-          photos.length === 0 ? (
-            <EtatVide
-              titre="Aucune photo"
-              message="Partage ici les souvenirs du voyage : tout le groupe les verra."
-            />
+        {() =>
+          nombre === 0 ? (
+            <GalerieVide />
           ) : (
             <>
-              <TriPhotos />
-              <Grille groupeId={id} photos={photos} />
+              {selection ? (
+                <ActionsSelection
+                  groupeId={id}
+                  photos={cochees}
+                  apres={() => {
+                    setSelection(null);
+                  }}
+                />
+              ) : (
+                <Segments
+                  options={CRITERES}
+                  valeur={tri.tri}
+                  onChange={(critere) => {
+                    choisirTriGalerie({ tri: critere, ordre: ORDRE_NATUREL[critere] });
+                  }}
+                />
+              )}
+              <Grille photos={photos} selection={selection} onSelection={setSelection} />
             </>
           )
         }
       </EtatRequete>
+      <AjoutPhotos groupeId={id} />
     </Ecran>
   );
 }
 
 const CRITERES: readonly { valeur: CritereTriGalerie; libelle: string }[] = [
-  { valeur: 'date', libelle: 'Date d’ajout' },
-  { valeur: 'auteur', libelle: 'Auteur' },
+  { valeur: 'date', libelle: 'Par date' },
+  { valeur: 'auteur', libelle: 'Par auteur' },
 ];
 
-const ORDRES: Record<CritereTriGalerie, readonly { valeur: OrdreTri; libelle: string }[]> = {
-  date: [
-    { valeur: 'desc', libelle: 'Plus récentes' },
-    { valeur: 'asc', libelle: 'Plus anciennes' },
-  ],
-  auteur: [
-    { valeur: 'asc', libelle: 'A → Z' },
-    { valeur: 'desc', libelle: 'Z → A' },
-  ],
-};
-
-/**
- * Sélecteur de tri (T07.7) : critère, puis ordre. Changer de critère reprend son ordre naturel.
- * Le choix est gardé pour la session, dans tous les groupes.
- */
-function TriPhotos() {
-  const { tri, ordre } = useTriGalerie();
+/** Galerie sans photo : les trois dessins de la maquette tiennent la place. */
+function GalerieVide() {
+  const [gauche, milieu, droite] = theme.rotations.polaroids;
   return (
-    <View>
-      <Texte variante="legende" couleur="texteSecondaire">
-        Trier par
-      </Texte>
-      <Segments
-        options={CRITERES}
-        valeur={tri}
-        onChange={(critere) => {
-          choisirTriGalerie({ tri: critere, ordre: ORDRE_NATUREL[critere] });
-        }}
-      />
-      <Segments
-        options={ORDRES[tri]}
-        valeur={ordre}
-        onChange={(nouvelOrdre) => {
-          choisirTriGalerie({ tri, ordre: nouvelOrdre });
-        }}
+    <View style={{ paddingTop: theme.espacements.e24 }}>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ flexDirection: 'row', justifyContent: 'center', gap: theme.espacements.e8 }}
+      >
+        <Polaroid rotation={gauche}>
+          <DessinTram />
+        </Polaroid>
+        <Polaroid rotation={milieu}>
+          <DessinMer />
+        </Polaroid>
+        <Polaroid rotation={droite}>
+          <DessinAzulejo />
+        </Polaroid>
+      </View>
+      <EtatVide
+        titre="Aucune photo"
+        message="Partage ici les souvenirs du voyage : tout le groupe les verra."
       />
     </View>
   );
 }
 
-/** Libellé du compteur du mode sélection (T07.3). */
-function libelleSelection(nombre: number): string {
-  if (nombre === 0) return 'Aucune photo sélectionnée';
-  return nombre === 1 ? '1 photo sélectionnée' : `${String(nombre)} photos sélectionnées`;
-}
-
-/**
- * Grille de trois colonnes, dans l'ordre choisi ; une photo touchée s'ouvre en grand.
- * Mode sélection (T07.3) : « Sélectionner » ou un appui long, puis chaque photo touchée se coche ;
- * « Télécharger » enregistre les photos cochées sur le téléphone (T07.5) ; « Supprimer » les retire
- * de la galerie après confirmation (T07.6).
- */
-function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[] }) {
-  const theme = useTheme();
+/** Grille de trois colonnes, dans l'ordre choisi ; une photo touchée s'ouvre en grand ou se coche. */
+function Grille({
+  photos,
+  selection,
+  onSelection,
+}: {
+  photos: PhotoGalerie[];
+  selection: ReadonlySet<string> | null;
+  onSelection: (selection: ReadonlySet<string>) => void;
+}) {
+  const moiId = useMoi().data?.id;
   const [ouverteId, setOuverteId] = useState<string>();
-  const [selection, setSelection] = useState<ReadonlySet<string>>();
   // Retrouvée par identifiant : la photo suit les rafraîchissements (nouvelle URL de lecture).
   const ouverte = photos.find((p) => p.id === ouverteId);
-  // Une photo retirée entre-temps ne compte plus.
-  const selectionnees = selection ? photos.filter((p) => selection.has(p.id)) : [];
-  const nombreSelectionnees = selectionnees.length;
+  const auteur = (p: PhotoGalerie) => (p.auteur.utilisateurId === moiId ? 'toi' : p.auteur.pseudo);
 
   function basculer(photoId: string) {
-    setSelection((actuelle) => {
-      const suivante = new Set(actuelle);
-      if (suivante.has(photoId)) suivante.delete(photoId);
-      else suivante.add(photoId);
-      return suivante;
-    });
+    const suivante = new Set(selection);
+    if (!suivante.delete(photoId)) suivante.add(photoId);
+    onSelection(suivante);
   }
 
   return (
     <>
-      {selection ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            // Compteur et boutons passent à la ligne sur un écran étroit ou une grande police.
-            flexWrap: 'wrap',
-            gap: theme.espacements.s,
-          }}
-        >
-          <Texte variante="corpsFort" accessibilityLiveRegion="polite">
-            {libelleSelection(nombreSelectionnees)}
-          </Texte>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.espacements.s }}>
-            {nombreSelectionnees > 0 && (
-              <BoutonTelecharger groupeId={groupeId} photoIds={selectionnees.map((p) => p.id)} />
-            )}
-            {nombreSelectionnees > 0 && (
-              // T07.4 : vide la sélection sans quitter le mode sélection.
-              <Bouton
-                libelle="Tout désélectionner"
-                variante="contour"
-                onPress={() => {
-                  setSelection(new Set());
-                }}
-              />
-            )}
-            <Bouton
-              libelle="Annuler"
-              variante="contour"
-              onPress={() => {
-                setSelection(undefined);
-              }}
-            />
-          </View>
-        </View>
-      ) : (
-        <Bouton
-          libelle="Sélectionner"
-          variante="contour"
-          onPress={() => {
-            setSelection(new Set());
-          }}
-        />
-      )}
-      {nombreSelectionnees > 0 && (
-        <SupprimerSelection
-          groupeId={groupeId}
-          photos={selectionnees}
-          apres={() => {
-            setSelection(undefined);
-          }}
-        />
-      )}
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          marginHorizontal: -theme.espacements.xs / 2,
-        }}
-      >
-        {photos.map((photo, rang) => {
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -theme.espacements.e8 / 2 }}>
+        {photos.map((photo, i) => {
           const cochee = selection?.has(photo.id) ?? false;
           return (
             <Pressable
               key={photo.id}
               accessibilityRole={selection ? 'checkbox' : 'button'}
               accessibilityState={selection ? { checked: cochee } : undefined}
-              accessibilityLabel={`Photo ${String(rang + 1)} sur ${String(photos.length)}`}
+              accessibilityLabel={`Photo ${String(i + 1)} sur ${String(photos.length)}, ajoutée par ${auteur(photo)}, ${jourInstant(photo.creeLe)}`}
               accessibilityHint={
                 selection
                   ? 'Coche ou décoche la photo.'
-                  : 'Ouvre la photo en grand, avec son auteur et sa date d’ajout. Appui long : sélectionner.'
+                  : 'Ouvre la photo en grand. Appui long : sélectionner.'
               }
               onPress={() => {
                 if (selection) basculer(photo.id);
                 else setOuverteId(photo.id);
               }}
               onLongPress={() => {
-                if (!selection) setSelection(new Set([photo.id]));
+                if (!selection) onSelection(new Set([photo.id]));
               }}
-              style={{ width: '33.333%', padding: theme.espacements.xs / 2 }}
+              style={{ width: '33.333%', padding: theme.espacements.e8 / 2 }}
             >
               <Image
                 // Miniature dans la grille (T07.10) ; la photo complète s'ouvre au toucher.
                 source={{ uri: photo.miniature.url }}
                 resizeMode="cover"
                 style={{
-                  aspectRatio: 1,
-                  borderRadius: theme.rayons.petit,
-                  backgroundColor: theme.couleurs.surfaceAlt,
-                  // Photo cochée : cadre épais de la couleur principale et image atténuée.
-                  borderWidth: cochee ? theme.tailles.traitEpais : 0,
-                  borderColor: theme.couleurs.primaire,
-                  opacity: cochee ? theme.opacites.appui : 1,
+                  height: theme.tailles.vignette,
+                  borderRadius: theme.rayons.bouton,
+                  backgroundColor: theme.couleurs.pierre,
+                  borderWidth: cochee ? theme.tailles.traitSelection : 0,
+                  borderColor: theme.couleurs.encre,
                 }}
               />
               {cochee ? (
                 <View
                   style={{
                     position: 'absolute',
-                    top: theme.espacements.s,
-                    right: theme.espacements.s,
-                    minWidth: theme.espacements.xl,
-                    height: theme.espacements.xl,
+                    top: theme.espacements.e12,
+                    right: theme.espacements.e12,
+                    width: theme.tailles.pastille,
+                    height: theme.tailles.pastille,
                     borderRadius: theme.rayons.rond,
                     alignItems: 'center',
                     justifyContent: 'center',
-                    backgroundColor: theme.couleurs.primaire,
+                    backgroundColor: theme.couleurs.encre,
                   }}
                 >
-                  <Texte variante="legende" couleur="surPrimaire">
-                    ✓
-                  </Texte>
+                  <Icone nom="coche" couleur="blanc" taille="petite" trait={3} />
                 </View>
               ) : null}
             </Pressable>
@@ -278,9 +260,10 @@ function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[]
       </View>
       <Modal
         visible={ouverte !== undefined}
-        animationType="slide"
-        // Android : la fenêtre passe sous la barre d'état, `Ecran` ajoute lui-même la zone sûre.
+        animationType="fade"
+        // Android : la fenêtre passe sous les barres du système, `DetailPhoto` garde la zone sûre.
         statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => {
           setOuverteId(undefined);
         }}
@@ -288,59 +271,13 @@ function Grille({ groupeId, photos }: { groupeId: string; photos: PhotoGalerie[]
         {ouverte ? (
           <DetailPhoto
             photo={ouverte}
+            auteur={auteur(ouverte)}
             fermer={() => {
               setOuverteId(undefined);
             }}
           />
         ) : null}
       </Modal>
-    </>
-  );
-}
-
-/**
- * Suppression des photos cochées (T07.6), après confirmation : possible si toutes sont du lecteur,
- * ou s'il est administrateur du groupe. Le serveur revérifie ces droits.
- */
-function SupprimerSelection({
-  groupeId,
-  photos,
-  apres,
-}: {
-  groupeId: string;
-  photos: readonly PhotoGalerie[];
-  apres: () => void;
-}) {
-  const moiId = useMoi().data?.id;
-  const membres = useMembres(groupeId).data;
-  const suppression = useSupprimerPhotos(groupeId);
-  const suisAdmin = membres?.some((m) => m.utilisateurId === moiId && m.role === 'ADMIN') ?? false;
-  const toutesAMoi = photos.every((p) => p.auteur.utilisateurId === moiId);
-  const tropNombreuses = photos.length > PHOTOS_SUPPRESSION_MAX;
-  const nombre = photos.length === 1 ? 'cette photo' : `ces ${String(photos.length)} photos`;
-  return (
-    <>
-      <SuppressionConfirmee
-        autorisee={(suisAdmin || toutesAMoi) && !tropNombreuses}
-        libelle="Supprimer"
-        question={`Supprimer ${nombre} ?`}
-        consequence={`${photos.length === 1 ? 'Elle disparaîtra' : 'Elles disparaîtront'} de la galerie et des messages, pour tout le groupe.`}
-        confirmer="Supprimer définitivement"
-        chargement={suppression.isPending}
-        supprimer={async () => {
-          await suppression.mutateAsync(photos.map((p) => p.id));
-          apres();
-        }}
-      />
-      {tropNombreuses ? (
-        <Texte variante="legende" couleur="texteSecondaire">
-          {`${String(PHOTOS_SUPPRESSION_MAX)} photos au plus par suppression.`}
-        </Texte>
-      ) : !suisAdmin && !toutesAMoi && moiId !== undefined && membres !== undefined ? (
-        <Texte variante="legende" couleur="texteSecondaire">
-          Tu ne peux supprimer que tes photos.
-        </Texte>
-      ) : null}
     </>
   );
 }
@@ -352,23 +289,30 @@ function libelleProgression(fraction: number): string {
 }
 
 /**
- * Télécharge les photos cochées (T07.5) : une seule arrive telle quelle, plusieurs dans une archive
- * ZIP ; la feuille de partage du téléphone s'ouvre ensuite. Progression et erreur sous le bouton.
+ * Actions sur les photos cochées. Télécharger (T07.5) : une seule arrive telle quelle, plusieurs
+ * dans une archive ZIP, puis la feuille de partage du téléphone s'ouvre. Supprimer (T07.6), après
+ * confirmation : ses propres photos, ou toutes pour l'administrateur ; le serveur revérifie.
  */
-function BoutonTelecharger({
+function ActionsSelection({
   groupeId,
-  photoIds,
+  photos,
+  apres,
 }: {
   groupeId: string;
-  photoIds: readonly string[];
+  photos: readonly PhotoGalerie[];
+  apres: () => void;
 }) {
-  const theme = useTheme();
+  const moiId = useMoi().data?.id;
+  const membres = useMembres(groupeId).data;
+  const { mutateAsync: supprimer } = useSupprimerPhotos(groupeId);
+  const [confirmation, setConfirmation] = useState(false);
+  const photoIds = photos.map((p) => p.id);
   const telechargement = useTelechargerPhotos(groupeId);
   const [erreur, setErreur] = useState<string>();
-  const tropNombreuses = photoIds.length > PHOTOS_TELECHARGEMENT_MAX;
+  const tropATelecharger = photoIds.length > PHOTOS_TELECHARGEMENT_MAX;
 
   async function telecharger() {
-    if (telechargement.isPending || tropNombreuses) return;
+    if (telechargement.isPending || tropATelecharger) return;
     setErreur(undefined);
     try {
       await telechargement.mutateAsync(photoIds);
@@ -377,61 +321,125 @@ function BoutonTelecharger({
     }
   }
 
+  const suisAdmin = membres?.some((m) => m.utilisateurId === moiId && m.role === 'ADMIN') ?? false;
+  const toutesAMoi = photos.every((p) => p.auteur.utilisateurId === moiId);
+  const tropASupprimer = photos.length > PHOTOS_SUPPRESSION_MAX;
+  const une = photos.length === 1;
+  const vide = photos.length === 0;
+
   return (
-    <View style={{ gap: theme.espacements.xs }}>
-      <Bouton
-        libelle="Télécharger"
-        chargement={telechargement.isPending}
-        desactive={tropNombreuses}
-        onPress={() => {
-          void telecharger();
-        }}
-      />
+    <View style={{ gap: theme.espacements.e6 }}>
+      <View style={{ flexDirection: 'row', gap: theme.espacements.e10 }}>
+        <Bouton
+          libelle="Télécharger"
+          icone="telecharger"
+          chargement={telechargement.isPending}
+          desactive={vide || tropATelecharger}
+          style={{ flex: 1 }}
+          onPress={() => {
+            void telecharger();
+          }}
+        />
+        <Bouton
+          libelle="Supprimer"
+          icone="poubelle"
+          variante="danger"
+          desactive={vide || tropASupprimer || !(suisAdmin || toutesAMoi)}
+          style={{ flex: 1 }}
+          onPress={() => {
+            setConfirmation(true);
+          }}
+        />
+      </View>
       {telechargement.progression !== undefined ? (
-        <Texte variante="legende" couleur="texteSecondaire" accessibilityLiveRegion="polite">
+        <Texte variante="detail" couleur="texteSecondaire" accessibilityLiveRegion="polite">
           {libelleProgression(telechargement.progression)}
         </Texte>
       ) : null}
-      {tropNombreuses ? (
-        <Texte variante="legende" couleur="erreur">
+      {tropATelecharger ? (
+        <Texte variante="detail" couleur="erreur">
           {`${String(PHOTOS_TELECHARGEMENT_MAX)} photos au plus par téléchargement.`}
         </Texte>
       ) : null}
+      {tropASupprimer ? (
+        <Texte variante="detail" couleur="texteSecondaire">
+          {`${String(PHOTOS_SUPPRESSION_MAX)} photos au plus par suppression.`}
+        </Texte>
+      ) : !suisAdmin && !toutesAMoi && moiId !== undefined && membres !== undefined ? (
+        <Texte variante="detail" couleur="texteSecondaire">
+          Tu ne peux supprimer que tes photos.
+        </Texte>
+      ) : null}
       {erreur ? (
-        <Texte variante="legende" couleur="erreur" accessibilityRole="alert">
+        <Texte variante="detail" couleur="erreur" accessibilityRole="alert">
           {erreur}
         </Texte>
       ) : null}
+      <Confirmation
+        visible={confirmation}
+        onFermer={() => {
+          setConfirmation(false);
+        }}
+        question={
+          une ? 'Supprimer cette photo ?' : `Supprimer ces ${String(photos.length)} photos ?`
+        }
+        consequence={`${une ? 'Elle disparaîtra' : 'Elles disparaîtront'} de la galerie et des messages, pour tout le groupe.`}
+        action={async () => {
+          await supprimer(photoIds);
+          apres();
+        }}
+      />
     </View>
   );
 }
 
-/** Vue détaillée d'une photo : en grand, avec le pseudo de son auteur et sa date d'ajout (T07.2). */
-function DetailPhoto({ photo, fermer }: { photo: PhotoGalerie; fermer: () => void }) {
-  const theme = useTheme();
-  const moiId = useMoi().data?.id;
-  const auteur = photo.auteur.utilisateurId === moiId ? 'toi' : photo.auteur.pseudo;
+/** Une photo en grand sur fond noir, avec le pseudo de son auteur et sa date d'ajout (T07.2). */
+function DetailPhoto({
+  photo,
+  auteur,
+  fermer,
+}: {
+  photo: PhotoGalerie;
+  auteur: string;
+  fermer: () => void;
+}) {
+  const { bottom } = useSafeAreaInsets();
   return (
-    <Ecran>
-      <Bouton libelle="‹ Galerie" variante="contour" onPress={fermer} />
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: theme.couleurs.encre,
+        paddingTop: useHautEcran(),
+        paddingHorizontal: theme.tailles.margeEcran,
+        paddingBottom: Math.max(theme.espacements.e28, bottom),
+        gap: theme.espacements.e16,
+      }}
+    >
+      <StatusBar style="light" />
+      <View style={{ alignSelf: 'flex-end' }}>
+        <BoutonRond
+          icone="fermer"
+          annonce="Fermer la photo"
+          fond="texteAttenue"
+          couleur="blanc"
+          tailleIcone="normale"
+          onPress={fermer}
+        />
+      </View>
       <Image
         source={{ uri: photo.url }}
         accessibilityLabel={`Photo ajoutée par ${auteur}`}
+        // Photo entière, jamais recadrée : elle prend la place entre le bouton et la légende.
         resizeMode="contain"
-        style={{
-          width: '100%',
-          aspectRatio: 1,
-          borderRadius: theme.rayons.petit,
-          backgroundColor: theme.couleurs.surfaceAlt,
-        }}
+        style={{ flex: 1, width: '100%', borderRadius: theme.rayons.liste }}
       />
-      <View style={{ gap: theme.espacements.xs }}>
-        <Texte variante="corpsFort">{`Ajoutée par ${auteur}`}</Texte>
-        <Texte variante="legende" couleur="texteSecondaire">
-          {dateAjoutAffichee(photo.creeLe)}
+      <View>
+        <Texte variante="titreCarte" couleur="blanc">{`Ajoutée par ${auteur}`}</Texte>
+        <Texte variante="courant" couleur="pierre" style={{ paddingTop: theme.espacements.e4 }}>
+          {jourInstant(photo.creeLe)}
         </Texte>
       </View>
-    </Ecran>
+    </View>
   );
 }
 
@@ -477,32 +485,30 @@ function AjoutPhotos({ groupeId }: { groupeId: string }) {
   }
 
   return (
-    <>
+    <View style={{ gap: theme.espacements.e6, marginTop: 'auto' }}>
+      {bilan && bilan.ajoutees > 0 ? (
+        <Texte variante="detail" couleur="succes">
+          {bilan.ajoutees === 1 ? '1 photo ajoutée.' : `${String(bilan.ajoutees)} photos ajoutées.`}
+        </Texte>
+      ) : null}
+      {erreur ? (
+        <Texte variante="detail" couleur="erreur" accessibilityRole="alert">
+          {erreur}
+        </Texte>
+      ) : null}
+      {refus.map((r, i) => (
+        <Texte key={`${r.nom}-${String(i)}`} variante="detail" couleur="erreur">
+          {`${r.nom} : ${r.message}`}
+        </Texte>
+      ))}
       <Bouton
         libelle="Ajouter des photos"
+        icone="plus"
         chargement={ajout.isPending}
         onPress={() => {
           void choisir();
         }}
       />
-      <Texte variante="legende" couleur="texteSecondaire">
-        {`JPG, PNG ou HEIC, 10 Mo au plus, ${String(PHOTOS_PAR_ENVOI)} photos par envoi.`}
-      </Texte>
-      {bilan && bilan.ajoutees > 0 ? (
-        <Texte variante="legende" couleur="succes">
-          {bilan.ajoutees === 1 ? '1 photo ajoutée.' : `${String(bilan.ajoutees)} photos ajoutées.`}
-        </Texte>
-      ) : null}
-      {erreur ? (
-        <Texte variante="legende" couleur="erreur" accessibilityRole="alert">
-          {erreur}
-        </Texte>
-      ) : null}
-      {refus.map((r, i) => (
-        <Texte key={`${r.nom}-${String(i)}`} variante="legende" couleur="erreur">
-          {`${r.nom} : ${r.message}`}
-        </Texte>
-      ))}
-    </>
+    </View>
   );
 }

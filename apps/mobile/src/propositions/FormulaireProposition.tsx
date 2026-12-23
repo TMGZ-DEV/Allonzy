@@ -9,7 +9,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { ErreurClientApi } from '../api';
-import { Bouton, ChampSaisie, Ecran, Texte } from '../composants';
+import { Bouton, ChampSaisie, Ecran, EnTeteFormulaire, Texte } from '../composants';
 
 type Erreurs = Partial<Record<keyof CreationProposition | 'general', string>>;
 
@@ -56,15 +56,14 @@ export function FormulaireProposition({ envoyer }: FormulairePropositionProps) {
   }
 
   return (
-    <Ecran>
-      <Bouton
-        libelle="‹ Agenda"
-        variante="contour"
-        onPress={() => {
+    <Ecran ecart="e14">
+      <EnTeteFormulaire
+        titre="Nouvelle proposition"
+        retour="Retour à l’agenda"
+        onRetour={() => {
           router.back();
         }}
       />
-      <Texte variante="titreEcran">Nouvelle proposition</Texte>
       <ChampSaisie
         libelle="Titre"
         value={titre}
@@ -95,7 +94,9 @@ export function FormulaireProposition({ envoyer }: FormulairePropositionProps) {
       ) : null}
       <Bouton
         libelle="Proposer l’activité"
+        taille="grand"
         chargement={envoi}
+        style={{ marginTop: 'auto' }}
         onPress={() => {
           void valider();
         }}

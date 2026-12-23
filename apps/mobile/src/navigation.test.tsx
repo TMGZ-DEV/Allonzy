@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import { choisirTriGalerie, TRI_GALERIE_PAR_DEFAUT, triGalerie } from './galerie/tri';
 import { type ApiSimulee, simulerApi } from './test/apiSimulee';
+import { confirmer } from './test/gestes';
 
 // Trousseau simulé en mémoire.
 jest.mock('expo-secure-store', () => {
@@ -85,12 +86,12 @@ describe('Navigation', () => {
     expect(versionEnvoyee).toEqual(['0.2.0']);
   });
 
-  it('renvoie à l’accueil sans session, avec le nom et la version', async () => {
+  it('renvoie à l’accueil sans session, avec le nom de l’app', async () => {
     await renderRouter(routes, { initialUrl: '/' });
 
     expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
     expect(screen).toHavePathname('/bienvenue');
-    expect(screen.getByText('Allonzy 0.2.0')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Allonzy' })).toBeTruthy();
   });
 
   it('ouvre la connexion par e-mail depuis le lien de l’accueil, et y revient', async () => {
@@ -165,17 +166,14 @@ describe('Navigation', () => {
     it('enregistre le profil puis l’affiche, avec retour à Mes groupes', async () => {
       await surCreation();
       await fireEvent.changeText(screen.getByLabelText('Pseudo'), '  Zoé-Martin ');
-      expect(screen.getByText('ZM')).toBeTruthy();
       await fireEvent.changeText(screen.getByLabelText('Prénom (facultatif)'), 'Zoé');
       await fireEvent.changeText(screen.getByLabelText('Bio (facultatif)'), 'Toujours partante.');
       await fireEvent.press(screen.getByText('Enregistrer mon profil'));
 
-      expect(await screen.findByText('Mon profil')).toBeTruthy();
+      expect(await screen.findByText('@Zoé-Martin')).toBeTruthy();
       expect(screen).toHavePathname('/profil');
-      expect(screen.getByText('Zoé-Martin')).toBeTruthy();
-      expect(screen.getByText('Zoé')).toBeTruthy();
+      expect(screen.getByRole('header', { name: 'Zoé' })).toBeTruthy();
       expect(screen.getByText('Toujours partante.')).toBeTruthy();
-      expect(screen.getByText('ZM')).toBeTruthy();
       expect(api.profil).toEqual({
         pseudo: 'Zoé-Martin',
         prenom: 'Zoé',
@@ -195,7 +193,8 @@ describe('Navigation', () => {
       await surCreation();
       await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'zoe_42');
       await fireEvent.press(screen.getByText('Enregistrer mon profil'));
-      expect(await screen.findByText('Mon profil')).toBeTruthy();
+      // Sans prénom, le pseudo sert de titre.
+      expect(await screen.findByRole('header', { name: 'zoe_42' })).toBeTruthy();
       expect(api.profil).toEqual({
         pseudo: 'zoe_42',
         prenom: null,
@@ -332,7 +331,7 @@ describe('Navigation', () => {
     await seConnecter();
 
     await fireEvent.press(await screen.findByText('Lisbonne entre potes'));
-    expect(await screen.findByText('Le résumé du voyage apparaîtra ici.')).toBeTruthy();
+    expect(await screen.findByText('Prochaine activité')).toBeTruthy();
     expect(screen).toHavePathname('/groupes/exemple');
     for (const onglet of ['Accueil', 'Dépenses', 'Messages', 'Agenda', 'Plus']) {
       expect(screen.getAllByText(onglet).length).toBeGreaterThan(0);
@@ -348,7 +347,7 @@ describe('Navigation', () => {
     await seConnecter();
     await fireEvent.press(await screen.findByText('Lisbonne entre potes'));
 
-    await fireEvent.press(await screen.findByText('‹ Mes groupes'));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Mes groupes' }));
     expect(await screen.findByText('Lisbonne entre potes')).toBeTruthy();
     expect(screen).toHavePathname('/');
   });
@@ -383,9 +382,14 @@ describe('Navigation', () => {
       await seConnecter();
 
       expect(await screen.findByText('Week-end ski')).toBeTruthy();
-      expect(screen.getByText('Les Arcs, France · 15 – 17 janv. 2027')).toBeTruthy();
-      expect(screen.getByText('Lyon, France · 18 – 26 déc. 2026')).toBeTruthy();
-      expect(screen.getByText('France · 3 – 10 août 2026')).toBeTruthy();
+      expect(screen.getByText('Les Arcs, France')).toBeTruthy();
+      expect(screen.getByText('15 – 17 janv. 2027')).toBeTruthy();
+      expect(screen.getByText('Lyon, France')).toBeTruthy();
+      expect(screen.getByText('18 – 26 déc. 2026')).toBeTruthy();
+      // Voyage terminé : son mois suffit. Tampon : seulement sur le prochain voyage.
+      expect(screen.getByText('Août 2026')).toBeTruthy();
+      expect(screen.getByText(/^LYON /, { includeHiddenElements: true })).toBeTruthy();
+      expect(screen.queryByText(/^ARCS /, { includeHiddenElements: true })).toBeNull();
       const ordre = screen
         .getAllByText(
           /^(À venir et en cours|Terminés|Noël en famille|Week-end ski|Road trip Bretagne)$/,
@@ -400,7 +404,7 @@ describe('Navigation', () => {
       ]);
 
       await fireEvent.press(screen.getByText('Week-end ski'));
-      expect(await screen.findByText('Le résumé du voyage apparaîtra ici.')).toBeTruthy();
+      expect(await screen.findByText('Prochaine activité')).toBeTruthy();
       expect(screen).toHavePathname('/groupes/ski');
     });
 
@@ -422,9 +426,9 @@ describe('Navigation', () => {
     // T07.7 : le tri de la galerie ne dure que le temps de la session.
     choisirTriGalerie({ tri: 'auteur', ordre: 'asc' });
 
-    await fireEvent.press(screen.getByText('Mon profil'));
-    expect(await screen.findByText('lea')).toBeTruthy();
-    expect(screen.getByText('Léa')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
+    expect(await screen.findByText('@lea')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Léa' })).toBeTruthy();
     await fireEvent.press(screen.getByText('Se déconnecter'));
     expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
     expect(screen).toHavePathname('/bienvenue');
@@ -436,8 +440,8 @@ describe('Navigation', () => {
   describe('suppression du compte', () => {
     async function surConfirmation() {
       await seConnecter();
-      await fireEvent.press(screen.getByText('Mon profil'));
-      expect(await screen.findByText('lea')).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
+      expect(await screen.findByText('@lea')).toBeTruthy();
       await fireEvent.press(screen.getByText('Supprimer mon compte'));
       expect(await screen.findByText('Supprimer ton compte ?')).toBeTruthy();
     }
@@ -445,7 +449,7 @@ describe('Navigation', () => {
     it('demande confirmation, supprime puis revient à l’accueil déconnecté', async () => {
       await surConfirmation();
       expect(api.comptesSupprimes).toBe(0);
-      await fireEvent.press(screen.getByText('Oui, supprimer mon compte'));
+      await confirmer('Supprimer');
       expect(await screen.findByText('Continuer avec un e-mail')).toBeTruthy();
       expect(screen).toHavePathname('/bienvenue');
       expect(api.comptesSupprimes).toBe(1);
@@ -464,7 +468,7 @@ describe('Navigation', () => {
     it('affiche l’erreur et garde la session si la suppression échoue', async () => {
       api.suppressionEnPanne = true;
       await surConfirmation();
-      await fireEvent.press(screen.getByText('Oui, supprimer mon compte'));
+      await confirmer('Supprimer');
       expect(await screen.findByText('Une erreur est survenue.')).toBeTruthy();
       expect(screen.getByText('Supprimer ton compte ?')).toBeTruthy();
       expect(await SecureStore.getItemAsync(CLE)).not.toBeNull();
@@ -484,7 +488,7 @@ describe('Navigation', () => {
     it('affiche le nombre de voyages et de pays visités rendus par l’API', async () => {
       api.profil = profilAvec(5, 3);
       await seConnecter();
-      await fireEvent.press(screen.getByText('Mon profil'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
       expect(await screen.findByText('voyages')).toBeTruthy();
       expect(screen.getByText('5')).toBeTruthy();
       expect(screen.getByText('pays visités')).toBeTruthy();
@@ -494,7 +498,7 @@ describe('Navigation', () => {
     it('accorde au singulier pour un seul voyage et un seul pays', async () => {
       api.profil = profilAvec(1, 1);
       await seConnecter();
-      await fireEvent.press(screen.getByText('Mon profil'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
       expect(await screen.findByText('voyage')).toBeTruthy();
       expect(screen.getByText('pays visité')).toBeTruthy();
       expect(screen.getAllByText('1')).toHaveLength(2);
@@ -503,7 +507,7 @@ describe('Navigation', () => {
     it('affiche zéro sans voyage terminé', async () => {
       api.profil = profilAvec(0, 0);
       await seConnecter();
-      await fireEvent.press(screen.getByText('Mon profil'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
       expect(await screen.findByText('voyage')).toBeTruthy();
       expect(screen.getByText('pays visité')).toBeTruthy();
       expect(screen.getAllByText('0')).toHaveLength(2);
@@ -521,9 +525,8 @@ describe('Navigation', () => {
         voyages: 0,
       };
       await seConnecter();
-      await fireEvent.press(screen.getByText('Mon profil'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
       expect(await screen.findByText('En route !')).toBeTruthy();
-      expect(screen.getByText('L')).toBeTruthy();
       await fireEvent.press(screen.getByText('Modifier mon profil'));
       expect(await screen.findByLabelText('Pseudo')).toBeTruthy();
     }
@@ -537,8 +540,7 @@ describe('Navigation', () => {
       await fireEvent.changeText(screen.getByLabelText('Bio (facultatif)'), 'Toujours partante.');
       await fireEvent.press(screen.getByText('Enregistrer'));
 
-      expect(await screen.findByText('Zoé-Martin')).toBeTruthy();
-      expect(screen.getByText('ZM')).toBeTruthy();
+      expect(await screen.findByRole('header', { name: 'Zoé-Martin' })).toBeTruthy();
       expect(screen.getByText('Toujours partante.')).toBeTruthy();
       expect(screen.queryByText('Léa')).toBeNull();
       expect(screen.queryByLabelText('Pseudo')).toBeNull();
@@ -578,8 +580,8 @@ describe('Navigation', () => {
       await surEdition();
       const appelsAvant = api.appels().length;
       await fireEvent.changeText(screen.getByLabelText('Pseudo'), 'autre');
-      await fireEvent.press(screen.getByText('Annuler'));
-      expect(await screen.findByText('lea')).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Annuler' }));
+      expect(await screen.findByText('@lea')).toBeTruthy();
       expect(screen.queryByLabelText('Pseudo')).toBeNull();
       expect(api.appels().length).toBe(appelsAvant);
     });
@@ -596,14 +598,14 @@ describe('Navigation', () => {
         voyages: 0,
       };
       await seConnecter();
-      await fireEvent.press(screen.getByText('Mon profil'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
       expect(await screen.findByText('Nature')).toBeTruthy();
     }
 
     it('affiche mes centres, puis enregistre une nouvelle sélection', async () => {
       await surProfil();
       expect(screen.queryByText('Culture')).toBeNull();
-      await fireEvent.press(screen.getByText('Modifier mes centres d’intérêts'));
+      await fireEvent.press(screen.getByText('Modifier mon profil'));
       const nature = screen.getByRole('checkbox', { name: 'Nature' });
       expect(nature.props.accessibilityState).toEqual({ checked: true });
       await fireEvent.press(screen.getByRole('checkbox', { name: 'Culture' }));
@@ -611,7 +613,7 @@ describe('Navigation', () => {
       await fireEvent.press(nature);
       await fireEvent.press(screen.getByText('Enregistrer'));
 
-      expect(await screen.findByText('Modifier mes centres d’intérêts')).toBeTruthy();
+      expect(await screen.findByText('Modifier mon profil')).toBeTruthy();
       expect(api.profil?.centresInteret).toEqual(['culture', 'sport']);
       expect(await screen.findByText('Culture')).toBeTruthy();
       expect(screen.getByText('Sport')).toBeTruthy();
@@ -629,18 +631,18 @@ describe('Navigation', () => {
         voyages: 0,
       };
       await seConnecter();
-      await fireEvent.press(screen.getByText('Mon profil'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Mon profil' }));
       expect(await screen.findByText('Aucun centre d’intérêt choisi.')).toBeTruthy();
-      await fireEvent.press(screen.getByText('Choisir mes centres d’intérêts'));
+      await fireEvent.press(screen.getByText('Modifier mon profil'));
       expect(screen.getAllByRole('checkbox')).toHaveLength(CENTRES_INTERET.length);
     });
 
     it('annule sans rien envoyer', async () => {
       await surProfil();
       const appelsAvant = api.appels().length;
-      await fireEvent.press(screen.getByText('Modifier mes centres d’intérêts'));
+      await fireEvent.press(screen.getByText('Modifier mon profil'));
       await fireEvent.press(screen.getByRole('checkbox', { name: 'Plage' }));
-      await fireEvent.press(screen.getByText('Annuler'));
+      await fireEvent.press(screen.getByRole('button', { name: 'Annuler' }));
       expect(screen.queryByText('Plage')).toBeNull();
       expect(api.appels().length).toBe(appelsAvant);
     });
@@ -648,7 +650,7 @@ describe('Navigation', () => {
     it('affiche l’erreur et garde la sélection si l’enregistrement échoue', async () => {
       api.centresEnPanne = true;
       await surProfil();
-      await fireEvent.press(screen.getByText('Modifier mes centres d’intérêts'));
+      await fireEvent.press(screen.getByText('Modifier mon profil'));
       await fireEvent.press(screen.getByRole('checkbox', { name: 'Plage' }));
       await fireEvent.press(screen.getByText('Enregistrer'));
       expect(await screen.findByText('Une erreur est survenue.')).toBeTruthy();
@@ -681,7 +683,7 @@ describe('Navigation', () => {
       await fireEvent.changeText(screen.getByLabelText('Date de fin'), '10/04/2027');
       await fireEvent.press(screen.getByText('Créer le groupe'));
 
-      expect(await screen.findByText('Le résumé du voyage apparaîtra ici.')).toBeTruthy();
+      expect(await screen.findByText('Prochaine activité')).toBeTruthy();
       expect(screen).toHavePathname('/groupes/groupe-1');
       expect(api.groupes).toEqual([
         {
@@ -702,12 +704,12 @@ describe('Navigation', () => {
       await choisirPays('equat', 'Équateur');
       await fireEvent.changeText(screen.getByLabelText('Date de début'), '02/01/2028');
       await fireEvent.changeText(screen.getByLabelText('Date de fin'), '02/01/2028');
-      await fireEvent.press(screen.getByText('Devise : EUR'));
-      await fireEvent.press(await screen.findByText('USD'));
-      expect(screen.getByText('Devise : USD')).toBeTruthy();
+      expect(screen.getByRole('radio', { name: 'EUR', checked: true })).toBeTruthy();
+      await fireEvent.press(screen.getByRole('radio', { name: 'USD' }));
+      expect(screen.getByRole('radio', { name: 'USD', checked: true })).toBeTruthy();
       await fireEvent.press(screen.getByText('Créer le groupe'));
 
-      expect(await screen.findByText('Le résumé du voyage apparaîtra ici.')).toBeTruthy();
+      expect(await screen.findByText('Prochaine activité')).toBeTruthy();
       expect(api.groupes[0]).toMatchObject({ paysCode: 'EC', ville: null, devise: 'USD' });
     });
 

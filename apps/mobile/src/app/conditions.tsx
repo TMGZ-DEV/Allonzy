@@ -11,8 +11,8 @@ import { TexteLegal } from '../legal/TexteLegal';
 export default function Conditions() {
   return (
     <Ecran>
-      <TexteLegal titre="Conditions d’utilisation" document={CONDITIONS_UTILISATION} />
       <RetourLegal />
+      <TexteLegal titre="Conditions d’utilisation" document={CONDITIONS_UTILISATION} />
     </Ecran>
   );
 }

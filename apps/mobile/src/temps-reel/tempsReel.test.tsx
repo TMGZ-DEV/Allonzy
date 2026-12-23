@@ -53,6 +53,7 @@ describe('ConnexionTempsReel', () => {
     messageSupprime: jest.Mock<(groupeId: string, messageId: string) => void>;
     listeModifiee: jest.Mock<(id: string) => void>;
     galerieModifiee: jest.Mock<(id: string) => void>;
+    accueilModifie: jest.Mock<(id: string) => void>;
   };
 
   beforeEach(() => {
@@ -70,6 +71,7 @@ describe('ConnexionTempsReel', () => {
       messageSupprime: jest.fn(),
       listeModifiee: jest.fn(),
       galerieModifiee: jest.fn(),
+      accueilModifie: jest.fn(),
     };
   });
 
@@ -330,6 +332,19 @@ describe('ConnexionTempsReel', () => {
     quitter();
     serveur.socket.recevoir('galerie:modifiee', { groupeId: G1 });
     expect(rappels.galerieModifiee).toHaveBeenCalledTimes(1);
+  });
+
+  it('accueil modifié : transmis seulement pour un salon rejoint', async () => {
+    serveur.jetonsValides.add('acces-1');
+    const connexion = connecter();
+    await attendre();
+    connexion.rejoindreGroupe(G1);
+
+    serveur.socket.recevoir('accueil:modifie', { groupeId: G2 });
+    serveur.socket.recevoir('accueil:modifie', { groupeId: 'pas-un-uuid' });
+    expect(rappels.accueilModifie).not.toHaveBeenCalled();
+    serveur.socket.recevoir('accueil:modifie', { groupeId: G1 });
+    expect(rappels.accueilModifie).toHaveBeenCalledWith(G1);
   });
 
   it('salon refusé (plus membre) : traité comme un retrait', async () => {

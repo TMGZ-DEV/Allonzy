@@ -8,8 +8,8 @@ import {
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
-import { Bouton, ChampSaisie, Lien, Texte } from '../composants';
-import { useTheme } from '../theme';
+import { Bouton, ChampSaisie, EnTeteFormulaire, Lien, Texte } from '../composants';
+import { theme } from '../theme';
 
 export interface FormulaireSondageProps {
   /** Publie le sondage ; la promesse rejetée garde le formulaire ouvert avec le message. */
@@ -22,7 +22,6 @@ export interface FormulaireSondageProps {
  * bouton « Publier » attend une saisie valide (mêmes règles que l'API, schéma partagé).
  */
 export function FormulaireSondage({ onPublier, onAnnuler }: FormulaireSondageProps) {
-  const theme = useTheme();
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState<string[]>(() =>
     Array.from({ length: SONDAGE_OPTIONS_MIN }, () => ''),
@@ -52,10 +51,15 @@ export function FormulaireSondage({ onPublier, onAnnuler }: FormulaireSondagePro
 
   return (
     <ScrollView
-      contentContainerStyle={{ padding: theme.tailles.margeEcran, gap: theme.espacements.l }}
+      contentContainerStyle={{
+        flexGrow: 1,
+        paddingHorizontal: theme.tailles.margeEcran,
+        paddingBottom: theme.espacements.e24,
+        gap: theme.espacements.e14,
+      }}
       keyboardShouldPersistTaps="handled"
     >
-      <Texte variante="titreSection">Nouveau sondage</Texte>
+      <EnTeteFormulaire titre="Nouveau sondage" retour="Retour aux messages" onRetour={onAnnuler} />
       <ChampSaisie
         libelle="Question"
         placeholder="On mange où ce soir ?"
@@ -64,7 +68,7 @@ export function FormulaireSondage({ onPublier, onAnnuler }: FormulaireSondagePro
         maxLength={MESSAGE_MAX}
       />
       {options.map((option, i) => (
-        <View key={String(i)} style={{ gap: theme.espacements.xs }}>
+        <View key={String(i)} style={{ gap: theme.espacements.e4 }}>
           <ChampSaisie
             libelle={`Option ${String(i + 1)}`}
             value={option}
@@ -98,11 +102,12 @@ export function FormulaireSondage({ onPublier, onAnnuler }: FormulaireSondagePro
       )}
       <Bouton
         libelle="Publier le sondage"
+        taille="grand"
         onPress={publier}
         desactive={!lu.success}
         chargement={envoi}
+        style={{ marginTop: 'auto' }}
       />
-      <Bouton libelle="Annuler" variante="contour" onPress={onAnnuler} desactive={envoi} />
     </ScrollView>
   );
 }

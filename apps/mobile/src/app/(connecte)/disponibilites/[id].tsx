@@ -5,30 +5,38 @@ import {
   schemaAjoutDisponibilite,
 } from '@allonzy/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
+import { View } from 'react-native';
 
 import { ErreurClientApi } from '../../../api';
 import {
+  Avatar,
   Bouton,
+  BoutonRond,
   Carte,
   ChampSaisie,
+  Confirmation,
+  ElementListe,
   Ecran,
+  EnTetePage,
   EtatVide,
+  Retour,
   Segments,
-  SuppressionConfirmee,
   Texte,
 } from '../../../composants';
-import { periodeAffichee, versJour } from '../../../dates';
+import { DATE_SAISIE_MAX, periodeAffichee, versJour } from '../../../dates';
 import {
   EtatRequete,
   useAjouterDisponibilite,
   useCreneaux,
   useDisponibilites,
+  useGroupe,
   useMoi,
   useRetirerDisponibilite,
   useTirerPourRafraichir,
 } from '../../../donnees';
-import { useTheme } from '../../../theme';
+import { useAvatars } from '../../../membres';
+import { type NomCouleur, theme } from '../../../theme';
 
 const MESSAGE_DATE = 'Date au format JJ/MM/AAAA';
 
@@ -47,6 +55,7 @@ type Duree = (typeof DUREES)[number]['valeur'];
 export default function EcranDisponibilites() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const groupe = useGroupe(id);
   const disponibilites = useDisponibilites(id);
   const [duree, setDuree] = useState<Duree>(String(DUREE_MIN_CRENEAU_DEFAUT) as Duree);
   const creneaux = useCreneaux(id, Number(duree));
@@ -55,21 +64,22 @@ export default function EcranDisponibilites() {
   );
   return (
     <Ecran rafraichir={rafraichir}>
-      <Bouton
-        libelle="‹ Plus"
-        variante="contour"
+      <Retour
+        libelle="Plus"
         onPress={() => {
           router.back();
         }}
       />
-      <Texte variante="titreEcran">Disponibilités</Texte>
+      <EnTetePage surtitre={groupe?.nom ?? ''} titre="Disponibilités" />
       <Texte couleur="texteSecondaire">
         Indique les jours où tu peux partir : un seul jour, ou du premier au dernier jour d’une
         période.
       </Texte>
       <FormulaireAjout groupeId={id} />
-      <Texte variante="titreSection">Meilleurs créneaux</Texte>
-      <Texte couleur="texteSecondaire">Durée minimale du voyage :</Texte>
+      <Texte variante="titreSection" accessibilityRole="header">
+        Meilleurs créneaux
+      </Texte>
+      <Texte variante="detailFort">Durée minimale du voyage</Texte>
       <Segments options={DUREES} valeur={duree} onChange={setDuree} />
       <EtatRequete requete={creneaux}>
         {({ creneaux: liste }) =>
@@ -79,19 +89,17 @@ export default function EcranDisponibilites() {
               message="Pas encore de jours consécutifs assez longs où des membres sont disponibles."
             />
           ) : (
-            <>
+            <View style={{ gap: theme.espacements.e10 }}>
               {liste.map((c, rang) => (
-                <CarteCreneau
-                  key={`${c.debut}-${c.fin}-${String(rang)}`}
-                  creneau={c}
-                  meilleur={rang === 0}
-                />
+                <CarteCreneau key={`${c.debut}-${c.fin}-${String(rang)}`} creneau={c} rang={rang} />
               ))}
-            </>
+            </View>
           )
         }
       </EtatRequete>
-      <Texte variante="titreSection">Par membre</Texte>
+      <Texte variante="titreSection" accessibilityRole="header">
+        Par membre
+      </Texte>
       <EtatRequete requete={disponibilites}>
         {({ disponibilites: liste }) =>
           liste.length === 0 ? (
@@ -111,36 +119,30 @@ export default function EcranDisponibilites() {
 const pluriel = (n: number, un: string, plusieurs = `${un}s`) =>
   `${String(n)} ${n > 1 ? plusieurs : un}`;
 
-/** Un créneau classé : ses dates, sa durée, et qui est disponible ; le premier est mis en évidence. */
-function CarteCreneau({ creneau, meilleur }: { creneau: Creneau; meilleur: boolean }) {
-  const theme = useTheme();
+const COULEURS: readonly NomCouleur[] = ['jaune', 'menthe', 'lilas', 'rose'];
+
+/** Un créneau classé : ses dates, sa durée, et qui est disponible ; le premier est nommé. */
+function CarteCreneau({ creneau, rang }: { creneau: Creneau; rang: number }) {
   const moiId = useMoi().data?.id;
   const nombre = creneau.membres.length;
   const noms = creneau.membres.map((m) => (m.utilisateurId === moiId ? 'toi' : m.pseudo));
   return (
     <Carte
-      style={
-        meilleur
-          ? { borderColor: theme.couleurs.primaire, borderWidth: theme.tailles.traitEpais }
-          : undefined
-      }
+      couleur={COULEURS[rang % COULEURS.length] ?? 'jaune'}
+      style={{ gap: theme.espacements.e6 }}
     >
-      {meilleur ? (
-        <Texte variante="legende" couleur="primaire">
-          Meilleur créneau
-        </Texte>
-      ) : null}
-      <Texte variante="titreCarte">
+      {rang === 0 ? <Texte variante="surtitreCarte">Meilleur créneau</Texte> : null}
+      <Texte variante="titreActivite">
         {`${periodeAffichee(creneau.debut, creneau.fin)} · ${pluriel(creneau.duree, 'jour')}`}
       </Texte>
-      <Texte>{`${pluriel(nombre, 'membre disponible', 'membres disponibles')} : ${noms.join(', ')}`}</Texte>
+      <Texte variante="resume">{`${pluriel(nombre, 'membre disponible', 'membres disponibles')} : ${noms.join(', ')}`}</Texte>
     </Carte>
   );
 }
 
 /**
  * Les disponibilités regroupées par membre (les miennes d'abord), chaque période dans l'ordre reçu ;
- * les miennes ont un bouton « Retirer », avec confirmation.
+ * les miennes se retirent, après confirmation.
  */
 function ParMembre({
   groupeId,
@@ -150,36 +152,54 @@ function ParMembre({
   disponibilites: Disponibilite[];
 }) {
   const moiId = useMoi().data?.id;
-  const retrait = useRetirerDisponibilite(groupeId);
-  const membres = new Map<string, { pseudo: string; periodes: Disponibilite[] }>();
-  for (const d of disponibilites) {
-    const membre = membres.get(d.membre.utilisateurId);
-    if (membre) membre.periodes.push(d);
-    else membres.set(d.membre.utilisateurId, { pseudo: d.membre.pseudo, periodes: [d] });
-  }
-  const ordre = [...membres].sort(([a], [b]) => Number(b === moiId) - Number(a === moiId));
+  const avatar = useAvatars(groupeId);
+  const { mutateAsync: retirer } = useRetirerDisponibilite(groupeId);
+  /** Gardée après la fermeture : la feuille ne change pas de texte pendant qu'elle disparaît. */
+  const [aRetirer, setARetirer] = useState<Disponibilite | null>(null);
+  const [confirmation, setConfirmation] = useState(false);
+  const premiers = [...new Set(disponibilites.map((d) => d.membre.utilisateurId))];
+  const rang = (d: Disponibilite) =>
+    d.membre.utilisateurId === moiId ? -1 : premiers.indexOf(d.membre.utilisateurId);
+  const ordre = [...disponibilites].sort((a, b) => rang(a) - rang(b));
+  const periode = (d: Disponibilite) => periodeAffichee(d.debut, d.fin);
   return (
-    <>
-      {ordre.map(([utilisateurId, { pseudo, periodes }]) => (
-        <Carte key={utilisateurId}>
-          <Texte variante="titreCarte">{utilisateurId === moiId ? 'Toi' : pseudo}</Texte>
-          {periodes.map((p) => (
-            <Fragment key={p.id}>
-              <Texte>{periodeAffichee(p.debut, p.fin)}</Texte>
-              <SuppressionConfirmee
-                autorisee={utilisateurId === moiId}
-                libelle="Retirer"
-                question={`Retirer « ${periodeAffichee(p.debut, p.fin)} » ?`}
-                consequence="Elle disparaîtra des disponibilités de tout le groupe."
-                confirmer="Oui, retirer"
-                chargement={retrait.isPending && retrait.variables === p.id}
-                supprimer={() => retrait.mutateAsync(p.id)}
-              />
-            </Fragment>
-          ))}
-        </Carte>
-      ))}
-    </>
+    <View>
+      {ordre.map((d) => {
+        const qui = avatar(d.membre);
+        return (
+          <ElementListe
+            key={d.id}
+            hauteur="depense"
+            titre={periode(d)}
+            sousTitre={qui.nom}
+            gauche={<Avatar {...qui} />}
+            droite={
+              qui.moi ? (
+                <BoutonRond
+                  icone="poubelle"
+                  couleur="erreur"
+                  annonce={`Retirer ${periode(d)}`}
+                  onPress={() => {
+                    setARetirer(d);
+                    setConfirmation(true);
+                  }}
+                />
+              ) : undefined
+            }
+          />
+        );
+      })}
+      <Confirmation
+        visible={confirmation}
+        onFermer={() => {
+          setConfirmation(false);
+        }}
+        question="Retirer cette période ?"
+        consequence={`${aRetirer ? `« ${periode(aRetirer)} » ` : 'Elle '}disparaîtra des disponibilités de tout le groupe.`}
+        confirmer="Retirer"
+        action={() => (aRetirer ? retirer(aRetirer.id) : Promise.resolve())}
+      />
+    </View>
   );
 }
 
@@ -227,24 +247,28 @@ function FormulaireAjout({ groupeId }: { groupeId: string }) {
 
   return (
     <>
-      <ChampSaisie
-        libelle="Du"
-        value={du}
-        onChangeText={setDu}
-        placeholder="JJ/MM/AAAA"
-        erreur={erreurs.debut}
-        keyboardType="numbers-and-punctuation"
-        maxLength={10}
-      />
-      <ChampSaisie
-        libelle="Au (facultatif)"
-        value={au}
-        onChangeText={setAu}
-        placeholder="Vide pour un seul jour"
-        erreur={erreurs.fin}
-        keyboardType="numbers-and-punctuation"
-        maxLength={10}
-      />
+      <View style={{ flexDirection: 'row', gap: theme.espacements.e10 }}>
+        <ChampSaisie
+          libelle="Du"
+          value={du}
+          onChangeText={setDu}
+          placeholder="JJ/MM/AAAA"
+          erreur={erreurs.debut}
+          keyboardType="numbers-and-punctuation"
+          maxLength={DATE_SAISIE_MAX}
+          style={{ flex: 1 }}
+        />
+        <ChampSaisie
+          libelle="Au (facultatif)"
+          value={au}
+          onChangeText={setAu}
+          placeholder="JJ/MM/AAAA"
+          erreur={erreurs.fin}
+          keyboardType="numbers-and-punctuation"
+          maxLength={DATE_SAISIE_MAX}
+          style={{ flex: 1 }}
+        />
+      </View>
       {erreurs.general ? (
         <Texte couleur="erreur" accessibilityRole="alert">
           {erreurs.general}
@@ -252,6 +276,7 @@ function FormulaireAjout({ groupeId }: { groupeId: string }) {
       ) : null}
       <Bouton
         libelle="Ajouter mes disponibilités"
+        icone="plus"
         chargement={ajout.isPending}
         onPress={() => {
           void ajouter();

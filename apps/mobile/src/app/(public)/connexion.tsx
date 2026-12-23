@@ -1,7 +1,7 @@
 import { schemaConnexion } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
 
-import { Bouton, ChampSaisie, Ecran, Lien, Texte } from '../../composants';
+import { Bouton, ChampSaisie, Ecran, EnTetePage, Lien, Retour } from '../../composants';
 import { useFormulaireIdentifiants } from '../../session/formulaire';
 import { useSession } from '../../session/session';
 
@@ -13,7 +13,13 @@ export default function Connexion() {
 
   return (
     <Ecran>
-      <Texte variante="titreEcran">Connexion</Texte>
+      <Retour
+        libelle="Autres moyens de connexion"
+        onPress={() => {
+          router.dismissTo('/bienvenue');
+        }}
+      />
+      <EnTetePage titre="Connexion" />
       <ChampSaisie
         libelle="E-mail"
         value={f.email}
@@ -35,6 +41,7 @@ export default function Connexion() {
       />
       <Bouton
         libelle="Se connecter"
+        taille="grand"
         chargement={f.envoi}
         onPress={() => {
           void f.valider();
@@ -46,20 +53,12 @@ export default function Connexion() {
           router.push('/mot-de-passe-oublie');
         }}
       />
-      <Texte variante="legende" couleur="texteSecondaire">
-        Pas encore de compte ?
-      </Texte>
       <Bouton
         libelle="Créer un compte"
         variante="contour"
+        taille="grand"
         onPress={() => {
           router.push('/inscription');
-        }}
-      />
-      <Lien
-        libelle="Autres moyens de connexion"
-        onPress={() => {
-          router.dismissTo('/bienvenue');
         }}
       />
     </Ecran>

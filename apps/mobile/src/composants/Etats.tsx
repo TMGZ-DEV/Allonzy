@@ -1,20 +1,19 @@
-import { ActivityIndicator, View } from 'react-native';
 import type { ReactNode } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 
-import { useTheme } from '../theme';
+import { theme } from '../theme';
 import { Bouton } from './Bouton';
 import { Texte } from './Texte';
 
 /** Conteneur centré commun aux trois états d'un écran ou d'une section. */
 function BlocCentre({ children }: { children: ReactNode }) {
-  const theme = useTheme();
   return (
     <View
       style={{
         alignItems: 'center',
         justifyContent: 'center',
-        gap: theme.espacements.m,
-        padding: theme.espacements.xl,
+        gap: theme.espacements.e12,
+        padding: theme.espacements.e24,
       }}
     >
       {children}
@@ -32,7 +31,7 @@ export interface EtatVideProps {
 export function EtatVide({ titre, message, action }: EtatVideProps) {
   return (
     <BlocCentre>
-      <Texte variante="titreCarte" style={{ textAlign: 'center' }}>
+      <Texte variante="titreActivite" style={{ textAlign: 'center' }}>
         {titre}
       </Texte>
       {message ? (
@@ -51,14 +50,9 @@ export interface ChargementProps {
 
 /** Chargement en cours. */
 export function Chargement({ message = 'Chargement…' }: ChargementProps) {
-  const theme = useTheme();
   return (
     <BlocCentre>
-      <ActivityIndicator
-        size="large"
-        color={theme.couleurs.primaire}
-        accessibilityLabel={message}
-      />
+      <ActivityIndicator size="large" color={theme.couleurs.encre} accessibilityLabel={message} />
       <Texte couleur="texteSecondaire">{message}</Texte>
     </BlocCentre>
   );
@@ -81,7 +75,7 @@ export function EtatErreur({ message, onReessayer }: EtatErreurProps) {
       >
         {message}
       </Texte>
-      {onReessayer ? <Bouton libelle="Réessayer" variante="contour" onPress={onReessayer} /> : null}
+      {onReessayer ? <Bouton libelle="Réessayer" variante="neutre" onPress={onReessayer} /> : null}
     </BlocCentre>
   );
 }

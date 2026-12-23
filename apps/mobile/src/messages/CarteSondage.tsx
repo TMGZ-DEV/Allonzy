@@ -1,9 +1,10 @@
 import { type Message, type Sondage, voteDe } from '@allonzy/shared';
 import { Pressable, View } from 'react-native';
 
-import { Texte } from '../composants';
+import { Icone, Texte } from '../composants';
 import { horodatageAffiche } from '../dates';
-import { useTheme } from '../theme';
+import { theme } from '../theme';
+import { EnTeteMessage } from './Bulle';
 
 export interface CarteSondageProps {
   message: Message & { sondage: Sondage };
@@ -22,8 +23,8 @@ const pluriel = (n: number, mot: string) => `${String(n)} ${mot}${n > 1 ? 's' : 
 
 /**
  * Sondage dans la conversation (T03.4) : la question, puis chaque option avec son nombre de votes
- * et une barre de proportion. L'option choisie est entourée ; toucher une autre option change le
- * vote. Les résultats arrivent en direct (`message:modifie`).
+ * et une barre de proportion. Toucher une option vote pour elle, ou change son vote ; la sienne est
+ * cochée. Les résultats arrivent en direct (`message:modifie`).
  */
 export function CarteSondage({
   message,
@@ -33,40 +34,46 @@ export function CarteSondage({
   erreur,
   onAppuiLong,
 }: CarteSondageProps) {
-  const theme = useTheme();
   const moi = message.auteur.utilisateurId === moiId;
   const { options } = message.sondage;
   const monVote = voteDe(message.sondage, moiId);
   const total = options.reduce((somme, o) => somme + o.votants.length, 0);
-  const entete = `${moi ? 'Toi' : message.auteur.pseudo} · ${horodatageAffiche(message.creeLe)}`;
   return (
-    <View style={{ alignItems: moi ? 'flex-end' : 'flex-start', gap: theme.espacements.xs }}>
+    <View
+      style={{
+        alignSelf: moi ? 'flex-end' : 'flex-start',
+        width: theme.tailles.sondage,
+        maxWidth: '100%',
+        gap: theme.espacements.e3,
+      }}
+    >
       <Pressable
         accessible
         onLongPress={onAppuiLong}
         accessibilityActions={onAppuiLong ? [{ name: 'longpress', label: 'Supprimer' }] : undefined}
         onAccessibilityAction={onAppuiLong}
       >
-        <Texte variante="legende" couleur="texteSecondaire">
-          {`Sondage de ${entete}`}
-        </Texte>
+        <EnTeteMessage
+          auteur={moi ? 'Toi' : message.auteur.pseudo}
+          suite={`${horodatageAffiche(message.creeLe)} · Sondage`}
+        />
       </Pressable>
       {/* Pas un élément d'accessibilité : les options restent atteignables une à une. */}
       <Pressable
         accessible={false}
         onLongPress={onAppuiLong}
         style={{
-          width: '85%',
-          gap: theme.espacements.s,
-          padding: theme.espacements.m,
-          borderRadius: theme.rayons.moyen,
-          borderWidth: theme.tailles.traitFin,
-          borderColor: theme.couleurs.bordure,
-          backgroundColor: theme.couleurs.surface,
+          gap: theme.espacements.e8,
+          paddingVertical: theme.espacements.e12,
+          paddingHorizontal: theme.espacements.e14,
+          borderRadius: theme.rayons.liste,
+          borderBottomLeftRadius: moi ? theme.rayons.liste : theme.rayons.coin,
+          borderBottomRightRadius: moi ? theme.rayons.coin : theme.rayons.liste,
+          backgroundColor: theme.couleurs.lilas,
         }}
       >
-        <Texte variante="titreCarte">{message.contenu}</Texte>
-        <View accessibilityRole="radiogroup" style={{ gap: theme.espacements.s }}>
+        <Texte variante="corpsFort">{message.contenu}</Texte>
+        <View accessibilityRole="radiogroup" style={{ gap: theme.espacements.e8 }}>
           {options.map((option) => {
             const choisie = option.id === monVote;
             const votes = option.votants.length;
@@ -77,36 +84,44 @@ export function CarteSondage({
                 accessibilityLabel={`${option.libelle}, ${pluriel(votes, 'vote')}`}
                 accessibilityState={{ checked: choisie, disabled: enCours }}
                 disabled={enCours}
+                hitSlop={theme.espacements.e4}
                 onPress={() => {
                   if (!choisie) onVoter(option.id);
                 }}
                 // Chaque option capte le geste : l'appui long y est relayé.
                 onLongPress={onAppuiLong}
                 style={({ pressed }) => ({
-                  minHeight: theme.tailles.zoneTactile,
-                  justifyContent: 'center',
-                  gap: theme.espacements.xs,
-                  paddingHorizontal: theme.espacements.m,
-                  paddingVertical: theme.espacements.s,
-                  borderRadius: theme.rayons.petit,
-                  borderWidth: choisie ? theme.tailles.traitEpais : theme.tailles.traitFin,
-                  borderColor: choisie ? theme.couleurs.primaire : theme.couleurs.bordureChamp,
+                  gap: theme.espacements.e4,
                   opacity: pressed ? theme.opacites.appui : 1,
                 })}
               >
-                <View style={{ flexDirection: 'row', gap: theme.espacements.s }}>
-                  <Texte variante={choisie ? 'corpsFort' : 'corps'} style={{ flex: 1 }}>
-                    {option.libelle}
-                  </Texte>
-                  <Texte variante="montant" couleur="texteSecondaire">
-                    {String(votes)}
-                  </Texte>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    gap: theme.espacements.e8,
+                  }}
+                >
+                  <View
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: theme.espacements.e4,
+                    }}
+                  >
+                    {choisie ? <Icone nom="coche" taille="petite" trait={3} /> : null}
+                    <Texte variante={choisie ? 'detailFort' : 'detail'} style={{ flexShrink: 1 }}>
+                      {choisie ? `${option.libelle} · ton choix` : option.libelle}
+                    </Texte>
+                  </View>
+                  <Texte variante="detail">{pluriel(votes, 'vote')}</Texte>
                 </View>
                 <View
                   style={{
-                    height: theme.espacements.xs,
-                    borderRadius: theme.rayons.rond,
-                    backgroundColor: theme.couleurs.surfaceAlt,
+                    height: theme.tailles.barreSondage,
+                    borderRadius: theme.rayons.coin,
+                    backgroundColor: theme.couleurs.blanc,
                     overflow: 'hidden',
                   }}
                 >
@@ -114,7 +129,8 @@ export function CarteSondage({
                     style={{
                       width: `${String(total === 0 ? 0 : (votes / total) * 100)}%`,
                       height: '100%',
-                      backgroundColor: theme.couleurs.primaire,
+                      borderRadius: theme.rayons.coin,
+                      backgroundColor: theme.couleurs.encre,
                     }}
                   />
                 </View>
@@ -122,10 +138,11 @@ export function CarteSondage({
             );
           })}
         </View>
-        <Texte variante="legende" couleur={erreur ? 'erreur' : 'texteSecondaire'}>
-          {erreur ??
-            `${pluriel(total, 'vote')} · ${monVote ? 'Touche une autre option pour changer' : 'Touche une option pour voter'}`}
-        </Texte>
+        {erreur ? (
+          <Texte variante="detail" couleur="erreur" accessibilityRole="alert">
+            {erreur}
+          </Texte>
+        ) : null}
       </Pressable>
     </View>
   );

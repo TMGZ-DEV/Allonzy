@@ -10,8 +10,8 @@ export default function NouvelleDepense() {
   return (
     <FormulaireDepense
       groupeId={id}
-      titreEcran="Nouvelle dépense"
-      libelleBouton="Enregistrer la dépense"
+      titreEcran="Ajouter une dépense"
+      libelleBouton="Ajouter la dépense"
       envoyer={creerDepense}
     />
   );
