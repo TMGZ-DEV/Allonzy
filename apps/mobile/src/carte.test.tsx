@@ -71,7 +71,7 @@ describe('Carte des activités', () => {
           lieu: 'Château d’Osaka',
           date: null,
           heure: null,
-          description: null,
+          description: 'Entrée gratuite',
           latitude: 34.6873,
           longitude: 135.5262,
         },
@@ -108,6 +108,10 @@ describe('Carte des activités', () => {
     expect(autre.getByText('Château')).toBeTruthy();
     expect(autre.getByText('Château d’Osaka · Proposition')).toBeTruthy();
     expect(autre.queryByText('Arriver tôt')).toBeNull();
+    const description = () => autre.getByText('Entrée gratuite');
+    expect(description().props.numberOfLines).toBe(4);
+    await fireEvent.press(description());
+    expect(description().props.numberOfLines).toBeUndefined();
 
     // La ligne sous la carte choisit aussi le lieu.
     await fireEvent.press(screen.getByText('Temple d’or'));
@@ -181,9 +185,8 @@ describe('Carte des activités', () => {
     expect(screen.getByTestId('marqueur-activite-a-1')).toBeTruthy();
     expect(screen.getByText('Pas sur la carte')).toBeTruthy();
     expect(screen.getByText('Aucun lieu indiqué')).toBeTruthy();
-    expect(
-      screen.getByText('Quelque part · Lieu introuvable : précise-le (ville, adresse)'),
-    ).toBeTruthy();
+    expect(screen.getByText('Quelque part · Lieu introuvable sur la carte')).toBeTruthy();
+    expect(screen.getByText('Proposition')).toBeTruthy();
     expect(
       screen.getByText('Arima · Localisation en cours : tire vers le bas pour rafraîchir'),
     ).toBeTruthy();

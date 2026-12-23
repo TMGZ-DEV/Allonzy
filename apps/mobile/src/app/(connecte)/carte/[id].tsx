@@ -8,7 +8,7 @@ import type {
 } from '@allonzy/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { CarteActivites, cleDuPoint } from '../../../carte/CarteActivites';
 import { formaterDistance, formaterDuree } from '../../../carte/format';
@@ -35,9 +35,11 @@ import {
 } from '../../../donnees';
 import { theme } from '../../../theme';
 
+const LIGNES_DESCRIPTION = 4;
+
 const RAISONS: Record<RaisonSansPosition, string> = {
   'sans-lieu': 'Aucun lieu indiqué',
-  introuvable: 'Lieu introuvable : précise-le (ville, adresse)',
+  introuvable: 'Lieu introuvable sur la carte',
   'en-attente': 'Localisation en cours : tire vers le bas pour rafraîchir',
 };
 
@@ -237,7 +239,8 @@ function Fiche({
         backgroundColor: theme.couleurs.blanc,
         boxShadow: theme.ombres.fiche,
         flexDirection: 'row',
-        alignItems: 'center',
+        // Avec une description, le numéro et le bouton restent à hauteur du titre.
+        alignItems: point.description ? 'flex-start' : 'center',
         gap: theme.espacements.e12,
       }}
     >
@@ -248,9 +251,7 @@ function Fiche({
           {`${point.lieu} · ${quand}`}
         </Texte>
         {point.description ? (
-          <Texte variante="detail" style={{ marginTop: theme.espacements.e6 }}>
-            {point.description}
-          </Texte>
+          <Description key={cleDuPoint(point)} texte={point.description} />
         ) : null}
       </View>
       <BoutonRond
@@ -261,6 +262,25 @@ function Fiche({
         onPress={onAgenda}
       />
     </View>
+  );
+}
+
+/** Description repliée à quelques lignes, pour garder la liste à portée ; la toucher la déplie. */
+function Description({ texte }: { texte: string }) {
+  const [depliee, setDepliee] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: depliee }}
+      onPress={() => {
+        setDepliee(!depliee);
+      }}
+      style={{ marginTop: theme.espacements.e6 }}
+    >
+      <Texte variante="detail" numberOfLines={depliee ? undefined : LIGNES_DESCRIPTION}>
+        {texte}
+      </Texte>
+    </Pressable>
   );
 }
 
