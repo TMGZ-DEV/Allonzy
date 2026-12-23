@@ -1,9 +1,12 @@
 import { classerGroupes, type Groupe } from '@allonzy/shared';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import {
   Bouton,
+  BoutonRond,
+  ChampSaisie,
   DessinMer,
   Ecran,
   initiale,
@@ -20,7 +23,7 @@ import {
   useMoi,
   useTirerPourRafraichir,
 } from '../../donnees';
-import { destination, lignesTampon } from '../../groupes/affichage';
+import { chercherGroupes, destination, lignesTampon } from '../../groupes/affichage';
 import { useAvatars } from '../../membres';
 import { theme, type NomCouleur } from '../../theme';
 
@@ -35,12 +38,29 @@ export default function MesGroupes() {
   const router = useRouter();
   const groupes = useMesGroupes();
   const rafraichir = useTirerPourRafraichir(groupes.refetch);
-  const creer = () => {
-    router.push('/nouveau-groupe');
-  };
+  /** Recherche dans les voyages terminés ; `null` quand elle est fermée. */
+  const [recherche, setRecherche] = useState<string | null>(null);
+  // Sans voyage terminé (groupe quitté entre-temps), la recherche n'a plus de champ ni de croix.
+  const enRecherche =
+    recherche !== null && classerGroupes(groupes.data ?? [], aujourdhui()).termines.length > 0;
 
   return (
-    <Ecran rafraichir={rafraichir}>
+    <Ecran
+      rafraichir={rafraichir}
+      // Caché pendant la recherche : il prendrait la place des résultats au-dessus du clavier.
+      pied={
+        enRecherche ? undefined : (
+          <Bouton
+            libelle="Créer un groupe"
+            icone="plus"
+            taille="grand"
+            onPress={() => {
+              router.push('/nouveau-groupe');
+            }}
+          />
+        )
+      }
+    >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Texte variante="enseigne">Allonzy</Texte>
         <AvatarProfil />
@@ -58,6 +78,7 @@ export default function MesGroupes() {
       >
         {(liste) => {
           const { aVenirEtEnCours, termines } = classerGroupes(liste, aujourdhui());
+          const trouves = chercherGroupes(termines, recherche ?? '');
           const [prochain, ...suivants] = aVenirEtEnCours;
           return (
             <>
@@ -75,22 +96,50 @@ export default function MesGroupes() {
                 </>
               ) : null}
               {termines.length > 0 ? (
-                <TitreSection titre="Terminés" marge={theme.espacements.e6} />
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <TitreSection titre="Terminés" marge={theme.espacements.e6} />
+                  <BoutonRond
+                    icone={recherche === null ? 'loupe' : 'fermer'}
+                    annonce={
+                      recherche === null
+                        ? 'Chercher dans les voyages terminés'
+                        : 'Fermer la recherche'
+                    }
+                    onPress={() => {
+                      setRecherche(recherche === null ? '' : null);
+                    }}
+                  />
+                </View>
               ) : null}
-              {termines.map((groupe) => (
+              {termines.length > 0 && recherche !== null ? (
+                <ChampSaisie
+                  libelle="Chercher un voyage"
+                  placeholder="Nom, ville, pays ou année"
+                  value={recherche}
+                  onChangeText={setRecherche}
+                  autoFocus
+                  autoCorrect={false}
+                  returnKeyType="search"
+                />
+              ) : null}
+              {termines.length > 0 && trouves.length === 0 ? (
+                <Texte variante="courant" accessibilityLiveRegion="polite">
+                  Aucun voyage trouvé
+                </Texte>
+              ) : null}
+              {trouves.map((groupe) => (
                 <CarteGroupe key={groupe.id} groupe={groupe} couleur="sable" termine />
               ))}
             </>
           );
         }}
       </EtatRequete>
-      <Bouton
-        libelle="Créer un groupe"
-        icone="plus"
-        taille="grand"
-        onPress={creer}
-        style={{ marginTop: 'auto' }}
-      />
     </Ecran>
   );
 }

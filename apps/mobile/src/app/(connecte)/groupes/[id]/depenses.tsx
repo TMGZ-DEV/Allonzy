@@ -4,7 +4,7 @@ import {
   type ListeRemboursements,
   type ListeSoldes,
 } from '@allonzy/shared';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
@@ -33,6 +33,7 @@ import {
   useTirerPourRafraichir,
 } from '../../../../donnees';
 import { useAvatars } from '../../../../membres';
+import { useGroupeCourant } from '../../../../groupes/courant';
 import { theme } from '../../../../theme';
 
 type Vue = 'depenses' | 'soldes';
@@ -47,7 +48,7 @@ const VUES = [
  * puis la plus récente d'abord) et les soldes (chaque membre, puis qui rembourse qui).
  */
 export default function OngletDepenses() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const id = useGroupeCourant();
   const router = useRouter();
   const [vue, setVue] = useState<Vue>('depenses');
   const groupe = useGroupe(id);

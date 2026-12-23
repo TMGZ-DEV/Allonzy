@@ -92,6 +92,26 @@ async function ouvrir() {
   await screen.findByRole('header', { name: 'Lisbonne entre potes' });
 }
 
+describe('Onglets du groupe', () => {
+  it('gardent le groupe ouvert depuis « Mes groupes »', async () => {
+    await renderRouter(routes, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByText('Lisbonne entre potes'));
+    await screen.findByText('Prochaine activité');
+    for (const [onglet, chemin] of [
+      ['Dépenses', 'depenses'],
+      ['Messages', 'messages'],
+      ['Agenda', 'propositions'],
+      ['Plus', 'membres'],
+    ] as const) {
+      await fireEvent.press(screen.getByRole('tab', { name: onglet }));
+      await waitFor(() => {
+        expect(api.appels()).toContain(`/groupes/${GROUPE}/${chemin}`);
+      });
+    }
+    expect(api.appels().filter((appel) => appel.includes('undefined'))).toEqual([]);
+  });
+});
+
 describe('Accueil du groupe', () => {
   it('résume un voyage encore vide', async () => {
     await ouvrir();

@@ -25,6 +25,7 @@ import {
   useSupprimerActivite,
   useTirerPourRafraichir,
 } from '../../../../donnees';
+import { useGroupeCourant } from '../../../../groupes/courant';
 import { theme, type NomCouleur } from '../../../../theme';
 
 type Vue = 'propositions' | 'calendrier';
@@ -43,7 +44,8 @@ const COULEURS: readonly NomCouleur[] = ['rose', 'menthe', 'lilas', 'jaune'];
  */
 export default function OngletAgenda() {
   // La vue est dans l'adresse : la carte ouvre l'onglet directement sur le calendrier.
-  const { id, vue = 'propositions' } = useLocalSearchParams<{ id: string; vue?: Vue }>();
+  const id = useGroupeCourant();
+  const { vue = 'propositions' } = useLocalSearchParams<{ vue?: Vue }>();
   const router = useRouter();
   const groupe = useGroupe(id);
   const propositions = usePropositions(id);

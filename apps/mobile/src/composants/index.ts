@@ -17,6 +17,7 @@ export {
 export { Ecran, useHautEcran } from './Ecran';
 export { ElementListe } from './ElementListe';
 export { Chargement, EtatErreur, EtatVide } from './Etats';
+export { EviterClavier } from './EviterClavier';
 export { BoutonsFeuille, Feuille } from './Feuille';
 export { Icone, type NomIcone } from './Icone';
 export { Interrupteur } from './Interrupteur';

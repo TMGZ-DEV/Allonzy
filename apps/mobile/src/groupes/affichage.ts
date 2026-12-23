@@ -8,6 +8,21 @@ export function destination(groupe: Pick<Groupe, 'paysCode' | 'ville'>): string 
   return groupe.ville ? `${groupe.ville}, ${pays}` : pays;
 }
 
+/** Texte comparable dans une recherche : sans accents ni majuscules. */
+export function sansAccents(texte: string): string {
+  return texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/** Groupes dont le nom, la destination ou l'année contiennent chaque mot cherché. */
+export function chercherGroupes(groupes: readonly Groupe[], recherche: string): Groupe[] {
+  const mots = sansAccents(recherche).split(/\s+/).filter(Boolean);
+  return groupes.filter((groupe) => {
+    const annees = `${groupe.dateDebut.slice(0, 4)} ${groupe.dateFin.slice(0, 4)}`;
+    const texte = sansAccents(`${groupe.nom} ${destination(groupe)} ${annees}`);
+    return mots.every((mot) => texte.includes(mot));
+  });
+}
+
 /** Lettres qui tiennent sur une ligne du tampon ; au-delà, un code de trois lettres. */
 const TAMPON_MAX = 6;
 const ARTICLE = /^(?:l[ae]s?\s+|l['’])/i;

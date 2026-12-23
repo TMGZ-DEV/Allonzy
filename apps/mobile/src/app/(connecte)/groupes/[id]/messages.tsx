@@ -1,12 +1,11 @@
 import { MESSAGE_MAX, type Message, schemaEnvoiMessage } from '@allonzy/shared';
 import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Platform,
   TextInput,
   useWindowDimensions,
@@ -17,6 +16,7 @@ import { ErreurClientApi } from '../../../../api';
 import {
   BoutonRond,
   Confirmation,
+  EviterClavier,
   EtatVide,
   Lien,
   Texte,
@@ -39,6 +39,7 @@ import { trierSelection } from '../../../../galerie/preparation';
 import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
 import { CarteSondage } from '../../../../messages/CarteSondage';
 import { FormulaireSondage } from '../../../../messages/FormulaireSondage';
+import { useGroupeCourant } from '../../../../groupes/courant';
 import { theme } from '../../../../theme';
 
 /**
@@ -96,7 +97,7 @@ interface Historique {
  * Appui long sur un de ses messages (T03.3) : confirmation, puis retrait pour tout le groupe. Afficher l'onglet remet les non lus à zéro.
  */
 export default function OngletMessages() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const id = useGroupeCourant();
   const haut = useHautEcran();
   // Le texte indicatif de la maquette ne tient pas sur une ligne d'un petit téléphone.
   const etroit = useWindowDimensions().width < theme.tailles.ecranEtroit;
@@ -260,10 +261,7 @@ export default function OngletMessages() {
 
   if (creationSondage) {
     return (
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1, backgroundColor: theme.couleurs.fond, paddingTop: haut }}
-      >
+      <EviterClavier haut={haut}>
         <FormulaireSondage
           onPublier={publierSondage}
           onAnnuler={() => {
@@ -271,7 +269,7 @@ export default function OngletMessages() {
             setCreationSondage(false);
           }}
         />
-      </KeyboardAvoidingView>
+      </EviterClavier>
     );
   }
 
@@ -282,10 +280,7 @@ export default function OngletMessages() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: theme.couleurs.fond }}
-    >
+    <EviterClavier>
       <View
         style={{
           flexDirection: 'row',
@@ -418,7 +413,7 @@ export default function OngletMessages() {
         consequence="Il disparaîtra pour tout le groupe."
         action={() => (aRetirer ? supprimerMessage(aRetirer) : Promise.resolve())}
       />
-    </KeyboardAvoidingView>
+    </EviterClavier>
   );
 }
 

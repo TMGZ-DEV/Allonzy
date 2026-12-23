@@ -12,4 +12,4 @@ Décidé par l'agent (pilote auto)
 - Clé Garage `allonzy-api` ramenée à lecture et écriture, sans droit propriétaire ; bucket `allonzy-photos-test` pour les tests.
 - Limites : envois jamais validés : aucun nettoyage (règle de cycle de vie sur `envois/` à poser, elle demande le droit propriétaire). EXIF non retiré par l'API si le client ne réencode pas.
 
-**Reste à faire par Tomicho.** Les téléphones ne joignent pas Garage (`127.0.0.1:3900`) : publier Garage sur le tailnet (`sudo tailscale serve --bg --https=8446 http://127.0.0.1:3900`) puis mettre `S3_URL_PUBLIQUE` dans `serveur/.env` et le `compose.yaml`.
+**Accès des téléphones.** Garage est publié sur le tailnet, port 8447, avec l'accord de Tomicho (23/12/2026) : voir l'[aide-mémoire](../infra/aide-memoire-serveur.md).
