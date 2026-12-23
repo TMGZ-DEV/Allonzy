@@ -168,6 +168,10 @@ export interface ApiSimulee {
   refusRetraitElement?: { statut: number; code: string; message: string };
   /** Photos de la galerie de chaque groupe, les plus récentes d'abord (T07.1). */
   photosGalerie: Map<string, PhotoGalerie[]>;
+  /** Identifiants des photos aimées de chaque groupe, la dernière aimée en premier (T07.8). */
+  photosAimees: Map<string, string[]>;
+  /** « J'aime » en panne : PUT et DELETE …/aime répondent 500, sans rien changer. */
+  aimeEnPanne: boolean;
   /** Fichiers déposés sur les URL présignées du stockage : type et taille. */
   depotsPhotos: { url: string; type: string; taille: number }[];
   /** Corps reçus par POST /groupes/:groupeId/photos (validation d'une photo et de sa miniature). */
@@ -242,9 +246,11 @@ export function simulerApi(): ApiSimulee {
     refusCocheElement: undefined as ApiSimulee['refusCocheElement'],
     refusAjoutPhoto: undefined as ApiSimulee['refusAjoutPhoto'],
     adressePoint: null as string | null,
+    aimeEnPanne: false,
     refusSuppressionPhotos: undefined as ApiSimulee['refusSuppressionPhotos'],
   };
   const photosGalerie: ApiSimulee['photosGalerie'] = new Map();
+  const photosAimees: ApiSimulee['photosAimees'] = new Map();
   const suppressionsPhotos: ApiSimulee['suppressionsPhotos'] = [];
   const depotsPhotos: ApiSimulee['depotsPhotos'] = [];
   const ajoutsPhotos: ApiSimulee['ajoutsPhotos'] = [];
@@ -921,6 +927,16 @@ export function simulerApi(): ApiSimulee {
           );
           return Promise.resolve(reponse(200, { supprimees: ids.length }));
         }
+        const aime = /^\/groupes\/([^/]+)\/photos\/([^/]+)\/aime$/.exec(chemin);
+        if (aime) {
+          const [, groupeId = '', photoId = ''] = aime;
+          if (etat.aimeEnPanne) {
+            return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Une erreur est survenue.'));
+          }
+          const autres = (photosAimees.get(groupeId) ?? []).filter((p) => p !== photoId);
+          photosAimees.set(groupeId, init?.method === 'PUT' ? [photoId, ...autres] : autres);
+          return Promise.resolve(reponse(204));
+        }
         const photos = /^\/groupes\/([^/]+)\/photos(\/envois)?$/.exec(chemin);
         if (photos) {
           const groupeId = photos[1] ?? '';
@@ -941,7 +957,14 @@ export function simulerApi(): ApiSimulee {
                 : sens === 1
                   ? [...existantes].reverse()
                   : [...existantes];
-            return Promise.resolve(reponse(200, { photos: triees }));
+            return Promise.resolve(
+              reponse(200, {
+                photos: triees,
+                aimees: (photosAimees.get(groupeId) ?? []).flatMap((idAimee) =>
+                  existantes.filter((p) => p.id === idAimee),
+                ),
+              }),
+            );
           }
           if (photos[2]) {
             const demande = JSON.parse(init?.body as string) as { photos: unknown[] };
@@ -1523,6 +1546,7 @@ export function simulerApi(): ApiSimulee {
     activitesSupprimees,
     photosGalerie,
     suppressionsPhotos,
+    photosAimees,
     depotsPhotos,
     ajoutsPhotos,
     get refusAjoutPhoto() {
@@ -1530,6 +1554,12 @@ export function simulerApi(): ApiSimulee {
     },
     set refusAjoutPhoto(valeur) {
       etat.refusAjoutPhoto = valeur;
+    },
+    get aimeEnPanne() {
+      return etat.aimeEnPanne;
+    },
+    set aimeEnPanne(valeur) {
+      etat.aimeEnPanne = valeur;
     },
     get refusSuppressionPhotos() {
       return etat.refusSuppressionPhotos;

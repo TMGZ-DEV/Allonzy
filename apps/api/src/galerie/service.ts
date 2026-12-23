@@ -65,6 +65,8 @@ interface PhotoLue {
   auteur: { id: string; pseudo: string };
 }
 
+const photoIntrouvable = () => new ErreurApi(404, 'NON_TROUVE', 'Photo introuvable.');
+
 const galeriePleine = () =>
   new ErreurApi(
     409,
@@ -179,21 +181,65 @@ export class ServiceGalerie {
   /**
    * Les photos du groupe dans l'ordre demandé (T07.7), avec une URL de lecture courte. Par auteur :
    * pseudo sans tenir compte de la casse (`pseudoCle`, unique), puis les plus récentes d'abord.
+   * Avec elles, les photos aimées par le demandeur (T07.8), et seulement les siennes.
    */
-  async galerie(groupeId: string, { tri, ordre }: TriGalerie = TRI_PAR_DEFAUT): Promise<Galerie> {
+  async galerie(
+    groupeId: string,
+    utilisateurId: string,
+    { tri, ordre }: TriGalerie = TRI_PAR_DEFAUT,
+  ): Promise<Galerie> {
     const stockage = this.exigerStockage();
     const orderBy: Prisma.PhotoOrderByWithRelationInput[] =
       tri === 'auteur'
         ? [{ auteur: { pseudoCle: ordre } }, { creeLe: 'desc' }, { id: 'desc' }]
         : [{ creeLe: ordre }, { id: ordre }];
     // shortcut: les 500 premières dans l'ordre demandé seulement, en attendant une pagination.
-    const photos = await this.prisma.photo.findMany({
-      where: { groupeId },
-      orderBy,
-      take: PHOTOS_GALERIE_MAX,
-      select: champsPhoto,
+    const [photos, likes] = await Promise.all([
+      this.prisma.photo.findMany({
+        where: { groupeId },
+        orderBy,
+        take: PHOTOS_GALERIE_MAX,
+        select: champsPhoto,
+      }),
+      this.prisma.like.findMany({
+        where: { utilisateurId, photo: { groupeId } },
+        orderBy: [{ creeLe: 'desc' }, { photoId: 'desc' }],
+        take: PHOTOS_GALERIE_MAX,
+        select: { photo: { select: champsPhoto } },
+      }),
+    ]);
+    const versPhotos = (lues: PhotoLue[]) =>
+      Promise.all(lues.map((p) => this.versPhoto(stockage, groupeId, p)));
+    return {
+      photos: await versPhotos(photos),
+      aimees: await versPhotos(likes.map((l) => l.photo)),
+    };
+  }
+
+  /** Aime une photo du groupe (T07.8) ; déjà aimée, elle garde sa date et sa place. */
+  async aimer(groupeId: string, utilisateurId: string, photoId: string): Promise<void> {
+    const photo = await this.prisma.photo.findFirst({
+      where: { id: photoId, groupeId },
+      select: { id: true },
     });
-    return { photos: await Promise.all(photos.map((p) => this.versPhoto(stockage, groupeId, p))) };
+    if (!photo) throw photoIntrouvable();
+    try {
+      await this.prisma.like.createMany({
+        data: [{ utilisateurId, photoId }],
+        skipDuplicates: true,
+      });
+    } catch (err) {
+      // Photo supprimée entre la lecture et l'écriture.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
+        throw photoIntrouvable();
+      }
+      throw err;
+    }
+  }
+
+  /** Retire son « j'aime » (T07.8) ; sans effet s'il n'y en a pas ou si la photo n'existe plus. */
+  async nePlusAimer(groupeId: string, utilisateurId: string, photoId: string): Promise<void> {
+    await this.prisma.like.deleteMany({ where: { utilisateurId, photoId, photo: { groupeId } } });
   }
 
   /**

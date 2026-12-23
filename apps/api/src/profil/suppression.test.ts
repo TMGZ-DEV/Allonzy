@@ -295,8 +295,17 @@ describe.skipIf(!url)('suppression du compte (allonzy_test)', () => {
     };
     const miennes = [await photo(seul, moi.id), await photo(partage, moi.id)];
     const sienne = await photo(partage, autre.id);
+    // T07.8 : mes « j'aime » partent avec le compte, ceux des autres restent.
+    const { id: photoId } = await prisma.photo.findUniqueOrThrow({ where: { cle: sienne.cle } });
+    await prisma.like.createMany({
+      data: [moi, autre].map((c) => ({ utilisateurId: c.id, photoId })),
+    });
 
     await supprimer(moi.jeton).expect(204);
+
+    expect(
+      await prisma.like.findMany({ where: { photoId }, select: { utilisateurId: true } }),
+    ).toEqual([{ utilisateurId: autre.id }]);
 
     expect(await prisma.photo.count({ where: { auteurId: moi.id } })).toBe(0);
     expect(await prisma.photo.count({ where: { cle: sienne.cle } })).toBe(1);

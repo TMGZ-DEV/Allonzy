@@ -12,6 +12,8 @@ import {
   type CreationProposition,
   type EnvoiMessage,
   type EnvoiPhotoGalerie,
+  type Galerie,
+  type PhotoGalerie,
   type Groupe,
   MINIATURE_TAILLE_MAX,
   PHOTO_TAILLE_MAX,
@@ -971,6 +973,45 @@ export function useSupprimerPhotos(groupeId: string) {
         client.invalidateQueries({ queryKey: cles.groupes.galerie(groupeId) }),
         client.invalidateQueries({ queryKey: cles.groupes.messages(groupeId) }),
       ]),
+  });
+}
+
+/**
+ * Aime une photo ou retire son « j'aime » (T07.8). Les favoris changent aussitôt, dans tous les tris
+ * en cache ; un échec remet la photo dans son état d'avant. Les appuis rapprochés partent l'un après
+ * l'autre (`scope`), et la galerie n'est relue qu'après le dernier.
+ */
+export function useAimerPhoto(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  const cle = cles.groupes.galerie(groupeId);
+  const mutationKey = [...cle, 'aimer'];
+  const ranger = (photo: PhotoGalerie, aimee: boolean) => {
+    client.setQueriesData<Galerie>({ queryKey: cle }, (galerie) => {
+      if (!galerie) return galerie;
+      const autres = galerie.aimees.filter((p) => p.id !== photo.id);
+      return { ...galerie, aimees: aimee ? [photo, ...autres] : autres };
+    });
+  };
+  return useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join('/') },
+    mutationFn: ({ photo, aimee }: { photo: PhotoGalerie; aimee: boolean }) =>
+      api.aimerPhoto(groupeId, photo.id, aimee),
+    onMutate: async ({ photo, aimee }) => {
+      // Une relecture déjà partie ramènerait l'ancien état.
+      await client.cancelQueries({ queryKey: cle });
+      ranger(photo, aimee);
+    },
+    onError: (_err, { photo, aimee }) => {
+      // Un autre appui attend : c'est lui qui donne l'état final.
+      if (client.isMutating({ mutationKey }) === 1) ranger(photo, !aimee);
+    },
+    onSettled: () => {
+      if (client.isMutating({ mutationKey }) === 1) {
+        void client.invalidateQueries({ queryKey: cle });
+      }
+    },
   });
 }
 

@@ -15,7 +15,7 @@ export interface SectionPolitique {
  * Changer le texte : changer aussi `version` et `misAJourLe`.
  */
 export const POLITIQUE_CONFIDENTIALITE = {
-  version: 9,
+  version: 10,
   misAJourLe: '2026-12-23',
   sections: [
     {
@@ -28,7 +28,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Les données que nous gardons',
       paragraphes: [
         'Ton compte : ton adresse e-mail, ton mot de passe (seulement sous forme chiffrée irréversible) ou l’identifiant de ton compte Google ou Apple, ton pseudo, et si tu les donnes ton prénom, ta bio et tes centres d’intérêts.',
-        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité et les lieux que tu choisis sur la carte, les photos que tu ajoutes aux galeries et ta liste personnelle, que tu es seul à voir.',
+        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité et les lieux que tu choisis sur la carte, les photos que tu ajoutes aux galeries, ainsi que les photos que tu aimes et ta liste personnelle, que tu es seul à voir.',
         'Technique : des sessions de connexion (jetons à durée limitée), l’identifiant de notification de ton téléphone si tu acceptes les notifications (retiré à la déconnexion et à la suppression du compte) et des journaux d’erreurs sans contenu personnel, pour corriger les plantages.',
       ],
     },
@@ -164,6 +164,8 @@ export interface ExportDonnees {
   }[];
   /** Les photos que j'ai ajoutées aux galeries (T07.1), sans le fichier lui-même. */
   photos: { id: string; groupeId: string; creeLe: string }[];
+  /** Les photos que j'ai aimées (T07.8), avec la date de mon « j'aime ». */
+  photosAimees: { photoId: string; groupeId: string; creeLe: string }[];
   /** Mes disponibilités dans les groupes (T09.1) : jours AAAA-MM-JJ, bornes incluses. */
   disponibilites: { id: string; groupeId: string; debut: string; fin: string; creeLe: string }[];
   /** Les remboursements effectués (T04.7) que j'ai faits ou reçus. */

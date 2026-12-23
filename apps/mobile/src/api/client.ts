@@ -422,6 +422,14 @@ export class ClientApi {
     );
   }
 
+  /** Aime une photo ou retire son « j'aime » (T07.8) : personnel, répétable sans erreur. */
+  aimerPhoto(groupeId: string, photoId: string, aimee: boolean): Promise<void> {
+    return this.requete<undefined>(
+      `/groupes/${encodeURIComponent(groupeId)}/photos/${encodeURIComponent(photoId)}/aime`,
+      { methode: aimee ? 'PUT' : 'DELETE', authentifie: true },
+    );
+  }
+
   /** Retire un élément de la liste commune du groupe (T06.2). Réservé aux membres. */
   retirerElement(groupeId: string, elementId: string): Promise<void> {
     return this.requete<undefined>(

@@ -186,6 +186,8 @@ export class ServiceProfil {
         select: { groupeId: true, cle: true },
       });
       await tx.photo.deleteMany({ where: { auteurId: utilisateurId } });
+      // « J'aime » (T07.8) : favoris personnels, sans usage une fois le compte supprimé.
+      await tx.like.deleteMany({ where: { utilisateurId } });
       // Disponibilités (T09.1) : personnelles et sans usage une fois le membre parti.
       await tx.disponibilite.deleteMany({ where: { utilisateurId } });
       // Liste personnelle (T06.4) : visible par lui seul, sans usage une fois le compte supprimé.
@@ -311,6 +313,7 @@ export class ServiceProfil {
       propositions,
       activites,
       photos,
+      likes,
       disponibilites,
       remboursements,
       listePersonnelle,
@@ -408,6 +411,11 @@ export class ServiceProfil {
         orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
         select: { id: true, groupeId: true, creeLe: true },
       }),
+      this.prisma.like.findMany({
+        where: { utilisateurId },
+        orderBy: [{ creeLe: 'asc' }, { photoId: 'asc' }],
+        select: { photoId: true, creeLe: true, photo: { select: { groupeId: true } } },
+      }),
       this.prisma.disponibilite.findMany({
         where: { utilisateurId },
         orderBy: [{ creeLe: 'asc' }, { id: 'asc' }],
@@ -489,6 +497,11 @@ export class ServiceProfil {
         creeLe: iso(a.creeLe),
       })),
       photos: photos.map((p) => ({ ...p, creeLe: iso(p.creeLe) })),
+      photosAimees: likes.map((l) => ({
+        photoId: l.photoId,
+        groupeId: l.photo.groupeId,
+        creeLe: iso(l.creeLe),
+      })),
       disponibilites: disponibilites.map((d) => ({
         ...d,
         debut: jour(d.debut),

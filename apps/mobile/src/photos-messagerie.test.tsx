@@ -154,6 +154,8 @@ describe('photo dans la messagerie (T03.5)', () => {
     // La toucher l'ouvre en entier, avec son auteur, le jour et l'heure.
     await fireEvent.press(screen.getByRole('button', { name: /^hugo, .* : Photo, Le temple$/ }));
     expect(await screen.findByText('Ajoutée par hugo')).toBeTruthy();
+    // T07.8 : le cœur est réservé à la galerie.
+    expect(screen.queryByRole('button', { name: 'Aimer la photo' })).toBeNull();
     expect(screen.getByText(instantComplet(message.creeLe))).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Fermer la photo' }));
     await waitFor(() => {

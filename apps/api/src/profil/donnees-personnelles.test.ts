@@ -238,6 +238,8 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
           taille: 10,
         },
       });
+      const like = await prisma.like.create({ data: { utilisateurId: moi.id, photoId: photo.id } });
+      await prisma.like.create({ data: { utilisateurId: autre.id, photoId: photo.id } });
       const sondage = await prisma.message.create({
         data: {
           groupeId: g.id,
@@ -340,6 +342,9 @@ describe.skipIf(!url)('données personnelles (allonzy_test)', () => {
       ]);
       expect(donnees.photos).toEqual([
         { id: photo.id, groupeId: g.id, creeLe: photo.creeLe.toISOString() },
+      ]);
+      expect(donnees.photosAimees).toEqual([
+        { photoId: photo.id, groupeId: g.id, creeLe: like.creeLe.toISOString() },
       ]);
       expect(donnees.listePersonnelle).toEqual([
         { id: element.id, libelle: 'Adaptateur', fait: true, creeLe: element.creeLe.toISOString() },

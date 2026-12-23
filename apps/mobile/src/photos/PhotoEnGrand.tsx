@@ -14,8 +14,22 @@ interface Photo {
   creeLe: string;
 }
 
+/** « J'aime » de la photo ouverte (T07.8) : son état, l'action du cœur, et l'échec à montrer. */
+interface Aime {
+  aimee: boolean;
+  basculer: () => void;
+  erreur?: string;
+}
+
+interface PhotoEnGrandProps {
+  photo: Photo | undefined;
+  fermer: () => void;
+  /** Absent (messagerie) : pas de cœur. */
+  aime?: Aime;
+}
+
 /** Une photo entière sur fond noir, avec son auteur, le jour et l'heure (T07.2) ; absente : fermée. */
-export function PhotoEnGrand({ photo, fermer }: { photo: Photo | undefined; fermer: () => void }) {
+export function PhotoEnGrand({ photo, fermer, aime }: PhotoEnGrandProps) {
   return (
     <Modal
       visible={photo !== undefined}
@@ -25,12 +39,12 @@ export function PhotoEnGrand({ photo, fermer }: { photo: Photo | undefined; ferm
       navigationBarTranslucent
       onRequestClose={fermer}
     >
-      {photo ? <Detail photo={photo} fermer={fermer} /> : null}
+      {photo ? <Detail photo={photo} fermer={fermer} aime={aime} /> : null}
     </Modal>
   );
 }
 
-function Detail({ photo, fermer }: { photo: Photo; fermer: () => void }) {
+function Detail({ photo, fermer, aime }: PhotoEnGrandProps & { photo: Photo }) {
   const { bottom } = useSafeAreaInsets();
   return (
     <View
@@ -61,11 +75,28 @@ function Detail({ photo, fermer }: { photo: Photo; fermer: () => void }) {
         resizeMode="contain"
         style={{ flex: 1, width: '100%', borderRadius: theme.rayons.liste }}
       />
-      <View>
-        <Texte variante="titreCarte" couleur="blanc">{`Ajoutée par ${photo.auteur}`}</Texte>
-        <Texte variante="courant" couleur="pierre" style={{ paddingTop: theme.espacements.e4 }}>
-          {instantComplet(photo.creeLe)}
-        </Texte>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.espacements.e12 }}>
+        <View style={{ flex: 1 }}>
+          <Texte variante="titreCarte" couleur="blanc">{`Ajoutée par ${photo.auteur}`}</Texte>
+          <Texte variante="courant" couleur="pierre" style={{ paddingTop: theme.espacements.e4 }}>
+            {instantComplet(photo.creeLe)}
+          </Texte>
+          {aime?.erreur ? (
+            <Texte variante="detail" couleur="blanc" accessibilityRole="alert">
+              {aime.erreur}
+            </Texte>
+          ) : null}
+        </View>
+        {aime ? (
+          <BoutonRond
+            icone={aime.aimee ? 'coeurPlein' : 'coeur'}
+            annonce={aime.aimee ? 'Ne plus aimer la photo' : 'Aimer la photo'}
+            fond="texteAttenue"
+            couleur={aime.aimee ? 'corail' : 'blanc'}
+            tailleIcone="normale"
+            onPress={aime.basculer}
+          />
+        ) : null}
       </View>
     </View>
   );
