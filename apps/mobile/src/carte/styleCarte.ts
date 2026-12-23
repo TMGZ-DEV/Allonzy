@@ -155,7 +155,7 @@ export const styleCarte: Style = {
       },
     },
     surface('pistes', 'aeroway', 'sable'),
-    { ...surface('batiments', 'building', 'sable'), minzoom: 14 } as Calque,
+    { ...surface('batiments', 'building', 'sable'), minzoom: 14 },
     {
       id: 'pietons',
       type: 'line',

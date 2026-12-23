@@ -73,7 +73,7 @@ describe('Choix d’un lieu sur la carte', () => {
     const depart = screen.getByTestId('carte-camera').props.initialViewState as unknown;
     await toucher(139.05, 35.23);
     await toucher(139.06, 35.24);
-    expect(screen.getByTestId('point-choisi')).toBeTruthy();
+    expect(screen.getByTestId('carte-marqueur').props.lngLat).toEqual([139.06, 35.24]);
     // Poser ou déplacer le point ne commande jamais la vue.
     expect(camera.easeTo).not.toHaveBeenCalled();
     expect(screen.getByTestId('carte-camera').props.initialViewState).toEqual(depart);

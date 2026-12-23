@@ -24,8 +24,18 @@ export function Camera({ ref, initialViewState }: PropsSimulees & { initialViewS
   return <View testID="carte-camera" {...vue} />;
 }
 
-export const Marker = ({ children, testID }: PropsSimulees) => (
-  <View testID={testID}>{children}</View>
-);
-export const GeoJSONSource = Marker;
+export function Marker({ children, lngLat }: PropsSimulees & { lngLat?: unknown }) {
+  const place = { lngLat };
+  return (
+    <View testID="carte-marqueur" {...place}>
+      {children}
+    </View>
+  );
+}
+
+export function GeoJSONSource({ testID, data }: PropsSimulees & { data?: unknown }) {
+  const trace = { data };
+  return <View testID={testID} {...trace} />;
+}
+
 export const Layer = () => null;

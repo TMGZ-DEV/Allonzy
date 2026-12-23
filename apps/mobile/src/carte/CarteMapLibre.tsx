@@ -87,7 +87,7 @@ export function CarteMapLibre({
   function recadrer() {
     const vue = vueCadree(largeur);
     zoom.current = vue.zoom;
-    void camera.current?.easeTo(vue);
+    camera.current?.easeTo(vue);
   }
 
   // Cadrage changé (points rafraîchis, lieu trouvé) : la vue le suit. Rien d'autre ne la déplace.
@@ -100,7 +100,7 @@ export function CarteMapLibre({
 
   function zoomer(delta: 1 | -1) {
     zoom.current = Math.min(ZOOM_MAPLIBRE_MAX, Math.max(ZOOM_MAPLIBRE_MIN, zoom.current + delta));
-    void camera.current?.zoomTo(zoom.current, { duration: 250 });
+    camera.current?.zoomTo(zoom.current, { duration: 250 });
   }
 
   return (
@@ -124,6 +124,8 @@ export function CarteMapLibre({
           mapStyle={styleCarte}
           // La vue par défaut d'Android ignore les coins arrondis et passe devant les feuilles.
           androidView="texture"
+          // À écrire : sans elle, Android laisse la page défiler quand on glisse la carte.
+          dragPan
           touchRotate={false}
           touchPitch={false}
           compass={false}

@@ -34,7 +34,8 @@ export function CarteActivites({
     const choisi = selection === cle;
     const cote = theme.tailles[choisi ? 'marqueurChoisi' : 'marqueur'];
     return {
-      cle,
+      // Clé changée avec le choix : recréé, le marqueur se pose au bon endroit et au-dessus.
+      cle: choisi ? `${cle}-choisi` : cle,
       choisi,
       position: point,
       element: (

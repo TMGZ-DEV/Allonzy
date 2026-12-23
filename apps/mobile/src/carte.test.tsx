@@ -82,6 +82,14 @@ describe('Carte des activités', () => {
     await poserLargeur();
     expect(screen.getByTestId('marqueur-activite-a-1')).toBeTruthy();
     expect(screen.getByTestId('marqueur-proposition-p-1')).toBeTruthy();
+    // Le lieu choisi est dessiné en dernier, au-dessus des autres.
+    const places = () =>
+      screen.getAllByTestId('carte-marqueur').map((m) => m.props.lngLat as unknown);
+    expect(places()).toEqual([
+      [135.5262, 34.6873],
+      [135.7292, 35.0394],
+    ]);
+    expect(screen.getByTestId('carte-fond').props.dragPan).toBe(true);
     // Le premier lieu est choisi d'office.
     const fiche = within(screen.getByTestId('fiche-lieu'));
     expect(fiche.getByText('Temple d’or')).toBeTruthy();
@@ -91,6 +99,10 @@ describe('Carte des activités', () => {
     ).toEqual(expect.objectContaining({ selected: true }));
 
     await fireEvent.press(screen.getByLabelText('Château, Château d’Osaka'));
+    expect(places()).toEqual([
+      [135.7292, 35.0394],
+      [135.5262, 34.6873],
+    ]);
     const autre = within(screen.getByTestId('fiche-lieu'));
     expect(autre.getByText('Château')).toBeTruthy();
     expect(autre.getByText('Château d’Osaka · Proposition')).toBeTruthy();
@@ -223,7 +235,16 @@ describe('Carte des activités', () => {
     });
     await ouvrir();
     await poserLargeur();
-    expect(await screen.findByTestId('carte-trajets')).toBeTruthy();
+    expect((await screen.findByTestId('carte-trajets')).props.data).toMatchObject({
+      geometry: {
+        coordinates: [
+          [
+            [135.76, 35.01],
+            [135.8, 34.68],
+          ],
+        ],
+      },
+    });
     expect(screen.getByText('Trajets')).toBeTruthy();
     expect(screen.getByText('1 → 2')).toBeTruthy();
     expect(screen.getByText('45,6 km · 1 h 05 en voiture')).toBeTruthy();
