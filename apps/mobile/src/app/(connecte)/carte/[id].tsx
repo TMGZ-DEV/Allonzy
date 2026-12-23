@@ -36,20 +36,19 @@ import {
 import { theme } from '../../../theme';
 
 const RAISONS: Record<RaisonSansPosition, string> = {
-  'sans-lieu': 'lieu à préciser',
-  introuvable: 'lieu introuvable',
-  'en-attente': 'localisation en cours',
+  'sans-lieu': 'Aucun lieu indiqué',
+  introuvable: 'Lieu introuvable : précise-le (ville, adresse)',
+  'en-attente': 'Localisation en cours : tire vers le bas pour rafraîchir',
 };
 
 const RAISONS_TRAJET: Record<RaisonTrajetIncalcule, string> = {
-  'lieu-manquant': 'lieu à préciser',
-  'sans-itineraire': 'pas d’itinéraire',
-  'en-attente': 'calcul en cours',
+  'lieu-manquant': 'Trajet non calculé : un des deux lieux n’est pas sur la carte',
+  'sans-itineraire': 'Aucun itinéraire par la route entre ces deux lieux',
+  'en-attente': 'Trajet en cours de calcul : tire vers le bas pour rafraîchir',
 };
 
-/** « 12,3 km · 25 min en voiture », « Même lieu » ou la raison de l'absence de calcul. */
-function resumeTrajet(trajet: Trajet): string {
-  if (!trajet.calcule) return RAISONS_TRAJET[trajet.raison];
+/** « 12,3 km · 25 min en voiture » ou « Même lieu ». */
+function resumeTrajet(trajet: Extract<Trajet, { calcule: true }>): string {
   // Trace vide : l'API n'a rien demandé, les deux activités sont au même endroit.
   if (trajet.trace.length === 0) return 'Même lieu';
   return `${formaterDistance(trajet.distanceMetres)} · ${formaterDuree(trajet.dureeSecondes)} en voiture`;
@@ -214,7 +213,7 @@ function Bandeau({ retour, children }: { retour: ReactNode; children: ReactNode 
   );
 }
 
-/** Lieu choisi : numéro, titre, lieu, jour et heure, et le bouton vers l'agenda. */
+/** Lieu choisi : numéro, titre, lieu, jour et heure, description, et le bouton vers l'agenda. */
 function Fiche({
   point,
   numero,
@@ -248,6 +247,11 @@ function Fiche({
         <Texte variante="detail" couleur="texteSecondaire">
           {`${point.lieu} · ${quand}`}
         </Texte>
+        {point.description ? (
+          <Texte variante="detail" style={{ marginTop: theme.espacements.e6 }}>
+            {point.description}
+          </Texte>
+        ) : null}
       </View>
       <BoutonRond
         icone="fleche"
@@ -347,7 +351,8 @@ function Trajets({
               <Icone nom="voiture" />
             </View>
           }
-          droite={<Precision>{resumeTrajet(t)}</Precision>}
+          sousTitre={t.calcule ? undefined : RAISONS_TRAJET[t.raison]}
+          droite={t.calcule ? <Precision>{resumeTrajet(t)}</Precision> : undefined}
         />
       ))}
     </Section>
@@ -365,14 +370,15 @@ function SansPosition({
     <Section titre="Pas sur la carte">
       {elements.map((e) => {
         const activite = e.source === 'activite' ? activites.find((a) => a.id === e.id) : undefined;
-        const quand =
-          e.source === 'activite' && !activite ? '' : `${quandCourt(activite ?? {})} · `;
+        // Agenda pas encore lu : la ligne s'affiche sans le jour.
+        const quand = e.source === 'activite' && !activite ? null : quandCourt(activite ?? {});
         return (
           <ElementListe
             key={`${e.source}-${e.id}`}
             hauteur="lieu"
             titre={e.titre}
-            droite={<Precision>{`${quand}${RAISONS[e.raison]}`}</Precision>}
+            sousTitre={e.lieu ? `${e.lieu} · ${RAISONS[e.raison]}` : RAISONS[e.raison]}
+            droite={quand ? <Precision>{quand}</Precision> : undefined}
           />
         );
       })}
