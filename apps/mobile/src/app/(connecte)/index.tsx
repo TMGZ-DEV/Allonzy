@@ -40,13 +40,16 @@ export default function MesGroupes() {
   const rafraichir = useTirerPourRafraichir(groupes.refetch);
   /** Recherche dans les voyages terminés ; `null` quand elle est fermée. */
   const [recherche, setRecherche] = useState<string | null>(null);
+  // Sans voyage terminé (groupe quitté entre-temps), la recherche n'a plus de champ ni de croix.
+  const enRecherche =
+    recherche !== null && classerGroupes(groupes.data ?? [], aujourdhui()).termines.length > 0;
 
   return (
     <Ecran
       rafraichir={rafraichir}
       // Caché pendant la recherche : il prendrait la place des résultats au-dessus du clavier.
       pied={
-        recherche === null ? (
+        enRecherche ? undefined : (
           <Bouton
             libelle="Créer un groupe"
             icone="plus"
@@ -55,7 +58,7 @@ export default function MesGroupes() {
               router.push('/nouveau-groupe');
             }}
           />
-        ) : undefined
+        )
       }
     >
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
