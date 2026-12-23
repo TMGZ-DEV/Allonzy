@@ -1,10 +1,11 @@
 // Carte des activités du groupe (T10.1), ouverte depuis l'onglet Plus : vraies routes, API simulée.
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
-import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import path from 'node:path';
-import type { LayoutChangeEvent } from 'react-native';
 
+import { carteDisponible } from './carte/moduleNatif';
+import { camera } from './test/carteSimulee';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 
 jest.mock('expo-secure-store', () => {
@@ -35,17 +36,10 @@ beforeEach(async () => {
 
 const ouvrir = () => renderRouter(routes, { initialUrl: '/carte/groupe-1' });
 
-/**
- * Simule la mise en page : la carte attend sa largeur pour placer tuiles et marqueurs. Appel direct
- * de onLayout : fireEvent ignore les événements d'une vue dont le PanResponder refuse le toucher.
- */
+/** Simule la mise en page : la carte attend sa largeur pour se cadrer. */
 async function poserLargeur() {
-  const carte = await screen.findByTestId('carte-tuiles');
-  const onLayout = carte.props.onLayout as (e: LayoutChangeEvent) => void;
-  await act(() => {
-    onLayout({
-      nativeEvent: { layout: { width: 360, height: 320, x: 0, y: 0 } },
-    } as LayoutChangeEvent);
+  await fireEvent(await screen.findByTestId('carte'), 'layout', {
+    nativeEvent: { layout: { width: 360, height: 320, x: 0, y: 0 } },
   });
 }
 
@@ -88,6 +82,14 @@ describe('Carte des activités', () => {
     await poserLargeur();
     expect(screen.getByTestId('marqueur-activite-a-1')).toBeTruthy();
     expect(screen.getByTestId('marqueur-proposition-p-1')).toBeTruthy();
+    // Le lieu choisi est dessiné en dernier, au-dessus des autres.
+    const places = () =>
+      screen.getAllByTestId('carte-marqueur').map((m) => m.props.lngLat as unknown);
+    expect(places()).toEqual([
+      [135.5262, 34.6873],
+      [135.7292, 35.0394],
+    ]);
+    expect(screen.getByTestId('carte-fond').props.dragPan).toBe(true);
     // Le premier lieu est choisi d'office.
     const fiche = within(screen.getByTestId('fiche-lieu'));
     expect(fiche.getByText('Temple d’or')).toBeTruthy();
@@ -97,6 +99,10 @@ describe('Carte des activités', () => {
     ).toEqual(expect.objectContaining({ selected: true }));
 
     await fireEvent.press(screen.getByLabelText('Château, Château d’Osaka'));
+    expect(places()).toEqual([
+      [135.7292, 35.0394],
+      [135.5262, 34.6873],
+    ]);
     const autre = within(screen.getByTestId('fiche-lieu'));
     expect(autre.getByText('Château')).toBeTruthy();
     expect(autre.getByText('Château d’Osaka · Proposition')).toBeTruthy();
@@ -104,6 +110,41 @@ describe('Carte des activités', () => {
     // La ligne sous la carte choisit aussi le lieu.
     await fireEvent.press(screen.getByText('Temple d’or'));
     expect(within(screen.getByTestId('fiche-lieu')).getByText('Temple d’or')).toBeTruthy();
+  });
+
+  it('se recadre à la demande, et le dit quand l’app installée ne sait pas l’afficher', async () => {
+    const lieu = {
+      source: 'activite' as const,
+      id: 'a-1',
+      titre: 'Temple d’or',
+      lieu: 'Kinkaku-ji, Kyoto',
+      date: '2027-04-03',
+      heure: '14:30',
+      description: null,
+      latitude: 35.0394,
+      longitude: 135.7292,
+    };
+    api.cartes.set('groupe-1', { points: [lieu], sansPosition: [] });
+    camera.easeTo.mockClear();
+    const { unmount } = await ouvrir();
+    await poserLargeur();
+    expect(camera.easeTo).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Voir tous les lieux' }));
+    expect(camera.easeTo).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Zoomer' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Zoomer' }));
+    // Lieu seul au zoom 13 de MapLibre : deux appuis rapides comptent double.
+    expect(camera.zoomTo).toHaveBeenLastCalledWith(15, { duration: 250 });
+    await unmount();
+
+    jest.mocked(carteDisponible).mockReturnValue(false);
+    try {
+      await ouvrir();
+      expect(await screen.findByText(/^La carte ne s’affiche pas dans cette version/)).toBeTruthy();
+      expect(screen.getByText('Sur la carte')).toBeTruthy();
+    } finally {
+      jest.mocked(carteDisponible).mockReturnValue(true);
+    }
   });
 
   it('signale les activités sans lieu exploitable, sans empêcher l’affichage de la carte', async () => {
@@ -194,7 +235,16 @@ describe('Carte des activités', () => {
     });
     await ouvrir();
     await poserLargeur();
-    expect(await screen.findByTestId('carte-trajets')).toBeTruthy();
+    expect((await screen.findByTestId('carte-trajets')).props.data).toMatchObject({
+      geometry: {
+        coordinates: [
+          [
+            [135.76, 35.01],
+            [135.8, 34.68],
+          ],
+        ],
+      },
+    });
     expect(screen.getByText('Trajets')).toBeTruthy();
     expect(screen.getByText('1 → 2')).toBeTruthy();
     expect(screen.getByText('45,6 km · 1 h 05 en voiture')).toBeTruthy();

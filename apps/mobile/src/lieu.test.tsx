@@ -2,16 +2,11 @@
 import type { LieuTrouve } from '@allonzy/shared';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
-import {
-  type GestureResponderEvent,
-  type LayoutChangeEvent,
-  Linking,
-  StyleSheet,
-  type ViewStyle,
-} from 'react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 
+import { camera } from './test/carteSimulee';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 
 const SAM = '00000000-0000-4000-8000-00000000000a';
@@ -57,59 +52,16 @@ const HAKONE: LieuTrouve = {
 /** Ouvre le sélecteur du formulaire affiché et lui donne une largeur, comme la mise en page. */
 async function ouvrirSelecteur() {
   await fireEvent.press(await screen.findByRole('button', { name: 'Choisir sur la carte' }));
-  const carte = await screen.findByTestId('carte-tuiles');
-  const onLayout = carte.props.onLayout as (e: LayoutChangeEvent) => void;
-  await act(() => {
-    onLayout({
-      nativeEvent: { layout: { width: 320, height: 320, x: 0, y: 0 } },
-    } as LayoutChangeEvent);
+  await fireEvent(await screen.findByTestId('carte'), 'layout', {
+    nativeEvent: { layout: { width: 320, height: 320, x: 0, y: 0 } },
   });
 }
 
-const toucher = (locationX: number, locationY: number) =>
-  fireEvent.press(screen.getByTestId('carte-appui'), { nativeEvent: { locationX, locationY } });
-
-/** Fait glisser la carte ; le dernier mouvement et le lâcher arrivent ensemble, comme au doigt. */
-async function glisser(dx: number, dy: number) {
-  const geste = (x: number, y: number, precedent: { x: number; y: number }, instant: number) =>
-    ({
-      nativeEvent: { touches: [], changedTouches: [] },
-      touchHistory: {
-        numberActiveTouches: 1,
-        indexOfSingleActiveTouch: 0,
-        mostRecentTimeStamp: instant,
-        touchBank: [
-          {
-            touchActive: true,
-            startPageX: 100,
-            startPageY: 100,
-            startTimeStamp: 1,
-            currentPageX: x,
-            currentPageY: y,
-            currentTimeStamp: instant,
-            previousPageX: precedent.x,
-            previousPageY: precedent.y,
-            previousTimeStamp: instant - 1,
-          },
-        ],
-      },
-    }) as unknown as GestureResponderEvent;
-  const depart = { x: 100, y: 100 };
-  const { onResponderGrant, onResponderMove, onResponderRelease } = screen.getByTestId(
-    'carte-tuiles',
-  ).props as Record<string, (e: GestureResponderEvent) => void>;
-  await act(() => {
-    onResponderGrant?.(geste(100, 100, depart, 1));
-    onResponderMove?.(geste(100 + dx, 100 + dy, depart, 2));
-    onResponderRelease?.(geste(100 + dx, 100 + dy, depart, 3));
+/** Touche la carte à cette position. */
+const toucher = (longitude: number, latitude: number) =>
+  fireEvent(screen.getByTestId('carte-fond'), 'press', {
+    nativeEvent: { lngLat: [longitude, latitude], point: [0, 0] },
   });
-}
-
-/** Coin du marqueur dans la carte, en points. */
-function coinDuPoint() {
-  const style = StyleSheet.flatten(screen.getByTestId('point-choisi').props.style as ViewStyle);
-  return { x: Number(style?.left), y: Number(style?.top) };
-}
 
 describe('Choix d’un lieu sur la carte', () => {
   it('garde la carte où le doigt la laisse, même une fois le point posé', async () => {
@@ -117,12 +69,14 @@ describe('Choix d’un lieu sur la carte', () => {
     await renderRouter(routes, { initialUrl: '/nouvelle-proposition/groupe-1' });
     await fireEvent.changeText(await screen.findByLabelText('Lieu (facultatif)'), 'Hakone');
     await ouvrirSelecteur();
-    await toucher(100, 100);
-    const avant = coinDuPoint();
-    await glisser(-60, -40);
-    await glisser(-60, -40);
-    expect(coinDuPoint().x).toBeCloseTo(avant.x - 120);
-    expect(coinDuPoint().y).toBeCloseTo(avant.y - 80);
+    camera.easeTo.mockClear();
+    const depart = screen.getByTestId('carte-camera').props.initialViewState as unknown;
+    await toucher(139.05, 35.23);
+    await toucher(139.06, 35.24);
+    expect(screen.getByTestId('carte-marqueur').props.lngLat).toEqual([139.06, 35.24]);
+    // Poser ou déplacer le point ne commande jamais la vue.
+    expect(camera.easeTo).not.toHaveBeenCalled();
+    expect(screen.getByTestId('carte-camera').props.initialViewState).toEqual(depart);
   });
 
   it('cherche un lieu, le choisit et l’envoie avec son point', async () => {
@@ -161,7 +115,7 @@ describe('Choix d’un lieu sur la carte', () => {
     await ouvrirSelecteur();
     // La carte s'ouvre sur le lieu déjà saisi, sans chercher la ville du groupe.
     expect(api.recherchesLieux).toEqual(['Hakone']);
-    await toucher(100, 100);
+    await toucher(139.05, 35.23);
     expect(await screen.findByDisplayValue('Route 1, Hakone')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Utiliser ce lieu' }));
     expect(await screen.findByText('Point exact choisi sur la carte')).toBeTruthy();
@@ -174,14 +128,14 @@ describe('Choix d’un lieu sur la carte', () => {
   });
 
   it('pose le point au centre quand un lecteur d’écran active la carte', async () => {
+    jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValueOnce(true);
     api.lieux.set('Hakone', [HAKONE]);
     api.adressePoint = 'Centre';
     await renderRouter(routes, { initialUrl: '/nouvelle-proposition/groupe-1' });
     await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Onsen');
     await fireEvent.changeText(screen.getByLabelText('Lieu (facultatif)'), 'Hakone');
     await ouvrirSelecteur();
-    // Sans position reçue ; fireEvent remplacerait des coordonnées absentes par zéro.
-    await toucher(Number.NaN, Number.NaN);
+    await fireEvent.press(await screen.findByTestId('carte-appui'));
     expect(await screen.findByDisplayValue('Centre')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Utiliser ce lieu' }));
     await fireEvent.press(screen.getByText('Proposer l’activité'));
@@ -195,7 +149,7 @@ describe('Choix d’un lieu sur la carte', () => {
   it('demande un nom quand le point touché n’a pas d’adresse', async () => {
     await renderRouter(routes, { initialUrl: '/nouvelle-activite/groupe-1' });
     await ouvrirSelecteur();
-    await toucher(10, 10);
+    await toucher(139.05, 35.23);
     await fireEvent.press(await screen.findByRole('button', { name: 'Utiliser ce lieu' }));
     expect(screen.getByText('Donne un nom à ce lieu')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Nom du lieu'), 'Notre plage');
@@ -209,7 +163,7 @@ describe('Choix d’un lieu sur la carte', () => {
     await fireEvent.changeText(screen.getByLabelText('Chercher une adresse'), 'Xyz');
     await fireEvent.press(screen.getByRole('button', { name: 'Chercher' }));
     expect(await screen.findByText(/^Aucun lieu trouvé/)).toBeTruthy();
-    expect(screen.getByTestId('carte-tuiles')).toBeTruthy();
+    expect(screen.getByTestId('carte')).toBeTruthy();
   });
 });
 

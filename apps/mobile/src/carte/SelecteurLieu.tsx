@@ -166,9 +166,8 @@ export function SelecteurLieu({ groupeId, initial, onFermer, onChoisir }: Select
               setNom(null);
               setErreurNom(undefined);
             }}
-          >
-            {(placer) => (point ? <Marqueur {...placer(point)} /> : null)}
-          </FondCarte>
+            marqueurs={point ? [{ cle: 'point', position: point, element: <Marqueur /> }] : []}
+          />
         )}
       </View>
       {listeOuverte ? null : point ? (
@@ -202,16 +201,13 @@ export function SelecteurLieu({ groupeId, initial, onFermer, onChoisir }: Select
 }
 
 /** Point choisi : le marqueur corail de la carte des activités, avec une épingle. */
-function Marqueur({ x, y }: { x: number; y: number }) {
+function Marqueur() {
   const cote = theme.tailles.marqueurChoisi;
   return (
     <View
       testID="point-choisi"
       pointerEvents="none"
       style={{
-        position: 'absolute',
-        left: x - cote / 2,
-        top: y - cote / 2,
         width: cote,
         height: cote,
         borderRadius: theme.rayons.rond,

@@ -1,6 +1,6 @@
 # Installer Allonzy sur son téléphone (équipe)
 
-Sur Android, l'app de développement s'installe avec un **APK** (`expo-dev-client`) et charge son code depuis Metro ([décision](../decisions/2026-12-23-app-de-developpement.md)). Sur iPhone, elle tourne dans **Expo Go**. Les deux appellent l'API du serveur de développement via Tailscale.
+Sur Android, l'app de développement s'installe avec un **APK** (`expo-dev-client`) et charge son code depuis Metro ([décision](../decisions/2026-12-23-app-de-developpement.md)). Sur iPhone, elle tourne dans **Expo Go**, sans la carte : elle a besoin d'un module natif (MapLibre) absent d'Expo Go. Les deux appellent l'API du serveur de développement via Tailscale.
 
 ## Une fois pour toutes
 1. **Tailscale** : installer l'app Tailscale (Play Store ou App Store), puis accepter l'invitation au tailnet ou le partage de `allonzy-server` envoyé par Tomicho. Vérifier dans le navigateur du téléphone, Tailscale actif, que `https://allonzy-server.tail2cdbdb.ts.net:8445/api/v1/health` répond.

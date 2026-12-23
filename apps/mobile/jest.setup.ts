@@ -4,6 +4,7 @@ import { jest } from '@jest/globals';
 
 import type * as NodeCrypto from 'node:crypto';
 
+import type * as CarteSimulee from './src/test/carteSimulee';
 import type * as ServeurSimule from './src/test/serveurTempsReelSimule';
 
 jest.mock('expo-constants', () => {
@@ -67,3 +68,9 @@ jest.mock('socket.io-client', () => {
   );
   return { io: fabriqueInerte() };
 });
+
+// MapLibre (US17) : module natif absent sous Jest. Vues simples ; la caméra note ses déplacements.
+jest.mock('./src/carte/moduleNatif', () => ({ carteDisponible: jest.fn(() => true) }));
+jest.mock('@maplibre/maplibre-react-native', () =>
+  jest.requireActual<typeof CarteSimulee>('./src/test/carteSimulee'),
+);
