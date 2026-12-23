@@ -93,7 +93,7 @@ describe('messagerie du groupe', () => {
     expect(await screen.findByText('On réserve le tram 28 ?')).toBeTruthy();
     expect(api.messagesRecus).toEqual([[GROUPE, 'On réserve le tram 28 ?']]);
     const envoye = api.messages.get(GROUPE)?.[0];
-    // Heure annoncée au lecteur d'écran ; la maquette ne l'écrit pas sous mes messages.
+    expect(await screen.findByText(horodatageAffiche(envoye?.creeLe ?? ''))).toBeTruthy();
     expect(
       await screen.findByLabelText(
         `Toi, ${horodatageAffiche(envoye?.creeLe ?? '')} : On réserve le tram 28 ?`,

@@ -244,7 +244,7 @@ describe('Galerie photo', () => {
 });
 
 describe('détail d’une photo (T07.2)', () => {
-  it('affiche le pseudo de l’auteur et la date d’ajout, puis revient à la grille', async () => {
+  it('affiche le pseudo de l’auteur, le jour et l’heure d’ajout, puis revient à la grille', async () => {
     const creeLe = new Date(2025, 3, 1, 10, 30).toISOString();
     api.photosGalerie.set(GROUPE, [
       {
@@ -282,7 +282,7 @@ describe('détail d’une photo (T07.2)', () => {
     expect(screen.getByLabelText('Photo ajoutée par sam').props).toMatchObject({
       source: { uri: 'https://stockage.test/lecture-sam' },
     });
-    expect(screen.getByText('1 avr. 2025')).toBeTruthy();
+    expect(screen.getByText('1 avr. 2025 à 10:30')).toBeTruthy();
     expect(screen.getByLabelText('Photo ajoutée par sam')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Fermer la photo' }));
@@ -293,7 +293,9 @@ describe('détail d’une photo (T07.2)', () => {
     // Ma propre photo : « toi », et la date du jour.
     await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 2,/));
     expect(await screen.findByText('Ajoutée par toi')).toBeTruthy();
-    expect(screen.getByText(jourLong(aujourdhui()))).toBeTruthy();
+    expect(
+      screen.getByText(new RegExp(`^${jourLong(aujourdhui())} à \\d\\d:\\d\\d$`)),
+    ).toBeTruthy();
   });
 });
 
@@ -346,6 +348,20 @@ describe('sélection de photos (T07.3)', () => {
     // Hors du mode sélection, la photo s'ouvre de nouveau en grand.
     await fireEvent.press(screen.getByLabelText(/^Photo 2 sur 3,/));
     expect(await screen.findByText('Ajoutée par sam')).toBeTruthy();
+  });
+
+  it('désélectionne tout sans quitter le mode', async () => {
+    api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b')]);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await fireEvent.press(await screen.findByText('Sélectionner'));
+    expect(screen.queryByText('Tout désélectionner')).toBeNull();
+    await fireEvent.press(screen.getByLabelText(/^Photo 1 sur 2,/));
+    await fireEvent.press(screen.getByLabelText(/^Photo 2 sur 2,/));
+
+    await fireEvent.press(await screen.findByText('Tout désélectionner'));
+    expect(await screen.findByText('0 sélectionnée')).toBeTruthy();
+    expect(cochee('Photo 1 sur 2')).toBe(false);
+    expect(screen.getByText('Annuler')).toBeTruthy();
   });
 
   it('entre en mode sélection par un appui long, la photo déjà cochée', async () => {
@@ -571,6 +587,24 @@ describe('tri des photos (T07.7)', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Par date' }));
     await waitFor(() => {
       expect(ordreAffiche()).toEqual(['x', 'y', 'z']);
+    });
+  });
+
+  it('inverse l’ordre, puis reprend l’ordre naturel en changeant de critère', async () => {
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await screen.findByLabelText(/^Photo 1 sur 3,/);
+    await fireEvent.press(screen.getByRole('button', { name: /^Plus récentes d’abord/ }));
+    await waitFor(() => {
+      expect(ordreAffiche()).toEqual(['z', 'y', 'x']);
+    });
+    expect(screen.getByRole('button', { name: /^Plus anciennes d’abord/ })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Par auteur' }));
+    expect(await screen.findByRole('button', { name: /^Auteurs de A à Z/ })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /^Auteurs de A à Z/ }));
+    expect(await screen.findByRole('button', { name: /^Auteurs de Z à A/ })).toBeTruthy();
+    await waitFor(() => {
+      expect(api.appels()).toContain(`/groupes/${GROUPE}/photos?tri=auteur&ordre=desc`);
     });
   });
 

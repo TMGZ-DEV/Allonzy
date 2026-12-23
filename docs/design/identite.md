@@ -64,6 +64,8 @@ Exception : le vrai bouton « Continuer avec Google » suivra la charte de Googl
 - Pas de dégradé ; une ombre légère seulement sous les polaroïds et la fiche de la carte.
 - Tampon (12°), polaroïds et mots manuscrits (−6° à 5°) sont penchés, le reste est droit.
 - Icônes : traits arrondis de `composants/Icone.tsx`, jamais d'emoji.
+- Photo en grand : photo entière sur fond `encre`, auteur, jour et heure dessous ; la même depuis la galerie et la messagerie.
+- Ajouts à la maquette (#211) : poubelle ronde blanche en haut à droite d'une proposition, bouton rond fléché à droite du tri de la galerie.
 - Dessins de la maquette (tram, mer, azulejo, montagnes) : à la place des photos tant que la galerie est vide.
 
 ## Logotype et icône

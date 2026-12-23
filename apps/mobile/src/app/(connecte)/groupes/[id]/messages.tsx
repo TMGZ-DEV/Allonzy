@@ -6,6 +6,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Platform,
   TextInput,
   useWindowDimensions,
@@ -40,6 +41,7 @@ import { Bulle, type EtatEnvoi } from '../../../../messages/Bulle';
 import { CarteSondage } from '../../../../messages/CarteSondage';
 import { FormulaireSondage } from '../../../../messages/FormulaireSondage';
 import { useGroupeCourant } from '../../../../groupes/courant';
+import { PhotoEnGrand } from '../../../../photos/PhotoEnGrand';
 import { theme } from '../../../../theme';
 
 /**
@@ -94,7 +96,7 @@ interface Historique {
  * puis la zone de saisie. Un message qui n'a pas pu partir reste affiché avec « Réessayer ».
  * « Sondage » (T03.4) remplace la conversation par le formulaire de création ; les sondages s'y
  * affichent en cartes où chacun vote, et leurs résultats se mettent à jour en direct.
- * Appui long sur un de ses messages (T03.3) : confirmation, puis retrait pour tout le groupe. Afficher l'onglet remet les non lus à zéro.
+ * Toucher une photo l'ouvre en entier. Appui long sur un de ses messages (T03.3) : confirmation, puis retrait pour tout le groupe. Afficher l'onglet remet les non lus à zéro.
  */
 export default function OngletMessages() {
   const id = useGroupeCourant();
@@ -461,63 +463,91 @@ function Conversation({
         .map((attente): ElementConversation => ({ type: 'attente', attente })),
     ].reverse();
   }, [messages, enAttente]);
+  const [ouverteId, setOuverteId] = useState<string>();
+  // Retrouvée dans la conversation : elle se ferme si son message est retiré entre-temps.
+  const ouverte = messages.find((m) => m.id === ouverteId);
   return (
-    <FlatList
-      testID="conversation"
-      inverted
-      data={elements}
-      keyExtractor={(e) => (e.type === 'message' ? e.message.id : e.attente.cle)}
-      contentContainerStyle={{
-        paddingHorizontal: theme.tailles.margeEcran,
-        // Place de l'ombre et du coin penché d'une photo, en bas de la liste.
-        paddingVertical: theme.espacements.e6,
-        gap: theme.espacements.e10,
-      }}
-      keyboardShouldPersistTaps="handled"
-      onEndReached={historique.enEchec ? undefined : historique.charger}
-      onEndReachedThreshold={0.5}
-      // Liste inversée : le pied s'affiche en haut, au-dessus du plus ancien message.
-      ListFooterComponent={<DebutConversation historique={historique} />}
-      // Un vote change l'état affiché : la liste doit se redessiner.
-      extraData={vote}
-      renderItem={({ item }) =>
-        item.type === 'message' && item.message.sondage ? (
-          <CarteSondage
-            message={{ ...item.message, sondage: item.message.sondage }}
-            moiId={moiId}
-            enCours={vote?.messageId === item.message.id && vote.enCours}
-            erreur={vote?.messageId === item.message.id ? vote.erreur : undefined}
-            onVoter={(optionId) => {
-              onVoter(item.message.id, optionId);
-            }}
-            onAppuiLong={demander(item.message)}
-          />
-        ) : item.type === 'message' ? (
-          <Bulle
-            contenu={item.message.contenu}
-            photo={item.message.photo?.url ?? (item.message.contenu ? undefined : null)}
-            creeLe={item.message.creeLe}
-            auteur={item.message.auteur.pseudo}
-            moi={item.message.auteur.utilisateurId === moiId}
-            onAppuiLong={demander(item.message)}
-          />
-        ) : (
-          <Bulle
-            contenu={item.attente.contenu}
-            photo={item.attente.photo?.uri}
-            auteur=""
-            moi
-            etat={item.attente.etat}
-            onReessayer={() => {
-              onReessayer(item.attente);
-            }}
-            onRetirer={() => {
-              onRetirer(item.attente);
-            }}
-          />
-        )
-      }
-    />
+    <>
+      <FlatList
+        testID="conversation"
+        inverted
+        data={elements}
+        keyExtractor={(e) => (e.type === 'message' ? e.message.id : e.attente.cle)}
+        contentContainerStyle={{
+          paddingHorizontal: theme.tailles.margeEcran,
+          // Place de l'ombre et du coin penché d'une photo, en bas de la liste.
+          paddingVertical: theme.espacements.e6,
+          gap: theme.espacements.e10,
+        }}
+        keyboardShouldPersistTaps="handled"
+        onEndReached={historique.enEchec ? undefined : historique.charger}
+        onEndReachedThreshold={0.5}
+        // Liste inversée : le pied s'affiche en haut, au-dessus du plus ancien message.
+        ListFooterComponent={<DebutConversation historique={historique} />}
+        // Un vote change l'état affiché : la liste doit se redessiner.
+        extraData={vote}
+        renderItem={({ item }) =>
+          item.type === 'message' && item.message.sondage ? (
+            <CarteSondage
+              message={{ ...item.message, sondage: item.message.sondage }}
+              moiId={moiId}
+              enCours={vote?.messageId === item.message.id && vote.enCours}
+              erreur={vote?.messageId === item.message.id ? vote.erreur : undefined}
+              onVoter={(optionId) => {
+                onVoter(item.message.id, optionId);
+              }}
+              onAppuiLong={demander(item.message)}
+            />
+          ) : item.type === 'message' ? (
+            <Bulle
+              contenu={item.message.contenu}
+              photo={item.message.photo?.url ?? (item.message.contenu ? undefined : null)}
+              creeLe={item.message.creeLe}
+              auteur={item.message.auteur.pseudo}
+              moi={item.message.auteur.utilisateurId === moiId}
+              onAppuiLong={demander(item.message)}
+              onOuvrirPhoto={
+                item.message.photo
+                  ? () => {
+                      // Sinon le clavier resterait ouvert derrière la photo.
+                      Keyboard.dismiss();
+                      setOuverteId(item.message.id);
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <Bulle
+              contenu={item.attente.contenu}
+              photo={item.attente.photo?.uri}
+              auteur=""
+              moi
+              etat={item.attente.etat}
+              onReessayer={() => {
+                onReessayer(item.attente);
+              }}
+              onRetirer={() => {
+                onRetirer(item.attente);
+              }}
+            />
+          )
+        }
+      />
+      <PhotoEnGrand
+        photo={
+          ouverte?.photo
+            ? {
+                url: ouverte.photo.url,
+                auteur: ouverte.auteur.utilisateurId === moiId ? 'toi' : ouverte.auteur.pseudo,
+                creeLe: ouverte.creeLe,
+              }
+            : undefined
+        }
+        fermer={() => {
+          setOuverteId(undefined);
+        }}
+      />
+    </>
   );
 }
 

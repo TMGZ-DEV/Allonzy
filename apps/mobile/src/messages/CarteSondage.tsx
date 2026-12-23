@@ -24,7 +24,7 @@ const pluriel = (n: number, mot: string) => `${String(n)} ${mot}${n > 1 ? 's' : 
 /**
  * Sondage dans la conversation (T03.4) : la question, puis chaque option avec son nombre de votes
  * et une barre de proportion. Toucher une option vote pour elle, ou change son vote ; la sienne est
- * cochée. Les résultats arrivent en direct (`message:modifie`).
+ * cochée. Le total des votes ferme la carte. Les résultats arrivent en direct (`message:modifie`).
  */
 export function CarteSondage({
   message,
@@ -138,6 +138,7 @@ export function CarteSondage({
             );
           })}
         </View>
+        <Texte variante="detail">{total === 0 ? 'Aucun vote' : pluriel(total, 'vote')}</Texte>
         {erreur ? (
           <Texte variante="detail" couleur="erreur" accessibilityRole="alert">
             {erreur}

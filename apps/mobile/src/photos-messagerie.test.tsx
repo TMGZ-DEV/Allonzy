@@ -9,6 +9,7 @@ import path from 'node:path';
 
 import type * as Preparation from './galerie/preparation';
 import type { PhotoReduite } from './photos/reduction';
+import { instantComplet } from './dates';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 import { ServeurTempsReelSimule } from './test/serveurTempsReelSimule';
 
@@ -148,6 +149,15 @@ describe('photo dans la messagerie (T03.5)', () => {
     expect(await screen.findByText('Le temple')).toBeTruthy();
     expect(screen.getByTestId('photo-message').props.source).toEqual({
       uri: 'https://stockage.test/temple',
+    });
+
+    // La toucher l'ouvre en entier, avec son auteur, le jour et l'heure.
+    await fireEvent.press(screen.getByRole('button', { name: /^hugo, .* : Photo, Le temple$/ }));
+    expect(await screen.findByText('Ajoutée par hugo')).toBeTruthy();
+    expect(screen.getByText(instantComplet(message.creeLe))).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Fermer la photo' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Ajoutée par hugo')).toBeNull();
     });
   });
 
