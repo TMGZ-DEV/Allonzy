@@ -208,12 +208,13 @@ export class ServiceGalerie {
         select: { photo: { select: champsPhoto } },
       }),
     ]);
-    const versPhotos = (lues: PhotoLue[]) =>
-      Promise.all(lues.map((p) => this.versPhoto(stockage, groupeId, p)));
-    return {
-      photos: await versPhotos(photos),
-      aimees: await versPhotos(likes.map((l) => l.photo)),
-    };
+    const vues = await Promise.all(photos.map((p) => this.versPhoto(stockage, groupeId, p)));
+    // Une photo aimée déjà dans la galerie n'est pas signée une seconde fois.
+    const dejaVues = new Map(vues.map((p) => [p.id, p]));
+    const aimees = await Promise.all(
+      likes.map(({ photo }) => dejaVues.get(photo.id) ?? this.versPhoto(stockage, groupeId, photo)),
+    );
+    return { photos: vues, aimees };
   }
 
   /** Aime une photo du groupe (T07.8) ; déjà aimée, elle garde sa date et sa place. */
