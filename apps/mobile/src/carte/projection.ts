@@ -124,5 +124,11 @@ export function positionDansVue(
   hauteur: number,
 ): Pixel {
   const p = versPixel(point, zoom);
-  return { x: p.x - centre.x + largeur / 2, y: p.y - centre.y + hauteur / 2 };
+  // Le monde se répète d'est en ouest : la copie du point la plus proche du centre est la bonne.
+  const monde = tailleMonde(zoom);
+  const ecart = p.x - centre.x;
+  return {
+    x: ecart - Math.round(ecart / monde) * monde + largeur / 2,
+    y: p.y - centre.y + hauteur / 2,
+  };
 }

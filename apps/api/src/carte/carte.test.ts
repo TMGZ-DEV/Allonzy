@@ -273,6 +273,8 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
       expect(trouves.body).toEqual({
         lieux: [{ libelle: 'Temple', position, emprise: [position, position] }],
       });
+      // La même recherche, même écrite autrement, ne repart pas vers le service.
+      await demander(a.jeton, g, 'lieux', { recherche: 'temple' }).expect(200);
       expect(geocodeur.appels).toEqual(['JP:Temple']);
       const adresse = await demander(a.jeton, g, 'lieux/adresse', {
         latitude: '-35.5',
@@ -290,6 +292,25 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
       }
       await request(app).get(`/api/v1/groupes/${g}/lieux?recherche=Temple`).expect(401);
       expect(geocodeur.appels).toEqual([]);
+    });
+
+    it('limite les choix par compte, sans fermer la carte', async () => {
+      const a = await utilisateur();
+      const g = await groupe([a]);
+      const bornee = creerApplication(creerJournal({ LOG_LEVEL: 'silent' }), (api) => {
+        const service = new ServiceCarte(prisma, geocodeur);
+        const trajets = new ServiceTrajets(service, calculateur);
+        api.use(routesCarte(service, trajets, prisma, jetonsAcces, 50, 1));
+      });
+      const statut = async (suite: string) =>
+        (
+          await request(bornee)
+            .get(`/api/v1/groupes/${g}/${suite}`)
+            .set('Authorization', `Bearer ${a.jeton}`)
+        ).status;
+      expect(await statut('lieux?recherche=Temple')).toBe(200);
+      expect(await statut('lieux?recherche=Temple')).toBe(429);
+      expect(await statut('carte')).toBe(200);
     });
 
     it('refuse une recherche ou un point invalide', async () => {
@@ -313,7 +334,7 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
       const a = await utilisateur();
       const g = await groupe([a]);
       geocodeur.enPanne = true;
-      const lieux = await demander(a.jeton, g, 'lieux', { recherche: 'Temple' }).expect(503);
+      const lieux = await demander(a.jeton, g, 'lieux', { recherche: 'Panne' }).expect(503);
       expect(code(lieux)).toBe('RECHERCHE_LIEU_INDISPONIBLE');
       await demander(a.jeton, g, 'lieux/adresse', { latitude: 1, longitude: 1 }).expect(503);
     });

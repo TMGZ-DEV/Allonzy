@@ -51,6 +51,30 @@ const schemaRecherche = z.array(
     boundingbox: z.tuple([latitude, latitude, longitude, longitude]),
   }),
 );
+/** Au-delà de cette étendue, en degrés, l'emprise compte des territoires lointains. */
+const ETENDUE_MAX = 50;
+
+/**
+ * Coins à cadrer. L'emprise de la France va des Antilles à la Réunion, celle des États-Unis fait le
+ * tour du monde : leur milieu tombe en mer. On cadre alors une région autour de la position.
+ */
+function emprise({
+  lat,
+  lon,
+  boundingbox: [sud, nord, ouest, est],
+}: z.infer<typeof schemaRecherche>[number]): [Position, Position] {
+  if (nord - sud <= ETENDUE_MAX && est - ouest <= ETENDUE_MAX) {
+    return [
+      { latitude: sud, longitude: ouest },
+      { latitude: nord, longitude: est },
+    ];
+  }
+  return [
+    { latitude: Math.max(-90, lat - 8), longitude: Math.max(-180, lon - 8) },
+    { latitude: Math.min(90, lat + 8), longitude: Math.min(180, lon + 8) },
+  ];
+}
+
 /** Nominatim répond 200 avec un champ `error` quand il n'y a rien à cette position. */
 const schemaAdresse = z.union([schemaNom, z.object({ error: z.string() })]);
 
@@ -143,17 +167,11 @@ export class GeocodeurNominatim implements Geocodeur {
       },
       schemaRecherche,
     );
-    return lieux.map((l) => {
-      const [sud, nord, ouest, est] = l.boundingbox;
-      return {
-        libelle: nomCourt(l),
-        position: { latitude: l.lat, longitude: l.lon },
-        emprise: [
-          { latitude: sud, longitude: ouest },
-          { latitude: nord, longitude: est },
-        ],
-      };
-    });
+    return lieux.map((l) => ({
+      libelle: nomCourt(l),
+      position: { latitude: l.lat, longitude: l.lon },
+      emprise: emprise(l),
+    }));
   }
 
   async adresse({ latitude: lat, longitude: lon }: Position): Promise<string | null> {

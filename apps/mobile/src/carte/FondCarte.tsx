@@ -157,8 +157,10 @@ export function FondCarte({
           accessibilityRole="button"
           accessibilityLabel="Carte : touche un endroit pour poser le point"
           onPress={({ nativeEvent: { locationX, locationY } }) => {
-            const x = centre.x + locationX - largeur / 2;
-            const y = centre.y + locationY - hauteur / 2;
+            // Un lecteur d'écran active la carte sans position : le point va au centre de la vue.
+            const touche = Number.isFinite(locationX) && Number.isFinite(locationY);
+            const x = centre.x + (touche ? locationX - largeur / 2 : 0);
+            const y = centre.y + (touche ? locationY - hauteur / 2 : 0);
             onAppui(versCoordonnees({ x, y }, vue.zoom));
           }}
           style={{ position: 'absolute', left: 0, top: 0, width: largeur, height: hauteur }}

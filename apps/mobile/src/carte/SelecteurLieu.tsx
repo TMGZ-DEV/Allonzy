@@ -5,7 +5,7 @@ import {
   RECHERCHE_LIEU_MAX,
 } from '@allonzy/shared';
 import { useEffect, useState } from 'react';
-import { Keyboard, useWindowDimensions, View } from 'react-native';
+import { Keyboard, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import {
   Bouton,
@@ -57,6 +57,7 @@ export function SelecteurLieu({ groupeId, initial, onFermer, onChoisir }: Select
   const adresse = useAdresse(groupeId, nom === null ? point : null);
   const clavier = useClavierOuvert();
   const hauteurEcran = useWindowDimensions().height;
+  const hauteurCarte = Math.min(theme.tailles.hauteurCarte, Math.round(hauteurEcran * PART_CARTE));
 
   const cadrage =
     choisi?.emprise ?? (initial.position ? [initial.position] : (depart.data ?? MONDE));
@@ -67,6 +68,7 @@ export function SelecteurLieu({ groupeId, initial, onFermer, onChoisir }: Select
     const texte = recherche.trim();
     if (texte === '') return;
     Keyboard.dismiss();
+    setListeOuverte(false);
     lieux.mutate(texte, {
       onSuccess: (resultat) => {
         setListeOuverte(resultat.lieux.length > 0);
@@ -121,15 +123,18 @@ export function SelecteurLieu({ groupeId, initial, onFermer, onChoisir }: Select
       />
       {listeOuverte ? (
         <>
-          <Menu
-            entrees={trouves.map((lieu) => ({
-              libelle: lieu.libelle,
-              icone: 'epingle',
-              onPress: () => {
-                choisirResultat(lieu);
-              },
-            }))}
-          />
+          {/* La liste défile dans la place de la carte : la feuille ne dépasse pas l'écran. */}
+          <ScrollView style={{ maxHeight: hauteurCarte, flexGrow: 0 }}>
+            <Menu
+              entrees={trouves.map((lieu) => ({
+                libelle: lieu.libelle,
+                icone: 'epingle',
+                onPress: () => {
+                  choisirResultat(lieu);
+                },
+              }))}
+            />
+          </ScrollView>
           <Lien
             libelle="Revenir à la carte"
             onPress={() => {
@@ -146,11 +151,11 @@ export function SelecteurLieu({ groupeId, initial, onFermer, onChoisir }: Select
           overflow: 'hidden',
         }}
       >
-        {initial.position === null && depart.isPending ? (
+        {!choisi && initial.position === null && depart.isPending ? (
           <Chargement />
         ) : (
           <FondCarte
-            hauteur={Math.min(theme.tailles.hauteurCarte, Math.round(hauteurEcran * PART_CARTE))}
+            hauteur={hauteurCarte}
             cadrage={cadrage}
             cleCadrage={cadrage
               .map((p) => `${String(p.latitude)},${String(p.longitude)}`)

@@ -140,6 +140,25 @@ describe('GeocodeurNominatim', () => {
     });
   });
 
+  it('cadre le pays autour de sa position quand son emprise compte des territoires lointains', async () => {
+    const fetch = () =>
+      Promise.resolve(
+        reponse([
+          {
+            lat: '46.6',
+            lon: '1.9',
+            name: 'France',
+            display_name: 'France',
+            boundingbox: ['-50.2', '51.3', '-178.4', '172.3'],
+          },
+        ]),
+      );
+    const [france] = await new GeocodeurNominatim({ fetch }).chercher('France', 'FR');
+    expect(france?.libelle).toBe('France');
+    expect(france?.emprise[0]).toEqual({ latitude: 38.6, longitude: -6.1 });
+    expect(france?.emprise[1]).toEqual({ latitude: 54.6, longitude: 9.9 });
+  });
+
   it('nomme un point par son adresse, ou null quand il n’y a rien', async () => {
     const adresse = (corps: unknown) =>
       new GeocodeurNominatim({ fetch: () => Promise.resolve(reponse(corps)) }).adresse({

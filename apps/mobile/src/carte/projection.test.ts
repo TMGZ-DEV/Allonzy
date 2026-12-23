@@ -15,6 +15,13 @@ const KYOTO = { latitude: 35.0116, longitude: 135.7681 };
 const OSAKA = { latitude: 34.6937, longitude: 135.5023 };
 
 describe('projection des tuiles', () => {
+  it('place un point de l’autre côté du 180e méridien dans la copie du monde affichée', () => {
+    const centre = versPixel({ latitude: -17, longitude: 179.9 }, 8);
+    const p = positionDansVue({ latitude: -17, longitude: -179.9 }, centre, 8, 320, 320);
+    expect(p.x).toBeGreaterThan(160);
+    expect(p.x).toBeLessThan(320);
+  });
+
   it('retrouve la position d’un pixel, même après un tour du monde ou hors de la carte', () => {
     for (const point of [KYOTO, { latitude: -33.8568, longitude: -151.2153 }]) {
       const { x, y } = versPixel(point, 16);

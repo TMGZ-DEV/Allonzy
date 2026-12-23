@@ -112,6 +112,25 @@ describe('Choix d’un lieu sur la carte', () => {
     });
   });
 
+  it('pose le point au centre quand un lecteur d’écran active la carte', async () => {
+    api.lieux.set('Hakone', [HAKONE]);
+    api.adressePoint = 'Centre';
+    await renderRouter(routes, { initialUrl: '/nouvelle-proposition/groupe-1' });
+    await fireEvent.changeText(await screen.findByLabelText('Titre'), 'Onsen');
+    await fireEvent.changeText(screen.getByLabelText('Lieu (facultatif)'), 'Hakone');
+    await ouvrirSelecteur();
+    // Sans position reçue ; fireEvent remplacerait des coordonnées absentes par zéro.
+    await toucher(Number.NaN, Number.NaN);
+    expect(await screen.findByDisplayValue('Centre')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Utiliser ce lieu' }));
+    await fireEvent.press(screen.getByText('Proposer l’activité'));
+    await waitFor(() => {
+      const { latitude, longitude } = api.propositionsRecues[0]?.[1].position ?? {};
+      expect(latitude).toBeCloseTo(35.23, 1);
+      expect(longitude).toBeCloseTo(139.05, 1);
+    });
+  });
+
   it('demande un nom quand le point touché n’a pas d’adresse', async () => {
     await renderRouter(routes, { initialUrl: '/nouvelle-activite/groupe-1' });
     await ouvrirSelecteur();

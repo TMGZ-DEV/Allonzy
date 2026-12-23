@@ -2,6 +2,7 @@ import type {
   AdressePoint,
   CarteGroupe,
   ElementSansPosition,
+  LieuTrouve,
   ListeLieux,
   PointCarte,
   Position,
@@ -22,6 +23,8 @@ export const NOUVEAUX_LIEUX_PAR_REQUETE = 5;
 /** Un lieu introuvable est retenté après ce délai (la base d'OpenStreetMap s'enrichit). */
 export const DELAI_NOUVEL_ESSAI_MS = 7 * 24 * 60 * 60 * 1000;
 const LONGUEUR_CLE_MAX = 300;
+/** Recherches de lieux gardées en mémoire, les plus anciennes oubliées d'abord. */
+const RECHERCHES_GARDEES = 500;
 
 /** Clé du cache : code pays et lieu sans différence de casse ni d'espaces (« JP:temple kinkaku-ji »). */
 export function cleLieu(paysCode: string, lieu: string): string {
@@ -50,6 +53,9 @@ type Resolutions = Map<string, Position | null>;
 export class ServiceCarte {
   /** Recherches en cours par clé : deux lectures simultanées ne cherchent pas deux fois le même lieu. */
   private readonly enCours = new Map<string, Promise<Position | null>>();
+
+  /** Dernières recherches (US21), sans lien vers un membre : Nominatim demande de ne pas les répéter. */
+  private readonly recherches = new Map<string, LieuTrouve[]>();
 
   constructor(
     private readonly prisma: PrismaClient,
@@ -160,16 +166,22 @@ export class ServiceCarte {
     });
   }
 
-  /**
-   * Lieux du pays du groupe qui correspondent à la recherche (US21). Rien n'est mis en cache ici :
-   * une recherche ne part qu'à la demande du membre, et l'app garde ses réponses.
-   */
+  /** Lieux du pays du groupe qui correspondent à la recherche (US21). */
   async chercherLieux(groupeId: string, recherche: string): Promise<ListeLieux> {
     const groupe = await this.prisma.groupe.findUniqueOrThrow({
       where: { id: groupeId },
       select: { paysCode: true },
     });
-    return { lieux: await siDisponible(this.geocodeur.chercher(recherche, groupe.paysCode)) };
+    const cle = cleLieu(groupe.paysCode, recherche);
+    const gardes = this.recherches.get(cle);
+    if (gardes) return { lieux: gardes };
+    const lieux = await siDisponible(this.geocodeur.chercher(recherche, groupe.paysCode));
+    this.recherches.set(cle, lieux);
+    if (this.recherches.size > RECHERCHES_GARDEES) {
+      const [plusAncienne] = this.recherches.keys();
+      if (plusAncienne !== undefined) this.recherches.delete(plusAncienne);
+    }
+    return { lieux };
   }
 
   /** Adresse du point touché sur la carte (US21) ; null si aucune n'est connue. */

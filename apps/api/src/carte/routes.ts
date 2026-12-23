@@ -17,10 +17,13 @@ import type { ServiceTrajets } from './trajets';
 
 /**
  * Lectures de la carte par quart d'heure, par IP et aussi par compte : chacune peut interroger le
- * géocodage (deux lectures, carte et trajets, par ouverture de l'écran ; une par recherche ou point touché) ; large pour un usage
+ * géocodage (deux lectures, carte et trajets, par ouverture de l'écran) ; large pour un usage
  * normal, freine un script qui épuiserait notre part de Nominatim et d'OSRM.
  */
 export const LECTURES_CARTE_PAR_IP = 120;
+
+/** Recherches de lieux et points touchés par quart d'heure et par compte (US21) : la file de Nominatim est commune à tous. */
+export const CHOIX_LIEU_PAR_COMPTE = 60;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
 
@@ -41,18 +44,22 @@ export function routesCarte(
   prisma: PrismaClient,
   jetonsAcces: JetonsAcces,
   lecturesParIp = LECTURES_CARTE_PAR_IP,
+  choixParCompte = CHOIX_LIEU_PAR_COMPTE,
 ): Router {
   const routes = Router();
-  // Carte et trajets partagent les plafonds : un trajet peut aussi déclencher le géocodage.
-  const lectures = [
+  const acces = (parIp: number, parCompte: number) => [
     exigerAuthentification(jetonsAcces),
-    limiteur(QUINZE_MINUTES, lecturesParIp),
-    // Même plafond par compte : plusieurs comptes derrière une IP, ou une IP qui change, restent bornés.
-    limiteur(QUINZE_MINUTES, lecturesParIp, {
+    limiteur(QUINZE_MINUTES, parIp),
+    // Aussi par compte : plusieurs comptes derrière une IP, ou une IP qui change, restent bornés.
+    limiteur(QUINZE_MINUTES, parCompte, {
       keyGenerator: (_req, res) => `compte:${utilisateurId(res)}`,
     }),
     exigerMembre(prisma),
   ];
+  // Carte et trajets partagent les plafonds : un trajet peut aussi déclencher le géocodage.
+  const lectures = acces(lecturesParIp, lecturesParIp);
+  // Compteurs à part : choisir des lieux n'empêche pas d'ouvrir la carte, ni l'inverse.
+  const choix = acces(lecturesParIp, choixParCompte);
   routes.get('/groupes/:groupeId/carte', ...lectures, async (req, res) => {
     entrees(req, { params });
     res.json(await service.carte(membreCourant(res).groupeId));
@@ -63,11 +70,11 @@ export function routesCarte(
     res.json(await trajets.trajets(membreCourant(res).groupeId));
   });
   // Choix d'un lieu sur la carte (US21) : recherche, puis adresse d'un point touché.
-  routes.get('/groupes/:groupeId/lieux', ...lectures, async (req, res) => {
+  routes.get('/groupes/:groupeId/lieux', ...choix, async (req, res) => {
     const { requete } = entrees(req, { params, requete: schemaRechercheLieux });
     res.json(await service.chercherLieux(membreCourant(res).groupeId, requete.recherche));
   });
-  routes.get('/groupes/:groupeId/lieux/adresse', ...lectures, async (req, res) => {
+  routes.get('/groupes/:groupeId/lieux/adresse', ...choix, async (req, res) => {
     const { requete } = entrees(req, { params, requete: requetePoint });
     res.json(await service.adresse(requete));
   });
