@@ -18,9 +18,10 @@ function sources(dossier: string): string[] {
 }
 
 // Limite assumée : couleurs nommées, opacités et props comme size={24} ne sont pas détectées.
+// `minzoom` et `maxzoom` sont des niveaux de zoom du style de la carte, pas des tailles.
 const couleurEnDur = /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i;
 const tailleEnDur =
-  /\b(fontSize|lineHeight|padding\w*|margin\w*|border\w*(Radius|Width)|width|height|min\w*|max\w*|gap|top|bottom|left|right)\s*:\s*[1-9]/;
+  /\b(fontSize|lineHeight|padding\w*|margin\w*|border\w*(Radius|Width)|width|height|(min|max)(?!zoom)\w*|gap|top|bottom|left|right)\s*:\s*[1-9]/;
 
 describe('Valeurs en dur', () => {
   it('les écrans et composants prennent couleurs et tailles dans le thème', () => {
