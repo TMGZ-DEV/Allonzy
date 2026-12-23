@@ -1,3 +1,5 @@
+Remplacée pour Android par [App de développement](2026-12-23-app-de-developpement.md)
+
 Décidé par l'agent (pilote auto) ; à valider par Tomicho (critère du ticket #116)
 
 # Installer l'app sur les téléphones de l'équipe (#116)
