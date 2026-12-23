@@ -693,14 +693,58 @@ describe('photos aimées (T07.8)', () => {
   });
 
   it('revient en arrière et le dit quand l’envoi échoue', async () => {
-    api.aimeEnPanne = true;
     await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
     await fireEvent.press(await screen.findByLabelText(/^Photo 2 sur 3,/));
+    // La relecture échoue aussi : seul le retour en arrière remet le bon état.
+    api.aimeEnPanne = 'relecture';
     await fireEvent.press(coeur('Aimer la photo'));
     expect(await screen.findByText('Une erreur est survenue.')).toBeTruthy();
     expect(coeur('Aimer la photo')).toBeTruthy();
     await fermer();
     expect(screen.queryByText('Coups de cœur')).toBeNull();
+  });
+
+  it('garde l’état du serveur quand des appuis rapprochés échouent, même photo fermée', async () => {
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await fireEvent.press(await screen.findByLabelText(/^Photo 1 sur 3,/));
+    api.aimeEnPanne = 'relecture';
+    // Réponses retenues : les appuis se chevauchent.
+    const vraiFetch = api.fetch.getMockImplementation();
+    const retenues: (() => void)[] = [];
+    api.fetch.mockImplementation(async (...args) => {
+      if ((args[0] as string).endsWith('/aime')) {
+        await new Promise<void>((resoudre) => retenues.push(resoudre));
+      }
+      if (!vraiFetch) throw new Error('API simulée absente.');
+      return vraiFetch(...args);
+    });
+    const repondre = async (rang: number) => {
+      await waitFor(() => {
+        expect(retenues).toHaveLength(rang);
+      });
+      await act(() => {
+        retenues[rang - 1]?.();
+      });
+    };
+
+    await fireEvent.press(coeur('Aimer la photo'));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Ne plus aimer la photo' }));
+    expect(await screen.findByRole('button', { name: 'Aimer la photo' })).toBeTruthy();
+    await fermer();
+    // Une autre photo, aimée pendant que la première attend.
+    await fireEvent.press(screen.getByLabelText(/^Photo 2 sur 3,/));
+    await fireEvent.press(coeur('Aimer la photo'));
+    expect(await screen.findByRole('button', { name: 'Ne plus aimer la photo' })).toBeTruthy();
+    await fermer();
+    expect(rangee()).toEqual(['b']);
+
+    await repondre(1);
+    await repondre(2);
+    await repondre(3);
+    expect(await screen.findByText('Une erreur est survenue.')).toBeTruthy();
+    await waitFor(() => {
+      expect(rangee()).toEqual([]);
+    });
   });
 
   it('coche une photo aimée aux deux endroits et ne la compte qu’une fois', async () => {

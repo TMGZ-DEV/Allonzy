@@ -212,7 +212,10 @@ export class ServiceGalerie {
     // Une photo aimée déjà dans la galerie n'est pas signée une seconde fois.
     const dejaVues = new Map(vues.map((p) => [p.id, p]));
     const aimees = await Promise.all(
-      likes.map(({ photo }) => dejaVues.get(photo.id) ?? this.versPhoto(stockage, groupeId, photo)),
+      likes.map(
+        async ({ photo }) =>
+          dejaVues.get(photo.id) ?? (await this.versPhoto(stockage, groupeId, photo)),
+      ),
     );
     return { photos: vues, aimees };
   }

@@ -235,10 +235,13 @@ function Photos({
   children?: ReactNode;
 }) {
   const moiId = useMoi().data?.id;
-  const { mutate: aimer, isError, error, reset } = useAimerPhoto(groupeId);
+  const { mutate: aimer, variables: appui, error, reset } = useAimerPhoto(groupeId);
   const [ouverteId, setOuverteId] = useState<string>();
   // Retrouvée par identifiant : la photo suit les rafraîchissements (nouvelle URL de lecture).
-  const ouverte = [...photos, ...aimees].find((p) => p.id === ouverteId);
+  // Photo ancienne, connue par les seuls favoris : elle reste ouverte quand on retire son « j'aime ».
+  const ouverte = [...photos, ...aimees, ...(appui ? [appui.photo] : [])].find(
+    (p) => p.id === ouverteId,
+  );
   const idsAimees = new Set(aimees.map((p) => p.id));
   const aimee = ouverte !== undefined && idsAimees.has(ouverte.id);
   const auteur = (p: PhotoGalerie) => (p.auteur.utilisateurId === moiId ? 'toi' : p.auteur.pseudo);
@@ -271,6 +274,11 @@ function Photos({
 
   return (
     <>
+      {error && !ouverte ? (
+        <Texte variante="detail" couleur="erreur" accessibilityRole="alert">
+          {error.message}
+        </Texte>
+      ) : null}
       {aimees.length > 0 ? (
         <View style={{ gap: theme.espacements.e8 }}>
           <Texte variante="titreSection" accessibilityRole="header">
@@ -301,14 +309,15 @@ function Photos({
         photo={ouverte ? { ...ouverte, auteur: auteur(ouverte) } : undefined}
         fermer={() => {
           setOuverteId(undefined);
-          reset();
+          // Échec déjà lu ici ; s'il arrive après la fermeture, la galerie le montre.
+          if (error) reset();
         }}
         aime={{
           aimee,
           basculer: () => {
             if (ouverte) aimer({ photo: ouverte, aimee: !aimee });
           },
-          erreur: isError ? error.message : undefined,
+          erreur: appui?.photo.id === ouverteId ? error?.message : undefined,
         }}
       />
     </>

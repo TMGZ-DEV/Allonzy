@@ -170,8 +170,11 @@ export interface ApiSimulee {
   photosGalerie: Map<string, PhotoGalerie[]>;
   /** Identifiants des photos aimées de chaque groupe, la dernière aimée en premier (T07.8). */
   photosAimees: Map<string, string[]>;
-  /** « J'aime » en panne : PUT et DELETE …/aime répondent 500, sans rien changer. */
-  aimeEnPanne: boolean;
+  /**
+   * « J'aime » en panne : PUT et DELETE …/aime répondent 500, sans rien changer (`true`) ;
+   * `'relecture'` : la relecture de la galerie échoue aussi.
+   */
+  aimeEnPanne: boolean | 'relecture';
   /** Fichiers déposés sur les URL présignées du stockage : type et taille. */
   depotsPhotos: { url: string; type: string; taille: number }[];
   /** Corps reçus par POST /groupes/:groupeId/photos (validation d'une photo et de sa miniature). */
@@ -246,7 +249,7 @@ export function simulerApi(): ApiSimulee {
     refusCocheElement: undefined as ApiSimulee['refusCocheElement'],
     refusAjoutPhoto: undefined as ApiSimulee['refusAjoutPhoto'],
     adressePoint: null as string | null,
-    aimeEnPanne: false,
+    aimeEnPanne: false as ApiSimulee['aimeEnPanne'],
     refusSuppressionPhotos: undefined as ApiSimulee['refusSuppressionPhotos'],
   };
   const photosGalerie: ApiSimulee['photosGalerie'] = new Map();
@@ -945,6 +948,9 @@ export function simulerApi(): ApiSimulee {
           }
           const existantes = photosGalerie.get(groupeId) ?? [];
           if ((init?.method ?? 'GET') === 'GET') {
+            if (etat.aimeEnPanne === 'relecture') {
+              return Promise.resolve(erreur(500, 'ERREUR_INTERNE', 'Une erreur est survenue.'));
+            }
             // Tri (T07.7) : `existantes` est rangée de la plus récente à la plus ancienne.
             // Par auteur, comme l'API : les photos d'un auteur restent les plus récentes d'abord.
             const parametres = new URLSearchParams(chaineRequete);
