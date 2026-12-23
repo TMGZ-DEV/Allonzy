@@ -1,4 +1,9 @@
-import { schemaIdentifiant } from '@allonzy/shared';
+import {
+  schemaIdentifiant,
+  schemaLatitude,
+  schemaLongitude,
+  schemaRechercheLieux,
+} from '@allonzy/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -12,14 +17,24 @@ import type { ServiceTrajets } from './trajets';
 
 /**
  * Lectures de la carte par quart d'heure, par IP et aussi par compte : chacune peut interroger le
- * géocodage (deux lectures, carte et trajets, par ouverture de l'écran) ; large pour un usage
+ * géocodage (deux lectures, carte et trajets, par ouverture de l'écran ; une par recherche ou point touché) ; large pour un usage
  * normal, freine un script qui épuiserait notre part de Nominatim et d'OSRM.
  */
 export const LECTURES_CARTE_PAR_IP = 120;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
 
-/** Carte des activités (T10.1) et trajets (T10.2) d'un groupe, réservés à ses membres actifs (montée à la racine de l'API). */
+/** Degrés reçus en texte dans l'adresse ; un texte vide est refusé, pas lu comme zéro. */
+const degres = z
+  .string()
+  .regex(/^-?\d{1,3}(\.\d{1,15})?$/, 'Degrés décimaux attendus')
+  .transform(Number);
+const requetePoint = z.strictObject({
+  latitude: degres.pipe(schemaLatitude),
+  longitude: degres.pipe(schemaLongitude),
+});
+
+/** Carte des activités (T10.1), trajets (T10.2) et choix d'un lieu (US21) d'un groupe, réservés à ses membres actifs (montée à la racine de l'API). */
 export function routesCarte(
   service: ServiceCarte,
   trajets: ServiceTrajets,
@@ -46,6 +61,15 @@ export function routesCarte(
   routes.get('/groupes/:groupeId/trajets', ...lectures, async (req, res) => {
     entrees(req, { params });
     res.json(await trajets.trajets(membreCourant(res).groupeId));
+  });
+  // Choix d'un lieu sur la carte (US21) : recherche, puis adresse d'un point touché.
+  routes.get('/groupes/:groupeId/lieux', ...lectures, async (req, res) => {
+    const { requete } = entrees(req, { params, requete: schemaRechercheLieux });
+    res.json(await service.chercherLieux(membreCourant(res).groupeId, requete.recherche));
+  });
+  routes.get('/groupes/:groupeId/lieux/adresse', ...lectures, async (req, res) => {
+    const { requete } = entrees(req, { params, requete: requetePoint });
+    res.json(await service.adresse(requete));
   });
   return routes;
 }

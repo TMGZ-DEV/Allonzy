@@ -11,10 +11,10 @@ import {
   Ecran,
   EnTetePage,
   EtatVide,
-  Icone,
   Segments,
   Texte,
 } from '../../../../composants';
+import { LienLieu } from '../../../../carte/LienLieu';
 import { horodatageAffiche, jourCalendrier } from '../../../../dates';
 import {
   EtatRequete,
@@ -177,8 +177,9 @@ function LigneActivite({ groupeId, activite: a }: { groupeId: string; activite: 
       </Texte>
       <View style={{ flex: 1, paddingVertical: theme.espacements.e4 }}>
         <Texte variante="corpsFort">{a.titre}</Texte>
+        {a.lieu ? <LienLieu groupeId={groupeId} lieu={a.lieu} position={a.position} /> : null}
         <Texte variante="detail" couleur="texteSecondaire">
-          {`${a.lieu ?? 'Lieu à préciser'} · par ${auteur}`}
+          {a.lieu ? `Par ${auteur}` : `Lieu à préciser · par ${auteur}`}
         </Texte>
         {a.description ? (
           <Texte variante="detail" couleur="texteSecondaire">
@@ -255,14 +256,7 @@ function CarteProposition({
           />
         ) : null}
       </View>
-      {p.lieu ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.espacements.e4 }}>
-          <Icone nom="epingle" taille="petite" trait={2.5} />
-          <Texte variante="detailFort" style={{ flexShrink: 1 }}>
-            {p.lieu}
-          </Texte>
-        </View>
-      ) : null}
+      {p.lieu ? <LienLieu groupeId={groupeId} lieu={p.lieu} position={p.position} /> : null}
       {p.description ? <Texte variante="resume">{p.description}</Texte> : null}
       <View
         style={{

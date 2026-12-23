@@ -47,6 +47,7 @@ describe('Propositions d’activité', () => {
         titre: 'Onsen',
         description: 'Bain chaud après la rando',
         lieu: 'Hakone',
+        position: null,
         auteur: { utilisateurId: SAM, pseudo: 'sam' },
         creeLe: '2026-04-13T16:02:00.000Z',
         peutSupprimer: false,
@@ -70,6 +71,7 @@ describe('Propositions d’activité', () => {
         titre: 'Onsen',
         description: null,
         lieu: null,
+        position: null,
         auteur: { utilisateurId: ID_MOI, pseudo: 'lea' },
         creeLe: '2026-04-13T16:02:00.000Z',
         peutSupprimer: true,
@@ -94,7 +96,7 @@ describe('Propositions d’activité', () => {
     expect(await screen.findByText('Karaoké')).toBeTruthy();
     expect(screen.getByText(/^Proposée par Toi · \d\d:\d\d$/)).toBeTruthy();
     expect(api.propositionsRecues).toEqual([
-      ['groupe-1', { titre: 'Karaoké', description: null, lieu: null }],
+      ['groupe-1', { titre: 'Karaoké', description: null, lieu: null, position: null }],
     ]);
   });
 
@@ -114,7 +116,7 @@ describe('Propositions d’activité', () => {
     await fireEvent.press(screen.getByText('Proposer l’activité'));
     await waitFor(() => {
       expect(api.propositionsRecues).toEqual([
-        ['groupe-1', { titre: 'Temple', description: 'Le matin', lieu: 'Kyoto' }],
+        ['groupe-1', { titre: 'Temple', description: 'Le matin', lieu: 'Kyoto', position: null }],
       ]);
     });
   });

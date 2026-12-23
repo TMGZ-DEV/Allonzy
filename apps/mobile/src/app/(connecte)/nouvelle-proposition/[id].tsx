@@ -7,5 +7,5 @@ import { FormulaireProposition } from '../../../propositions/FormulairePropositi
 export default function NouvelleProposition() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { mutateAsync: creerProposition } = useCreerProposition(id);
-  return <FormulaireProposition envoyer={creerProposition} />;
+  return <FormulaireProposition groupeId={id} envoyer={creerProposition} />;
 }

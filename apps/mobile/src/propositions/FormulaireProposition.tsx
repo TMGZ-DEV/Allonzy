@@ -1,7 +1,6 @@
 import {
   type CreationProposition,
   DESCRIPTION_PROPOSITION_MAX,
-  LIEU_PROPOSITION_MAX,
   schemaCreationProposition,
   TITRE_PROPOSITION_MAX,
 } from '@allonzy/shared';
@@ -9,11 +8,13 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { ErreurClientApi } from '../api';
+import { ChampLieu, type LieuSaisi } from '../carte/ChampLieu';
 import { Bouton, ChampSaisie, Ecran, EnTeteFormulaire, Texte } from '../composants';
 
 type Erreurs = Partial<Record<keyof CreationProposition | 'general', string>>;
 
 export interface FormulairePropositionProps {
+  groupeId: string;
   /** Envoie la proposition validée à l'API ; une erreur levée s'affiche sous le formulaire. */
   envoyer: (proposition: CreationProposition) => Promise<unknown>;
 }
@@ -22,16 +23,16 @@ export interface FormulairePropositionProps {
  * Formulaire d'une proposition d'activité (T05.1) : titre obligatoire, lieu et description
  * facultatifs. Revient à l'écran précédent une fois enregistrée.
  */
-export function FormulaireProposition({ envoyer }: FormulairePropositionProps) {
+export function FormulaireProposition({ groupeId, envoyer }: FormulairePropositionProps) {
   const router = useRouter();
   const [titre, setTitre] = useState('');
-  const [lieu, setLieu] = useState('');
+  const [lieuSaisi, setLieuSaisi] = useState<LieuSaisi>({ lieu: '', position: null });
   const [description, setDescription] = useState('');
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [envoi, setEnvoi] = useState(false);
 
   async function valider() {
-    const resultat = schemaCreationProposition.safeParse({ titre, lieu, description });
+    const resultat = schemaCreationProposition.safeParse({ titre, ...lieuSaisi, description });
     if (!resultat.success) {
       const parChamp: Erreurs = {};
       for (const probleme of resultat.error.issues) {
@@ -72,12 +73,11 @@ export function FormulaireProposition({ envoyer }: FormulairePropositionProps) {
         erreur={erreurs.titre}
         maxLength={TITRE_PROPOSITION_MAX}
       />
-      <ChampSaisie
-        libelle="Lieu (facultatif)"
-        value={lieu}
-        onChangeText={setLieu}
-        erreur={erreurs.lieu}
-        maxLength={LIEU_PROPOSITION_MAX}
+      <ChampLieu
+        groupeId={groupeId}
+        valeur={lieuSaisi}
+        onChange={setLieuSaisi}
+        erreur={erreurs.lieu ?? erreurs.position}
       />
       <ChampSaisie
         libelle="Description (facultative)"

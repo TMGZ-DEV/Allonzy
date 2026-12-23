@@ -2,7 +2,7 @@
 // avec un géocodeur simulé : aucune requête vers Nominatim.
 import { randomUUID } from 'node:crypto';
 
-import type { CarteGroupe, TrajetsGroupe } from '@allonzy/shared';
+import type { CarteGroupe, LieuTrouve, TrajetsGroupe } from '@allonzy/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -48,6 +48,20 @@ class GeocodeurSimule implements Geocodeur {
     if (this.delaiMs > 0) await new Promise((resoudre) => setTimeout(resoudre, this.delaiMs));
     if (this.enPanne) throw new ErreurGeocodage('panne simulée');
     return this.positions.get(lieu) ?? null;
+  }
+
+  chercher(recherche: string, paysCode: string): Promise<LieuTrouve[]> {
+    this.appels.push(`${paysCode}:${recherche}`);
+    if (this.enPanne) return Promise.reject(new ErreurGeocodage('panne simulée'));
+    const position = this.positions.get(recherche);
+    return Promise.resolve(
+      position ? [{ libelle: recherche, position, emprise: [position, position] }] : [],
+    );
+  }
+
+  adresse({ latitude, longitude }: Position): Promise<string | null> {
+    if (this.enPanne) return Promise.reject(new ErreurGeocodage('panne simulée'));
+    return Promise.resolve(`${String(latitude)} ; ${String(longitude)}`);
   }
 }
 
@@ -229,6 +243,80 @@ describe.skipIf(!url)('carte des activités d’un groupe (allonzy_test)', () =>
     ]);
     // Le pays du groupe oriente la recherche.
     expect(geocodeur.appels).toContain(`JP:${lieu('Kinkaku-ji')}`);
+  });
+
+  it('place le point choisi sur la carte sans chercher le lieu', async () => {
+    const a = await utilisateur();
+    const g = await groupe([a]);
+    const point = { latitude: 35.1, longitude: 135.2 };
+    await activite(g, a.id, 'Bain', { lieu: lieu('Chez Paul'), ...point });
+    await proposition(g, a.id, 'Repas', { lieu: lieu('Chez Paul'), ...point, longitude: 0 });
+    const resultat = await carte(a.jeton, g);
+    expect(resultat.points).toMatchObject([point, { ...point, longitude: 0 }]);
+    expect(resultat.points[0]).not.toHaveProperty('choisie');
+    expect(geocodeur.appels).toEqual([]);
+  });
+
+  describe('choix d’un lieu (US21)', () => {
+    const demander = (jeton: string, groupeId: string, suite: string, requete: object) =>
+      request(app)
+        .get(`/api/v1/groupes/${groupeId}/${suite}`)
+        .query(requete)
+        .set('Authorization', `Bearer ${jeton}`);
+
+    it('cherche dans le pays du groupe, et donne l’adresse d’un point', async () => {
+      const a = await utilisateur();
+      const g = await groupe([a]);
+      const position = { latitude: 35.0394, longitude: 135.7292 };
+      geocodeur.positions.set('Temple', position);
+      const trouves = await demander(a.jeton, g, 'lieux', { recherche: ' Temple ' }).expect(200);
+      expect(trouves.body).toEqual({
+        lieux: [{ libelle: 'Temple', position, emprise: [position, position] }],
+      });
+      expect(geocodeur.appels).toEqual(['JP:Temple']);
+      const adresse = await demander(a.jeton, g, 'lieux/adresse', {
+        latitude: '-35.5',
+        longitude: '0',
+      }).expect(200);
+      expect(adresse.body).toEqual({ libelle: '-35.5 ; 0' });
+    });
+
+    it('est réservé aux membres actifs', async () => {
+      const [a, parti, autre] = [await utilisateur(), await utilisateur(), await utilisateur()];
+      const g = await groupe([a], [parti]);
+      for (const { jeton } of [parti, autre]) {
+        await demander(jeton, g, 'lieux', { recherche: 'Temple' }).expect(403);
+        await demander(jeton, g, 'lieux/adresse', { latitude: 1, longitude: 1 }).expect(403);
+      }
+      await request(app).get(`/api/v1/groupes/${g}/lieux?recherche=Temple`).expect(401);
+      expect(geocodeur.appels).toEqual([]);
+    });
+
+    it('refuse une recherche ou un point invalide', async () => {
+      const a = await utilisateur();
+      const g = await groupe([a]);
+      for (const requete of [{}, { recherche: ' ' }, { recherche: 'a'.repeat(121) }]) {
+        await demander(a.jeton, g, 'lieux', requete).expect(400);
+      }
+      for (const requete of [
+        { latitude: '1' },
+        { latitude: '', longitude: '1' },
+        { latitude: '91', longitude: '1' },
+        { latitude: '1', longitude: '181' },
+        { latitude: '1e1', longitude: '1' },
+      ]) {
+        await demander(a.jeton, g, 'lieux/adresse', requete).expect(400);
+      }
+    });
+
+    it('dit que la recherche ne répond pas quand le service est en panne', async () => {
+      const a = await utilisateur();
+      const g = await groupe([a]);
+      geocodeur.enPanne = true;
+      const lieux = await demander(a.jeton, g, 'lieux', { recherche: 'Temple' }).expect(503);
+      expect(code(lieux)).toBe('RECHERCHE_LIEU_INDISPONIBLE');
+      await demander(a.jeton, g, 'lieux/adresse', { latitude: 1, longitude: 1 }).expect(503);
+    });
   });
 
   it('garde chaque lieu en cache : un même lieu, même écrit autrement, n’est cherché qu’une fois', async () => {

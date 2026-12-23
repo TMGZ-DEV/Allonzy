@@ -17,7 +17,7 @@ export function Menu({ entrees }: { entrees: readonly EntreeMenu[] }) {
     <View style={{ backgroundColor: theme.couleurs.sable, borderRadius: theme.rayons.liste }}>
       {entrees.map(({ libelle, onPress, icone = 'suite', chargement = false }, i) => (
         <Pressable
-          key={libelle}
+          key={`${String(i)}-${libelle}`}
           accessibilityRole="button"
           accessibilityLabel={libelle}
           accessibilityState={{ busy: chargement }}
@@ -35,7 +35,9 @@ export function Menu({ entrees }: { entrees: readonly EntreeMenu[] }) {
             opacity: pressed ? theme.opacites.appui : 1,
           })}
         >
-          <Texte variante="corpsMoyen">{libelle}</Texte>
+          <Texte variante="corpsMoyen" style={{ flexShrink: 1 }}>
+            {libelle}
+          </Texte>
           {chargement ? (
             <ActivityIndicator color={theme.couleurs.encre} />
           ) : (

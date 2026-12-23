@@ -1,3 +1,5 @@
+import type { Position } from '@allonzy/shared';
+
 /**
  * Clés de requête de l'app, rangées par ressource : invalider un préfixe (ex. `cles.groupes.tous`)
  * rafraîchit toutes les requêtes qui en dépendent. Toute nouvelle requête ajoute sa clé ici.
@@ -7,6 +9,14 @@ export const cles = {
   moi: ['moi'] as const,
   /** Liste personnelle de l'utilisateur connecté (T06.4), la même depuis chaque groupe. */
   listePersonnelle: ['listePersonnelle'] as const,
+  /** Lieux cherchés et adresses de points (US21) : hors des groupes, jamais relus par le temps réel. */
+  lieux: {
+    recherche: (idGroupe: string, texte: string) => ['lieux', idGroupe, texte] as const,
+    cadrage: (idGroupe: string, textes: readonly string[]) =>
+      ['lieux', idGroupe, 'cadrage', ...textes] as const,
+    adresse: (idGroupe: string, position: Position | null) =>
+      ['lieux', idGroupe, 'adresse', position?.latitude, position?.longitude] as const,
+  },
   groupes: {
     tous: ['groupes'] as const,
     /** « Mes groupes » : à invalider après la création, l'arrivée ou le départ d'un groupe. */

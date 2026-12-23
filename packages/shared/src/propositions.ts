@@ -1,6 +1,7 @@
 // Propositions d'activité d'un groupe (T05.1, T05.2) : contrat entre l'API et l'application mobile.
 import { z } from 'zod';
 
+import { type Position, positionAvecLieu, positionFacultative } from './carte';
 import { sansCaractereNul } from './formats';
 
 export const TITRE_PROPOSITION_MAX = 80;
@@ -18,16 +19,20 @@ const texteFacultatif = (max: number) =>
     .transform((texte) => (texte === '' ? null : (texte ?? null)));
 
 /** Corps de POST /groupes/:groupeId/propositions : titre obligatoire, description et lieu facultatifs. */
-export const schemaCreationProposition = z.strictObject({
-  titre: z
-    .string('Donne un titre à la proposition')
-    .trim()
-    .min(1, 'Donne un titre à la proposition')
-    .max(TITRE_PROPOSITION_MAX, `${String(TITRE_PROPOSITION_MAX)} caractères au plus`)
-    .refine(sansCaractereNul, 'Caractère non autorisé'),
-  description: texteFacultatif(DESCRIPTION_PROPOSITION_MAX),
-  lieu: texteFacultatif(LIEU_PROPOSITION_MAX),
-});
+export const schemaCreationProposition = z
+  .strictObject({
+    titre: z
+      .string('Donne un titre à la proposition')
+      .trim()
+      .min(1, 'Donne un titre à la proposition')
+      .max(TITRE_PROPOSITION_MAX, `${String(TITRE_PROPOSITION_MAX)} caractères au plus`)
+      .refine(sansCaractereNul, 'Caractère non autorisé'),
+    description: texteFacultatif(DESCRIPTION_PROPOSITION_MAX),
+    lieu: texteFacultatif(LIEU_PROPOSITION_MAX),
+    /** Point choisi sur la carte (US21) ; il exige un lieu. */
+    position: positionFacultative,
+  })
+  .refine(...positionAvecLieu);
 export type CreationProposition = z.input<typeof schemaCreationProposition>;
 
 /** Proposition d'activité vue par un membre du groupe. `creeLe` : instant UTC ISO 8601. */
@@ -36,6 +41,8 @@ export interface Proposition {
   titre: string;
   description: string | null;
   lieu: string | null;
+  /** Point exact choisi sur la carte ; null : lieu tapé à la main ou absent. */
+  position: Position | null;
   /** Auteur ; compte supprimé : son pseudo devient « Ancien membre ». */
   auteur: { utilisateurId: string; pseudo: string };
   creeLe: string;

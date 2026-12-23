@@ -1,13 +1,18 @@
 import type {
+  AdressePoint,
   CarteGroupe,
   ElementSansPosition,
+  ListeLieux,
   PointCarte,
+  Position,
   RaisonSansPosition,
   SourceCarte,
 } from '@allonzy/shared';
 
 import type { PrismaClient } from '../base';
-import { ErreurGeocodage, type Geocodeur, type Position } from './geocodeur';
+import { ErreurApi } from '../erreurs';
+import { ErreurGeocodage, type Geocodeur } from './geocodeur';
+import { versPosition } from './position';
 
 /**
  * Lieux nouveaux géocodés au plus par requête : à une requête par seconde (Nominatim), la carte
@@ -91,39 +96,60 @@ export class ServiceCarte {
       this.prisma.activiteCalendrier.findMany({
         where: { groupeId },
         orderBy: [{ date: 'asc' }, { heure: 'asc' }, { creeLe: 'asc' }, { id: 'asc' }],
-        select: { id: true, titre: true, date: true, heure: true, lieu: true, description: true },
+        select: {
+          id: true,
+          titre: true,
+          date: true,
+          heure: true,
+          lieu: true,
+          latitude: true,
+          longitude: true,
+          description: true,
+        },
       }),
       avecPropositions
         ? this.prisma.propositionActivite.findMany({
             where: { groupeId },
             orderBy: [{ creeLe: 'desc' }, { id: 'desc' }],
-            select: { id: true, titre: true, lieu: true, description: true },
+            select: {
+              id: true,
+              titre: true,
+              lieu: true,
+              latitude: true,
+              longitude: true,
+              description: true,
+            },
           })
         : [],
     ]);
-    const elements: Element[] = [
-      ...activites.map((a) => ({
+    const elements: (Element & { choisie: Position | null })[] = [
+      ...activites.map(({ latitude, longitude, ...a }) => ({
         source: 'activite' as const,
         ...a,
+        choisie: versPosition({ latitude, longitude }),
         date: a.date.toISOString().slice(0, 10),
       })),
-      ...propositions.map((p) => ({
+      ...propositions.map(({ latitude, longitude, ...p }) => ({
         source: 'proposition' as const,
         ...p,
+        choisie: versPosition({ latitude, longitude }),
         date: null,
         heure: null,
       })),
     ];
 
     const cles = new Map<string, string>();
-    for (const { lieu } of elements) {
+    for (const { lieu, choisie } of elements) {
+      // Point choisi sur la carte (US21) : rien à chercher.
+      if (choisie) continue;
       // Premier texte rencontré pour une clé : c'est lui qui est cherché.
       const cle = lieu === null ? null : cleLieu(groupe.paysCode, lieu);
       if (cle !== null && lieu !== null && !cles.has(cle)) cles.set(cle, lieu);
     }
     const resolutions = await this.resoudre(cles, groupe.paysCode);
 
-    return elements.map((e) => {
+    return elements.map(({ choisie, ...e }) => {
+      if (e.lieu !== null && choisie) return { ...e, position: choisie, raison: null };
       const resolution = e.lieu === null ? null : resolutions.get(cleLieu(groupe.paysCode, e.lieu));
       if (e.lieu !== null && resolution) return { ...e, position: resolution, raison: null };
       return {
@@ -132,6 +158,23 @@ export class ServiceCarte {
         raison: e.lieu === null ? 'sans-lieu' : resolution === null ? 'introuvable' : 'en-attente',
       };
     });
+  }
+
+  /**
+   * Lieux du pays du groupe qui correspondent à la recherche (US21). Rien n'est mis en cache ici :
+   * une recherche ne part qu'à la demande du membre, et l'app garde ses réponses.
+   */
+  async chercherLieux(groupeId: string, recherche: string): Promise<ListeLieux> {
+    const groupe = await this.prisma.groupe.findUniqueOrThrow({
+      where: { id: groupeId },
+      select: { paysCode: true },
+    });
+    return { lieux: await siDisponible(this.geocodeur.chercher(recherche, groupe.paysCode)) };
+  }
+
+  /** Adresse du point touché sur la carte (US21) ; null si aucune n'est connue. */
+  async adresse(position: Position): Promise<AdressePoint> {
+    return { libelle: await siDisponible(this.geocodeur.adresse(position)) };
   }
 
   /** Lit le cache, puis géocode quelques lieux inconnus ; s'arrête à la première panne du service. */
@@ -186,5 +229,19 @@ export class ServiceCarte {
     });
     this.enCours.set(cle, recherche);
     return recherche;
+  }
+}
+
+/** Une panne du géocodage devient une erreur 503 au message lisible. */
+async function siDisponible<T>(demande: Promise<T>): Promise<T> {
+  try {
+    return await demande;
+  } catch (err) {
+    if (!(err instanceof ErreurGeocodage)) throw err;
+    throw new ErreurApi(
+      503,
+      'RECHERCHE_LIEU_INDISPONIBLE',
+      'La recherche de lieux ne répond pas. Réessaie dans un instant.',
+    );
   }
 }

@@ -97,4 +97,63 @@ describe('GeocodeurNominatim', () => {
     expect(refus.every((r) => r.reason instanceof ErreurGeocodage)).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(tours);
   });
+
+  it('cherche plusieurs lieux, avec un nom court et une emprise', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(
+        reponse([
+          {
+            lat: '48.8611',
+            lon: '2.3380',
+            name: 'Musée du Louvre',
+            display_name: 'Musée du Louvre, 99, Rue de Rivoli, Paris, France',
+            address: { house_number: '99', road: 'Rue de Rivoli', city: 'Paris' },
+            boundingbox: ['48.85', '48.87', '2.32', '2.35'],
+          },
+          {
+            lat: '48.85',
+            lon: '2.35',
+            name: 'Paris',
+            display_name: 'Paris, Île-de-France, France métropolitaine, France',
+            address: { city: 'Paris' },
+            boundingbox: ['48.81', '48.90', '2.22', '2.47'],
+          },
+        ]),
+      ),
+    );
+    const lieux = await new GeocodeurNominatim({ fetch }).chercher('Louvre', 'FR');
+    expect(lieux).toEqual([
+      {
+        libelle: 'Musée du Louvre, 99 Rue de Rivoli, Paris',
+        position: { latitude: 48.8611, longitude: 2.338 },
+        emprise: [
+          { latitude: 48.85, longitude: 2.32 },
+          { latitude: 48.87, longitude: 2.35 },
+        ],
+      },
+      expect.objectContaining({ libelle: 'Paris, Île-de-France, France métropolitaine' }),
+    ]);
+    expect(Object.fromEntries((fetch.mock.calls[0]?.[0] as URL).searchParams)).toMatchObject({
+      q: 'Louvre',
+      countrycodes: 'fr',
+      limit: '5',
+    });
+  });
+
+  it('nomme un point par son adresse, ou null quand il n’y a rien', async () => {
+    const adresse = (corps: unknown) =>
+      new GeocodeurNominatim({ fetch: () => Promise.resolve(reponse(corps)) }).adresse({
+        latitude: 1,
+        longitude: 2,
+      });
+    await expect(
+      adresse({
+        name: 'Rue Oberkampf',
+        display_name: 'Rue Oberkampf, Paris, France',
+        address: { road: 'Rue Oberkampf', city: 'Paris' },
+      }),
+    ).resolves.toBe('Rue Oberkampf, Paris');
+    await expect(adresse({ error: 'Unable to geocode' })).resolves.toBeNull();
+    await expect(adresse({ inattendu: true })).rejects.toBeInstanceOf(ErreurGeocodage);
+  });
 });
