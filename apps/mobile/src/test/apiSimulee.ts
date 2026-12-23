@@ -15,6 +15,7 @@ import {
   type PhotoGalerie,
   type AjoutPhotoGalerie,
   type Groupe,
+  type LieuTrouve,
   type MembreGroupe,
   type Message,
   type MotGroupe,
@@ -139,6 +140,12 @@ export interface ApiSimulee {
   activites: Map<string, Activite[]>;
   /** Corps reçus par POST /groupes/:id/activites : [groupeId, corps]. */
   activitesRecues: [string, CreationActivite][];
+  /** Lieux trouvés pour chaque texte cherché (US21) ; absent : aucun. */
+  lieux: Map<string, LieuTrouve[]>;
+  /** Recherches reçues par GET /groupes/:id/lieux, dans l'ordre. */
+  recherchesLieux: string[];
+  /** Adresse rendue pour tout point touché (US21). */
+  adressePoint: string | null;
   /** Carte de chaque groupe (T10.1) ; absente : carte vide. */
   cartes: Map<string, CarteGroupe>;
   /** Trajets de chaque groupe (T10.2) ; absents : aucun trajet. */
@@ -234,6 +241,7 @@ export function simulerApi(): ApiSimulee {
     refusRetraitElement: undefined as ApiSimulee['refusRetraitElement'],
     refusCocheElement: undefined as ApiSimulee['refusCocheElement'],
     refusAjoutPhoto: undefined as ApiSimulee['refusAjoutPhoto'],
+    adressePoint: null as string | null,
     refusSuppressionPhotos: undefined as ApiSimulee['refusSuppressionPhotos'],
   };
   const photosGalerie: ApiSimulee['photosGalerie'] = new Map();
@@ -263,6 +271,8 @@ export function simulerApi(): ApiSimulee {
   const propositionsRecues: ApiSimulee['propositionsRecues'] = [];
   const activites: ApiSimulee['activites'] = new Map();
   const activitesRecues: ApiSimulee['activitesRecues'] = [];
+  const lieux: ApiSimulee['lieux'] = new Map();
+  const recherchesLieux: string[] = [];
   const cartes: ApiSimulee['cartes'] = new Map();
   const trajets: ApiSimulee['trajets'] = new Map();
   const disponibilites: ApiSimulee['disponibilites'] = new Map();
@@ -989,6 +999,7 @@ export function simulerApi(): ApiSimulee {
             date: recu.date,
             heure: recu.heure,
             lieu: recu.lieu ?? null,
+            position: recu.position ?? null,
             description: recu.description ?? null,
             auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
             creeLe: new Date().toISOString(),
@@ -1000,6 +1011,14 @@ export function simulerApi(): ApiSimulee {
           );
           activites.set(groupeId, triees);
           return Promise.resolve(reponse(201, creee));
+        }
+        if (/^\/groupes\/[^/]+\/lieux$/.test(chemin)) {
+          const recherche = new URLSearchParams(chaineRequete).get('recherche') ?? '';
+          recherchesLieux.push(recherche);
+          return Promise.resolve(reponse(200, { lieux: lieux.get(recherche) ?? [] }));
+        }
+        if (/^\/groupes\/[^/]+\/lieux\/adresse$/.test(chemin)) {
+          return Promise.resolve(reponse(200, { libelle: etat.adressePoint }));
         }
         const demandeCarte = /^\/groupes\/([^/]+)\/carte$/.exec(chemin);
         if (demandeCarte && (init?.method ?? 'GET') === 'GET') {
@@ -1119,6 +1138,7 @@ export function simulerApi(): ApiSimulee {
             date: recu.date,
             heure: recu.heure,
             lieu: recu.lieu ?? null,
+            position: recu.position ?? null,
             description: recu.description ?? null,
           };
           activites.set(
@@ -1174,6 +1194,7 @@ export function simulerApi(): ApiSimulee {
             titre: recu.titre,
             description: recu.description ?? null,
             lieu: recu.lieu ?? null,
+            position: recu.position ?? null,
             auteur: { utilisateurId: ID_MOI, pseudo: etat.profil?.pseudo ?? 'lea' },
             creeLe: new Date().toISOString(),
             peutSupprimer: true,
@@ -1464,6 +1485,14 @@ export function simulerApi(): ApiSimulee {
     propositionsRecues,
     activites,
     activitesRecues,
+    lieux,
+    recherchesLieux,
+    get adressePoint() {
+      return etat.adressePoint;
+    },
+    set adressePoint(valeur) {
+      etat.adressePoint = valeur;
+    },
     cartes,
     trajets,
     disponibilites,

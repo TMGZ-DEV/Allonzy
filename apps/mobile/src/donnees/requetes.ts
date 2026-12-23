@@ -16,6 +16,8 @@ import {
   MINIATURE_TAILLE_MAX,
   PHOTO_TAILLE_MAX,
   type ListeCommune,
+  nomPays,
+  type Position,
   type ListePersonnelle,
   ordonnerElements,
   type ListeMessages,
@@ -35,6 +37,7 @@ import {
 import {
   type InfiniteData,
   type QueryClient,
+  skipToken,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -512,6 +515,63 @@ export function useTrajets(groupeId: string) {
   return useQuery({
     queryKey: cles.groupes.trajets(groupeId),
     queryFn: () => api.trajets(groupeId),
+  });
+}
+
+/** Recherche de lieux gardée en mémoire : la même ne repart pas vers OpenStreetMap. */
+function useRechercheLieux(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  return (texte: string) =>
+    client.query({
+      queryKey: cles.lieux.recherche(groupeId, texte),
+      queryFn: () => api.chercherLieux(groupeId, texte),
+      staleTime: Infinity,
+      retry: false,
+    });
+}
+
+/** Recherche de lieux lancée par l'utilisateur (US21). */
+export function useChercherLieux(groupeId: string) {
+  const rechercher = useRechercheLieux(groupeId);
+  return useMutation({ mutationFn: rechercher });
+}
+
+/**
+ * Où ouvrir la carte pour choisir un lieu (US21) : sur le lieu déjà saisi, sinon sur la ville du
+ * groupe, sinon sur son pays ; null si rien n'est trouvé.
+ */
+export function useCadrageLieu(groupeId: string, lieu: string, actif: boolean) {
+  const rechercher = useRechercheLieux(groupeId);
+  const groupes = useMesGroupes();
+  const groupe = groupes.data?.find((g) => g.id === groupeId);
+  const textes = [lieu.trim(), groupe?.ville, groupe && nomPays(groupe.paysCode)].filter(
+    (texte): texte is string => Boolean(texte),
+  );
+  return useQuery({
+    queryKey: cles.lieux.cadrage(groupeId, textes),
+    queryFn: async () => {
+      for (const texte of textes) {
+        const [premier] = (await rechercher(texte)).lieux;
+        if (premier) return premier.emprise;
+      }
+      return null;
+    },
+    enabled: actif && !groupes.isPending,
+    staleTime: Infinity,
+    // Une panne n'empêche pas de choisir : la carte s'ouvre sur le monde, sans faire attendre.
+    retry: false,
+  });
+}
+
+/** Adresse d'un point touché sur la carte (US21) ; null : rien à chercher. */
+export function useAdresse(groupeId: string, position: Position | null) {
+  const { client: api } = useSession();
+  return useQuery({
+    queryKey: cles.lieux.adresse(groupeId, position),
+    queryFn: position ? () => api.adresse(groupeId, position) : skipToken,
+    staleTime: Infinity,
+    retry: false,
   });
 }
 

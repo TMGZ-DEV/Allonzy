@@ -2,6 +2,7 @@ import type { ListePropositions, Proposition, schemaCreationProposition } from '
 import type { z } from 'zod';
 
 import type { PrismaClient } from '../base';
+import { versColonnes, versPosition } from '../carte/position';
 import type { Lecteur } from '../depenses/service';
 import { ErreurApi } from '../erreurs';
 
@@ -14,6 +15,8 @@ const SELECTION = {
   titre: true,
   description: true,
   lieu: true,
+  latitude: true,
+  longitude: true,
   creeLe: true,
   auteur: { select: { id: true, pseudo: true } },
 } as const;
@@ -23,6 +26,8 @@ interface PropositionLue {
   titre: string;
   description: string | null;
   lieu: string | null;
+  latitude: number | null;
+  longitude: number | null;
   creeLe: Date;
   auteur: { id: string; pseudo: string };
 }
@@ -38,6 +43,7 @@ function versProposition(p: PropositionLue, lecteur: Lecteur): Proposition {
     titre: p.titre,
     description: p.description,
     lieu: p.lieu,
+    position: versPosition(p),
     auteur: { utilisateurId: p.auteur.id, pseudo: p.auteur.pseudo },
     creeLe: p.creeLe.toISOString(),
     peutSupprimer: peutSupprimer(p.auteur.id, lecteur),
@@ -51,10 +57,17 @@ export class ServicePropositions {
   async creer(
     groupeId: string,
     auteur: Lecteur,
-    { titre, description, lieu }: PropositionValide,
+    { titre, description, lieu, position }: PropositionValide,
   ): Promise<Proposition> {
     const proposition = await this.prisma.propositionActivite.create({
-      data: { groupeId, auteurId: auteur.utilisateurId, titre, description, lieu },
+      data: {
+        groupeId,
+        auteurId: auteur.utilisateurId,
+        titre,
+        description,
+        lieu,
+        ...versColonnes(position),
+      },
       select: SELECTION,
     });
     return versProposition(proposition, auteur);

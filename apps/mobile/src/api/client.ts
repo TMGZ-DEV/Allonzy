@@ -27,6 +27,9 @@ import type {
   AjoutPhotoGalerie,
   PhotoGalerie,
   ListeMessages,
+  AdressePoint,
+  ListeLieux,
+  Position,
   ListePropositions,
   Message,
   Proposition,
@@ -542,6 +545,23 @@ export class ClientApi {
     return this.requete<TrajetsGroupe>(`/groupes/${encodeURIComponent(groupeId)}/trajets`, {
       authentifie: true,
     });
+  }
+
+  /** Lieux du pays du groupe qui correspondent à la recherche (US21). Réservé aux membres. */
+  chercherLieux(groupeId: string, recherche: string): Promise<ListeLieux> {
+    return this.requete<ListeLieux>(
+      `/groupes/${encodeURIComponent(groupeId)}/lieux?recherche=${encodeURIComponent(recherche)}`,
+      { authentifie: true },
+    );
+  }
+
+  /** Adresse d'un point de la carte (US21). Réservé aux membres. */
+  adresse(groupeId: string, { latitude, longitude }: Position): Promise<AdressePoint> {
+    // toFixed : jamais de notation « 1e-7 », que l'API refuse.
+    return this.requete<AdressePoint>(
+      `/groupes/${encodeURIComponent(groupeId)}/lieux/adresse?latitude=${latitude.toFixed(6)}&longitude=${longitude.toFixed(6)}`,
+      { authentifie: true },
+    );
   }
 
   /** Activités du calendrier commun, dans l'ordre chronologique. Réservé aux membres. */

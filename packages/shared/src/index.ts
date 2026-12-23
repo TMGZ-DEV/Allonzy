@@ -155,6 +155,16 @@ export {
   TITRE_ACTIVITE_MAX,
 } from './calendrier';
 export {
+  type AdressePoint,
+  type LieuTrouve,
+  type ListeLieux,
+  type Position,
+  RECHERCHE_LIEU_MAX,
+  schemaLatitude,
+  schemaLongitude,
+  schemaRechercheLieux,
+} from './carte';
+export {
   type CarteGroupe,
   type ElementSansPosition,
   type PointCarte,

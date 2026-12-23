@@ -44,6 +44,19 @@ export function versPixel({ latitude, longitude }: Coordonnees, zoom: number): P
   };
 }
 
+/** Position GPS d'un pixel du monde, arrondie à environ 10 cm : l'inverse de `versPixel`. */
+export function versCoordonnees({ x, y }: Pixel, zoom: number): Coordonnees {
+  const monde = tailleMonde(zoom);
+  // Le monde se répète d'est en ouest ; en hauteur, il s'arrête aux pôles.
+  const part = (((x / monde) % 1) + 1) % 1;
+  const n = Math.PI * (1 - 2 * Math.min(1, Math.max(0, y / monde)));
+  const arrondi = (degres: number) => Math.round(degres * 1e6) / 1e6;
+  return {
+    latitude: arrondi((Math.atan(Math.sinh(n)) * 180) / Math.PI),
+    longitude: arrondi(part * 360 - 180),
+  };
+}
+
 /** Centre et zoom qui montrent tous les points dans une vue de `largeur` × `hauteur`, avec une marge. */
 export function cadrer(
   points: readonly Coordonnees[],
@@ -111,5 +124,11 @@ export function positionDansVue(
   hauteur: number,
 ): Pixel {
   const p = versPixel(point, zoom);
-  return { x: p.x - centre.x + largeur / 2, y: p.y - centre.y + hauteur / 2 };
+  // Le monde se répète d'est en ouest : la copie du point la plus proche du centre est la bonne.
+  const monde = tailleMonde(zoom);
+  const ecart = p.x - centre.x;
+  return {
+    x: ecart - Math.round(ecart / monde) * monde + largeur / 2,
+    y: p.y - centre.y + hauteur / 2,
+  };
 }

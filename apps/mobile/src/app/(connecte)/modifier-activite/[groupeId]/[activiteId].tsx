@@ -33,6 +33,7 @@ export default function ModifierActivite() {
   }
   return (
     <FormulaireActivite
+      groupeId={groupeId}
       titreEcran="Modifier l’activité"
       libelleBouton="Enregistrer les modifications"
       initiale={activite}

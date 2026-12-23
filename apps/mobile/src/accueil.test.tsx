@@ -50,6 +50,7 @@ const activite = (id: string, date: string, heure: string, titre: string) => ({
   date,
   heure,
   lieu: null,
+  position: null,
   description: null,
   auteur: { utilisateurId: SAM, pseudo: 'sam' },
   creeLe: '2026-12-01T10:00:00.000Z',

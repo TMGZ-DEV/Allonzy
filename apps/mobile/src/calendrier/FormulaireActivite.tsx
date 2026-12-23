@@ -1,7 +1,7 @@
 import {
   type CreationActivite,
   DESCRIPTION_ACTIVITE_MAX,
-  LIEU_ACTIVITE_MAX,
+  type Position,
   schemaCreationActivite,
   TITRE_ACTIVITE_MAX,
 } from '@allonzy/shared';
@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ErreurClientApi } from '../api';
+import { ChampLieu, type LieuSaisi } from '../carte/ChampLieu';
 import { Bouton, ChampSaisie, Ecran, EnTeteFormulaire, Texte } from '../composants';
 import { DATE_SAISIE_MAX, jourLong, versHeure, versJour } from '../dates';
 import { theme } from '../theme';
@@ -29,10 +30,12 @@ export interface ActiviteInitiale {
   date?: string;
   heure?: string;
   lieu: string | null;
+  position: Position | null;
   description: string | null;
 }
 
 export interface FormulaireActiviteProps {
+  groupeId: string;
   /** Envoie l'activité validée à l'API ; une erreur levée s'affiche sous le formulaire. */
   envoyer: (activite: CreationActivite) => Promise<unknown>;
   /** Proposition reprise ou activité modifiée : champs préremplis, modifiables. */
@@ -49,6 +52,7 @@ export interface FormulaireActiviteProps {
  * modification (T08.3). Revient à l'écran précédent une fois enregistrée.
  */
 export function FormulaireActivite({
+  groupeId,
   envoyer,
   initiale,
   titreEcran = 'Nouvelle activité',
@@ -58,7 +62,10 @@ export function FormulaireActivite({
   const [titre, setTitre] = useState(initiale?.titre ?? '');
   const [date, setDate] = useState(initiale?.date ? jourLong(initiale.date) : '');
   const [heure, setHeure] = useState(initiale?.heure ?? '');
-  const [lieu, setLieu] = useState(initiale?.lieu ?? '');
+  const [lieuSaisi, setLieuSaisi] = useState<LieuSaisi>({
+    lieu: initiale?.lieu ?? '',
+    position: initiale?.position ?? null,
+  });
   const [description, setDescription] = useState(initiale?.description ?? '');
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [envoi, setEnvoi] = useState(false);
@@ -68,7 +75,7 @@ export function FormulaireActivite({
       titre,
       date: versJour(date) ?? '',
       heure: versHeure(heure) ?? '',
-      lieu,
+      ...lieuSaisi,
       description,
     });
     if (!resultat.success) {
@@ -137,12 +144,11 @@ export function FormulaireActivite({
           style={{ flex: 1 }}
         />
       </View>
-      <ChampSaisie
-        libelle="Lieu (facultatif)"
-        value={lieu}
-        onChangeText={setLieu}
-        erreur={erreurs.lieu}
-        maxLength={LIEU_ACTIVITE_MAX}
+      <ChampLieu
+        groupeId={groupeId}
+        valeur={lieuSaisi}
+        onChange={setLieuSaisi}
+        erreur={erreurs.lieu ?? erreurs.position}
       />
       <ChampSaisie
         libelle="Description (facultative)"

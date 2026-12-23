@@ -15,7 +15,7 @@ export interface SectionPolitique {
  * Changer le texte : changer aussi `version` et `misAJourLe`.
  */
 export const POLITIQUE_CONFIDENTIALITE = {
-  version: 8,
+  version: 9,
   misAJourLe: '2026-12-23',
   sections: [
     {
@@ -28,7 +28,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Les données que nous gardons',
       paragraphes: [
         'Ton compte : ton adresse e-mail, ton mot de passe (seulement sous forme chiffrée irréversible) ou l’identifiant de ton compte Google ou Apple, ton pseudo, et si tu les donnes ton prénom, ta bio et tes centres d’intérêts.',
-        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité, les photos que tu ajoutes aux galeries et ta liste personnelle, que tu es seul à voir.',
+        'Tes voyages : les groupes que tu as créés ou rejoints, tes dépenses et tes parts, tes messages, tes propositions d’activité et les lieux que tu choisis sur la carte, les photos que tu ajoutes aux galeries et ta liste personnelle, que tu es seul à voir.',
         'Technique : des sessions de connexion (jetons à durée limitée), l’identifiant de notification de ton téléphone si tu acceptes les notifications (retiré à la déconnexion et à la suppression du compte) et des journaux d’erreurs sans contenu personnel, pour corriger les plantages.',
       ],
     },
@@ -49,7 +49,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       titre: 'Où',
       paragraphes: [
         'Sur nos serveurs, dans l’Union européenne. Les e-mails passent par un service d’envoi et les rapports de plantage par un service de suivi d’erreurs, eux aussi hébergés dans l’Union européenne.',
-        'Pour la carte des activités, le texte des lieux est envoyé, sans ton nom ni ton e-mail, au service de recherche d’adresses d’OpenStreetMap (fondation britannique), la position des lieux des activités du calendrier est envoyée, sans ton nom ni ton e-mail, au service d’itinéraires d’OpenStreetMap Allemagne (FOSSGIS e.V.) pour estimer les trajets, et ton téléphone télécharge les fonds de carte chez OpenStreetMap, qui voit alors son adresse IP.',
+        'Pour la carte des activités et le choix d’un lieu, le texte des lieux, tes recherches et les points que tu touches sur la carte sont envoyés, sans ton nom ni ton e-mail, au service de recherche d’adresses d’OpenStreetMap (fondation britannique), la position des lieux des activités du calendrier est envoyée, sans ton nom ni ton e-mail, au service d’itinéraires d’OpenStreetMap Allemagne (FOSSGIS e.V.) pour estimer les trajets, et ton téléphone télécharge les fonds de carte chez OpenStreetMap, qui voit alors son adresse IP. Si tu ouvres un lieu dans Google Maps ou Waze, son adresse ou sa position leur est transmise.',
         'Si tu acceptes les notifications, l’identifiant de notification de ton téléphone, un identifiant technique du groupe et le texte affiché (nom du groupe et, pour une dépense qui te concerne, son titre, son montant et ta part) passent par le service Expo puis par Apple ou Google, qui peuvent les traiter hors de l’Union européenne. Le contenu des messages n’y figure jamais. Tu peux couper les notifications groupe par groupe, ou toutes dans les réglages du téléphone.',
       ],
     },
@@ -143,6 +143,9 @@ export interface ExportDonnees {
     titre: string;
     description: string | null;
     lieu: string | null;
+    /** Point choisi sur la carte (US21). */
+    latitude: number | null;
+    longitude: number | null;
     creeLe: string;
   }[];
   /** Les activités que j'ai ajoutées aux calendriers (T08.1). */
@@ -153,6 +156,9 @@ export interface ExportDonnees {
     date: string;
     heure: string;
     lieu: string | null;
+    /** Point choisi sur la carte (US21). */
+    latitude: number | null;
+    longitude: number | null;
     description: string | null;
     creeLe: string;
   }[];

@@ -2,6 +2,7 @@ import type { Activite, ListeActivites, schemaCreationActivite } from '@allonzy/
 import type { z } from 'zod';
 
 import type { PrismaClient } from '../base';
+import { versColonnes, versPosition } from '../carte/position';
 import type { Lecteur } from '../depenses/service';
 import { ErreurApi } from '../erreurs';
 
@@ -15,6 +16,8 @@ const SELECTION = {
   date: true,
   heure: true,
   lieu: true,
+  latitude: true,
+  longitude: true,
   description: true,
   creeLe: true,
   auteur: { select: { id: true, pseudo: true } },
@@ -26,6 +29,8 @@ interface ActiviteLue {
   date: Date;
   heure: string;
   lieu: string | null;
+  latitude: number | null;
+  longitude: number | null;
   description: string | null;
   creeLe: Date;
   auteur: { id: string; pseudo: string };
@@ -44,6 +49,7 @@ function versActivite(a: ActiviteLue, lecteur: Lecteur): Activite {
     date: a.date.toISOString().slice(0, 10),
     heure: a.heure,
     lieu: a.lieu,
+    position: versPosition(a),
     description: a.description,
     auteur: { utilisateurId: a.auteur.id, pseudo: a.auteur.pseudo },
     creeLe: a.creeLe.toISOString(),
@@ -59,7 +65,7 @@ export class ServiceCalendrier {
   async creer(
     groupeId: string,
     lecteur: Lecteur,
-    { titre, date, heure, lieu, description }: ActiviteValide,
+    { titre, date, heure, lieu, position, description }: ActiviteValide,
   ): Promise<Activite> {
     const activite = await this.prisma.activiteCalendrier.create({
       data: {
@@ -69,6 +75,7 @@ export class ServiceCalendrier {
         date: new Date(`${date}T00:00:00Z`),
         heure,
         lieu,
+        ...versColonnes(position),
         description,
       },
       select: SELECTION,
@@ -88,14 +95,14 @@ export class ServiceCalendrier {
   }
 
   /**
-   * Remplace titre, jour, heure, lieu et description (T08.3) ; l'auteur et la date de création
+   * Remplace titre, jour, heure, lieu (avec son point) et description (T08.3) ; l'auteur et la date de création
    * restent. 404 si l'activité n'est pas dans le groupe, 403 si le lecteur ne peut pas la modifier.
    */
   async modifier(
     groupeId: string,
     activiteId: string,
     lecteur: Lecteur,
-    { titre, date, heure, lieu, description }: ActiviteValide,
+    { titre, date, heure, lieu, position, description }: ActiviteValide,
   ): Promise<Activite> {
     const auteurId = await this.auteur(groupeId, activiteId);
     if (!peutGerer(auteurId, lecteur)) {
@@ -113,7 +120,14 @@ export class ServiceCalendrier {
         groupeId,
         ...(lecteur.admin ? {} : { auteurId: lecteur.utilisateurId }),
       },
-      data: { titre, date: new Date(`${date}T00:00:00Z`), heure, lieu, description },
+      data: {
+        titre,
+        date: new Date(`${date}T00:00:00Z`),
+        heure,
+        lieu,
+        ...versColonnes(position),
+        description,
+      },
     });
     const modifiee =
       count === 0

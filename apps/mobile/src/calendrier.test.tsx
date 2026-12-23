@@ -52,6 +52,7 @@ describe('Calendrier commun', () => {
       date,
       heure,
       lieu: id === 'a-1' ? 'Mitaka' : null,
+      position: null,
       description: id === 'a-1' ? 'Billets à prendre avant' : null,
       auteur: { utilisateurId: SAM, pseudo: 'sam' },
       creeLe: '2026-12-01T10:00:00.000Z',
@@ -69,7 +70,7 @@ describe('Calendrier commun', () => {
     expect(screen.getByText('Izakaya')).toBeTruthy();
     expect(screen.getByText('19:30')).toBeTruthy();
     expect(screen.getByText('Train pour Kyoto')).toBeTruthy();
-    expect(screen.getByText('Mitaka · par sam')).toBeTruthy();
+    expect(screen.getByText('Mitaka')).toBeTruthy();
     expect(screen.getByText('Billets à prendre avant')).toBeTruthy();
     expect(screen.getAllByText('sam. 3 avr.')).toHaveLength(1);
     expect(screen.getByText('dim. 4 avr.')).toBeTruthy();
@@ -89,11 +90,18 @@ describe('Calendrier commun', () => {
     expect(await screen.findByText('Onsen')).toBeTruthy();
     expect(screen.getByText('17:00')).toBeTruthy();
     expect(screen.getByText('lun. 5 avr.')).toBeTruthy();
-    expect(screen.getByText('Hakone · par Toi')).toBeTruthy();
+    expect(screen.getByText('Hakone')).toBeTruthy();
     expect(api.activitesRecues).toEqual([
       [
         'groupe-1',
-        { titre: 'Onsen', date: '2027-04-05', heure: '17:00', lieu: 'Hakone', description: null },
+        {
+          titre: 'Onsen',
+          date: '2027-04-05',
+          heure: '17:00',
+          lieu: 'Hakone',
+          position: null,
+          description: null,
+        },
       ],
     ]);
   });
@@ -126,6 +134,7 @@ describe('Calendrier commun', () => {
         titre: 'Randonnée',
         description: 'Départ tôt',
         lieu: 'Mont Takao',
+        position: null,
         auteur: { utilisateurId: SAM, pseudo: 'sam' },
         creeLe: '2026-12-01T10:00:00.000Z',
         peutSupprimer: false,
@@ -147,6 +156,7 @@ describe('Calendrier commun', () => {
             date: '2027-04-06',
             heure: '07:30',
             lieu: 'Mont Takao',
+            position: null,
             description: 'Départ tôt',
           },
         ],
@@ -171,6 +181,7 @@ describe('Calendrier commun', () => {
       date: '2027-04-03',
       heure: '10:00',
       lieu: null,
+      position: null,
       description: null,
       auteur: { utilisateurId: SAM, pseudo: 'sam' },
       creeLe: '2026-12-01T10:00:00.000Z',
@@ -235,6 +246,7 @@ describe('Calendrier commun', () => {
       date: '2027-04-03',
       heure: '10:00',
       lieu: 'Mitaka',
+      position: null,
       description: 'Billets achetés',
       auteur: { utilisateurId: SAM, pseudo: 'sam' },
       creeLe: '2026-12-01T10:00:00.000Z',
@@ -261,7 +273,7 @@ describe('Calendrier commun', () => {
       expect(await screen.findByText('Musée national')).toBeTruthy();
       expect(screen.getByText('15:30')).toBeTruthy();
       expect(screen.getByText('dim. 4 avr.')).toBeTruthy();
-      expect(screen.getByText('Ueno · par sam')).toBeTruthy();
+      expect(screen.getByText('Ueno')).toBeTruthy();
       expect(screen.queryByText('Musée Ghibli')).toBeNull();
       expect(api.activitesModifiees).toEqual([
         [
@@ -272,6 +284,7 @@ describe('Calendrier commun', () => {
             date: '2027-04-04',
             heure: '15:30',
             lieu: 'Ueno',
+            position: null,
             description: 'Billets achetés',
           },
         ],

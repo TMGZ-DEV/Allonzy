@@ -26,5 +26,5 @@ export default function NouvelleActivite() {
   const reprise = propositionId
     ? propositions.data?.propositions.find((p) => p.id === propositionId)
     : undefined;
-  return <FormulaireActivite envoyer={creerActivite} initiale={reprise} />;
+  return <FormulaireActivite groupeId={id} envoyer={creerActivite} initiale={reprise} />;
 }

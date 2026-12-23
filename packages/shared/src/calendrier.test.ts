@@ -9,7 +9,7 @@ describe('schemaCreationActivite', () => {
   it('exige le titre, le jour et l’heure ; lieu et description sont facultatifs', () => {
     expect(lire({ ...base, titre: '  Musée  ' })).toEqual({
       success: true,
-      data: { ...base, lieu: null, description: null },
+      data: { ...base, lieu: null, position: null, description: null },
     });
     for (const champ of ['titre', 'date', 'heure'] as const) {
       const { [champ]: _retire, ...reste } = base;

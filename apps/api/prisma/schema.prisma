@@ -338,6 +338,9 @@ model PropositionActivite {
   titre       String   @db.VarChar(80)
   description String?  @db.VarChar(1000)
   lieu        String?  @db.VarChar(120)
+  /// Point choisi sur la carte (US21) : les deux colonnes ou aucune ; null, le lieu est géocodé.
+  latitude    Float?
+  longitude   Float?
   creeLe      DateTime @default(now()) @db.Timestamptz(3)
 
   groupe Groupe      @relation(fields: [groupeId], references: [id], onDelete: Cascade)
@@ -426,6 +429,9 @@ model ActiviteCalendrier {
   /// Heure locale du voyage « HH:MM », sans fuseau : l'ordre du texte est l'ordre chronologique.
   heure       String   @db.Char(5)
   lieu        String?  @db.VarChar(120)
+  /// Point choisi sur la carte (US21) : les deux colonnes ou aucune ; null, le lieu est géocodé.
+  latitude    Float?
+  longitude   Float?
   description String?  @db.VarChar(1000)
   creeLe      DateTime @default(now()) @db.Timestamptz(3)
 
