@@ -1,4 +1,4 @@
-import type { CritereTriGalerie, PhotoGalerie } from '@allonzy/shared';
+import type { CritereTriGalerie, PhotoGalerie, TriGalerie } from '@allonzy/shared';
 import {
   PHOTOS_PAR_ENVOI,
   PHOTOS_SUPPRESSION_MAX,
@@ -6,10 +6,8 @@ import {
 } from '@allonzy/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
-import { Image, Modal, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, Pressable, View } from 'react-native';
 
 import {
   Bouton,
@@ -21,11 +19,11 @@ import {
   Ecran,
   EtatVide,
   Icone,
+  Lien,
   Polaroid,
   Retour,
   Segments,
   Texte,
-  useHautEcran,
 } from '../../../composants';
 import { jourInstant } from '../../../dates';
 import {
@@ -42,6 +40,7 @@ import {
 } from '../../../donnees';
 import { trierSelection, type Refus } from '../../../galerie/preparation';
 import { choisirTriGalerie, ORDRE_NATUREL, useTriGalerie } from '../../../galerie/tri';
+import { PhotoEnGrand } from '../../../photos/PhotoEnGrand';
 import { useSalonGroupe } from '../../../temps-reel';
 import { theme } from '../../../theme';
 
@@ -122,18 +121,15 @@ export default function EcranGalerie() {
                 <ActionsSelection
                   groupeId={id}
                   photos={cochees}
+                  toutDecocher={() => {
+                    setSelection(new Set());
+                  }}
                   apres={() => {
                     setSelection(null);
                   }}
                 />
               ) : (
-                <Segments
-                  options={CRITERES}
-                  valeur={tri.tri}
-                  onChange={(critere) => {
-                    choisirTriGalerie({ tri: critere, ordre: ORDRE_NATUREL[critere] });
-                  }}
-                />
+                <TriPhotos />
               )}
               <Grille photos={photos} selection={selection} onSelection={setSelection} />
             </>
@@ -149,6 +145,37 @@ const CRITERES: readonly { valeur: CritereTriGalerie; libelle: string }[] = [
   { valeur: 'date', libelle: 'Par date' },
   { valeur: 'auteur', libelle: 'Par auteur' },
 ];
+
+/** Ordre affiché, dit par le lecteur d'écran ; la flèche descend dans l'ordre naturel du critère. */
+const ORDRES: Record<CritereTriGalerie, Record<TriGalerie['ordre'], string>> = {
+  date: { desc: 'Plus récentes d’abord', asc: 'Plus anciennes d’abord' },
+  auteur: { asc: 'Auteurs de A à Z', desc: 'Auteurs de Z à A' },
+};
+
+/** Tri de la galerie (T07.7) : le critère, puis un bouton qui inverse l'ordre. */
+function TriPhotos() {
+  const { tri, ordre } = useTriGalerie();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.espacements.e8 }}>
+      <View style={{ flex: 1 }}>
+        <Segments
+          options={CRITERES}
+          valeur={tri}
+          onChange={(critere) => {
+            choisirTriGalerie({ tri: critere, ordre: ORDRE_NATUREL[critere] });
+          }}
+        />
+      </View>
+      <BoutonRond
+        icone={ordre === ORDRE_NATUREL[tri] ? 'descendant' : 'montant'}
+        annonce={`${ORDRES[tri][ordre]}. Inverser l’ordre`}
+        onPress={() => {
+          choisirTriGalerie({ tri, ordre: ordre === 'asc' ? 'desc' : 'asc' });
+        }}
+      />
+    </View>
+  );
+}
 
 /** Galerie sans photo : les trois dessins de la maquette tiennent la place. */
 function GalerieVide() {
@@ -258,26 +285,12 @@ function Grille({
           );
         })}
       </View>
-      <Modal
-        visible={ouverte !== undefined}
-        animationType="fade"
-        // Android : la fenêtre passe sous les barres du système, `DetailPhoto` garde la zone sûre.
-        statusBarTranslucent
-        navigationBarTranslucent
-        onRequestClose={() => {
+      <PhotoEnGrand
+        photo={ouverte ? { ...ouverte, auteur: auteur(ouverte) } : undefined}
+        fermer={() => {
           setOuverteId(undefined);
         }}
-      >
-        {ouverte ? (
-          <DetailPhoto
-            photo={ouverte}
-            auteur={auteur(ouverte)}
-            fermer={() => {
-              setOuverteId(undefined);
-            }}
-          />
-        ) : null}
-      </Modal>
+      />
     </>
   );
 }
@@ -296,10 +309,12 @@ function libelleProgression(fraction: number): string {
 function ActionsSelection({
   groupeId,
   photos,
+  toutDecocher,
   apres,
 }: {
   groupeId: string;
   photos: readonly PhotoGalerie[];
+  toutDecocher: () => void;
   apres: () => void;
 }) {
   const moiId = useMoi().data?.id;
@@ -351,6 +366,7 @@ function ActionsSelection({
           }}
         />
       </View>
+      {vide ? null : <Lien libelle="Tout désélectionner" onPress={toutDecocher} />}
       {telechargement.progression !== undefined ? (
         <Texte variante="detail" couleur="texteSecondaire" accessibilityLiveRegion="polite">
           {libelleProgression(telechargement.progression)}
@@ -389,56 +405,6 @@ function ActionsSelection({
           apres();
         }}
       />
-    </View>
-  );
-}
-
-/** Une photo en grand sur fond noir, avec le pseudo de son auteur et sa date d'ajout (T07.2). */
-function DetailPhoto({
-  photo,
-  auteur,
-  fermer,
-}: {
-  photo: PhotoGalerie;
-  auteur: string;
-  fermer: () => void;
-}) {
-  const { bottom } = useSafeAreaInsets();
-  return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: theme.couleurs.encre,
-        paddingTop: useHautEcran(),
-        paddingHorizontal: theme.tailles.margeEcran,
-        paddingBottom: Math.max(theme.espacements.e28, bottom),
-        gap: theme.espacements.e16,
-      }}
-    >
-      <StatusBar style="light" />
-      <View style={{ alignSelf: 'flex-end' }}>
-        <BoutonRond
-          icone="fermer"
-          annonce="Fermer la photo"
-          fond="texteAttenue"
-          couleur="blanc"
-          tailleIcone="normale"
-          onPress={fermer}
-        />
-      </View>
-      <Image
-        source={{ uri: photo.url }}
-        accessibilityLabel={`Photo ajoutée par ${auteur}`}
-        // Photo entière, jamais recadrée : elle prend la place entre le bouton et la légende.
-        resizeMode="contain"
-        style={{ flex: 1, width: '100%', borderRadius: theme.rayons.liste }}
-      />
-      <View>
-        <Texte variante="titreCarte" couleur="blanc">{`Ajoutée par ${auteur}`}</Texte>
-        <Texte variante="courant" couleur="pierre" style={{ paddingTop: theme.espacements.e4 }}>
-          {jourInstant(photo.creeLe)}
-        </Texte>
-      </View>
     </View>
   );
 }

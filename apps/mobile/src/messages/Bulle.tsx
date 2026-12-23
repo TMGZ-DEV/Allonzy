@@ -29,11 +29,13 @@ export interface BulleProps {
   onRetirer?: () => void;
   /** Message enregistré de l'utilisateur : l'appui long propose de le supprimer (T03.3). */
   onAppuiLong?: () => void;
+  /** Photo enregistrée : la toucher l'ouvre en entier. */
+  onOuvrirPhoto?: () => void;
 }
 
 /**
  * Bulle de la messagerie (maquette « 12 ») : blanche à gauche sous « Hugo · 18:02 », bleue à droite
- * pour l'utilisateur, en pointillé rouge si l'envoi a échoué. Une photo est un polaroïd dont le
+ * sous l'heure pour l'utilisateur, en pointillé rouge si l'envoi a échoué. Une photo est un polaroïd dont le
  * texte est la légende manuscrite.
  */
 export function Bulle({
@@ -46,6 +48,7 @@ export function Bulle({
   onReessayer,
   onRetirer,
   onAppuiLong,
+  onOuvrirPhoto,
 }: BulleProps) {
   const heure = creeLe ? horodatageAffiche(creeLe) : '';
   const texte = photo === null && !contenu ? 'Photo retirée' : contenu;
@@ -61,6 +64,9 @@ export function Bulle({
       <Pressable
         accessible
         accessibilityLabel={`${moi ? 'Toi' : auteur}${heure ? `, ${heure}` : ''} : ${description}${etat === 'envoi' ? ', envoi en cours' : ''}`}
+        accessibilityRole={onOuvrirPhoto ? 'button' : undefined}
+        accessibilityHint={onOuvrirPhoto ? 'Ouvre la photo en entier.' : undefined}
+        onPress={onOuvrirPhoto}
         onLongPress={onAppuiLong}
         // Lecteur d'écran : l'appui long devient une action nommée.
         accessibilityActions={onAppuiLong ? [{ name: 'longpress', label: 'Supprimer' }] : undefined}
@@ -71,7 +77,13 @@ export function Bulle({
           opacity: etat === 'envoi' ? theme.opacites.desactive : 1,
         }}
       >
-        {moi ? null : <EnTeteMessage auteur={auteur} suite={heure} />}
+        {!moi ? (
+          <EnTeteMessage auteur={auteur} suite={heure} />
+        ) : heure ? (
+          <Texte variante="mention" couleur="texteSecondaire">
+            {heure}
+          </Texte>
+        ) : null}
         {photo ? (
           <PhotoMessage uri={photo} legende={contenu} moi={moi} />
         ) : (

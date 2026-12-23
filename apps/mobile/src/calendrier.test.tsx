@@ -52,7 +52,7 @@ describe('Calendrier commun', () => {
       date,
       heure,
       lieu: id === 'a-1' ? 'Mitaka' : null,
-      description: null,
+      description: id === 'a-1' ? 'Billets à prendre avant' : null,
       auteur: { utilisateurId: SAM, pseudo: 'sam' },
       creeLe: '2026-12-01T10:00:00.000Z',
       peutSupprimer: true,
@@ -70,6 +70,7 @@ describe('Calendrier commun', () => {
     expect(screen.getByText('19:30')).toBeTruthy();
     expect(screen.getByText('Train pour Kyoto')).toBeTruthy();
     expect(screen.getByText('Mitaka · par sam')).toBeTruthy();
+    expect(screen.getByText('Billets à prendre avant')).toBeTruthy();
     expect(screen.getAllByText('sam. 3 avr.')).toHaveLength(1);
     expect(screen.getByText('dim. 4 avr.')).toBeTruthy();
     expect(screen.getAllByText('Lieu à préciser · par sam')).toHaveLength(2);

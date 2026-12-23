@@ -15,7 +15,7 @@ import {
   Segments,
   Texte,
 } from '../../../../composants';
-import { jourCalendrier } from '../../../../dates';
+import { horodatageAffiche, jourCalendrier } from '../../../../dates';
 import {
   EtatRequete,
   useActivites,
@@ -23,6 +23,7 @@ import {
   useMoi,
   usePropositions,
   useSupprimerActivite,
+  useSupprimerProposition,
   useTirerPourRafraichir,
 } from '../../../../donnees';
 import { useGroupeCourant } from '../../../../groupes/courant';
@@ -179,6 +180,11 @@ function LigneActivite({ groupeId, activite: a }: { groupeId: string; activite: 
         <Texte variante="detail" couleur="texteSecondaire">
           {`${a.lieu ?? 'Lieu à préciser'} · par ${auteur}`}
         </Texte>
+        {a.description ? (
+          <Texte variante="detail" couleur="texteSecondaire">
+            {a.description}
+          </Texte>
+        ) : null}
       </View>
       {a.peutModifier ? (
         <BoutonRond
@@ -213,7 +219,10 @@ function LigneActivite({ groupeId, activite: a }: { groupeId: string; activite: 
   );
 }
 
-/** Une proposition : titre, lieu, description et auteur ; tout membre peut la mettre au calendrier. */
+/**
+ * Une proposition : titre, lieu, description, auteur et date ; tout membre peut la mettre au
+ * calendrier, son auteur et les admins peuvent la supprimer (T05.2).
+ */
 function CarteProposition({
   groupeId,
   proposition: p,
@@ -225,12 +234,27 @@ function CarteProposition({
 }) {
   const router = useRouter();
   const moiId = useMoi().data?.id;
+  const { mutateAsync: supprimer } = useSupprimerProposition(groupeId);
+  const [confirmation, setConfirmation] = useState(false);
   const auteur = p.auteur.utilisateurId === moiId ? 'Toi' : p.auteur.pseudo;
   return (
     <Carte couleur={couleur} style={{ gap: theme.espacements.e6 }}>
-      <Texte variante="titreActivite" accessibilityRole="header">
-        {p.titre}
-      </Texte>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.espacements.e10 }}>
+        <Texte variante="titreActivite" accessibilityRole="header" style={{ flex: 1 }}>
+          {p.titre}
+        </Texte>
+        {p.peutSupprimer ? (
+          <BoutonRond
+            icone="poubelle"
+            couleur="erreur"
+            fond="blanc"
+            annonce={`Supprimer ${p.titre}`}
+            onPress={() => {
+              setConfirmation(true);
+            }}
+          />
+        ) : null}
+      </View>
       {p.lieu ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.espacements.e4 }}>
           <Icone nom="epingle" taille="petite" trait={2.5} />
@@ -251,7 +275,7 @@ function CarteProposition({
         }}
       >
         <Texte variante="detail" couleur="texteSurCouleur" style={{ flexShrink: 1 }}>
-          {`Proposée par ${auteur}`}
+          {`Proposée par ${auteur} · ${horodatageAffiche(p.creeLe)}`}
         </Texte>
         <Bouton
           libelle="Ajouter au calendrier"
@@ -266,6 +290,15 @@ function CarteProposition({
           }}
         />
       </View>
+      <Confirmation
+        visible={confirmation}
+        onFermer={() => {
+          setConfirmation(false);
+        }}
+        question="Supprimer cette proposition ?"
+        consequence="Elle disparaîtra pour tout le groupe."
+        action={() => supprimer(p.id)}
+      />
     </Carte>
   );
 }

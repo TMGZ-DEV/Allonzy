@@ -4,7 +4,9 @@ import * as SecureStore from 'expo-secure-store';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
 
+import { horodatageAffiche } from './dates';
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
+import { confirmer } from './test/gestes';
 
 const SAM = '00000000-0000-4000-8000-00000000000a';
 
@@ -54,7 +56,32 @@ describe('Propositions d’activité', () => {
     expect(await screen.findByText('Onsen')).toBeTruthy();
     expect(screen.getByText('Hakone')).toBeTruthy();
     expect(screen.getByText('Bain chaud après la rando')).toBeTruthy();
-    expect(screen.getByText('Proposée par sam')).toBeTruthy();
+    expect(
+      screen.getByText(`Proposée par sam · ${horodatageAffiche('2026-04-13T16:02:00.000Z')}`),
+    ).toBeTruthy();
+    // Ni auteur ni admin d'après l'API : pas de suppression.
+    expect(screen.queryByRole('button', { name: 'Supprimer Onsen' })).toBeNull();
+  });
+
+  it('supprime une proposition après confirmation (T05.2)', async () => {
+    api.propositions.set('groupe-1', [
+      {
+        id: 'p-1',
+        titre: 'Onsen',
+        description: null,
+        lieu: null,
+        auteur: { utilisateurId: ID_MOI, pseudo: 'lea' },
+        creeLe: '2026-04-13T16:02:00.000Z',
+        peutSupprimer: true,
+      },
+    ]);
+    await renderRouter(routes, { initialUrl: '/groupes/groupe-1/agenda' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Supprimer Onsen' }));
+    expect(await screen.findByText('Supprimer cette proposition ?')).toBeTruthy();
+    expect(api.propositionsSupprimees).toEqual([]);
+    await confirmer('Supprimer');
+    expect(await screen.findByText('Aucune proposition')).toBeTruthy();
+    expect(api.propositionsSupprimees).toEqual([['groupe-1', 'p-1']]);
   });
 
   it('ajoute une proposition avec seulement un titre, puis l’affiche dans la liste', async () => {
@@ -65,7 +92,7 @@ describe('Propositions d’activité', () => {
     await fireEvent.press(screen.getByText('Proposer l’activité'));
 
     expect(await screen.findByText('Karaoké')).toBeTruthy();
-    expect(screen.getByText('Proposée par Toi')).toBeTruthy();
+    expect(screen.getByText(/^Proposée par Toi · \d\d:\d\d$/)).toBeTruthy();
     expect(api.propositionsRecues).toEqual([
       ['groupe-1', { titre: 'Karaoké', description: null, lieu: null }],
     ]);

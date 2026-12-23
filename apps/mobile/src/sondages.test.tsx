@@ -138,6 +138,8 @@ describe('sondages de la messagerie', () => {
     await ouvrir();
     expect(await screen.findByText('On mange où ?')).toBeTruthy();
     expect(option(/^Pizza, 1 vote$/).props.accessibilityState).toMatchObject({ checked: false });
+    // Un vote sur l'option, un au total.
+    expect(screen.getAllByText('1 vote')).toHaveLength(2);
 
     await fireEvent.press(option(/^Sushi/));
     await waitFor(() => {
@@ -150,6 +152,7 @@ describe('sondages de la messagerie', () => {
       expect(option(/^Pizza, 2 votes$/).props.accessibilityState).toMatchObject({ checked: true });
     });
     expect(option(/^Sushi, 0 vote$/)).toBeTruthy();
+    expect(screen.getAllByText('2 votes')).toHaveLength(2);
     expect(api.votesRecus).toEqual([
       [SONDAGE, SUSHI],
       [SONDAGE, PIZZA],

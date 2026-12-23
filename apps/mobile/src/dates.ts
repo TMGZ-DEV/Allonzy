@@ -85,6 +85,13 @@ export function jourInstant(instant: string): string {
   return jourLong(aujourdhui(new Date(instant)));
 }
 
+/** Jour et heure locaux d'un instant ISO UTC : « 14 avr. 2027 à 18:02 ». */
+export function instantComplet(instant: string): string {
+  const date = new Date(instant);
+  const deux = (n: number) => String(n).padStart(2, '0');
+  return `${jourInstant(instant)} à ${deux(date.getHours())}:${deux(date.getMinutes())}`;
+}
+
 /**
  * Période d'un voyage, sans répéter le mois ni l'année communs : « 12 – 19 avr. 2027 »,
  * « 28 mars – 2 avr. 2027 », « 30 déc. 2026 – 2 janv. 2027 ».
