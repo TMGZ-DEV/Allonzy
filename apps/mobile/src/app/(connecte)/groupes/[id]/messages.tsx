@@ -6,6 +6,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Platform,
   TextInput,
   useWindowDimensions,
@@ -508,6 +509,8 @@ function Conversation({
               onOuvrirPhoto={
                 item.message.photo
                   ? () => {
+                      // Sinon le clavier resterait ouvert derrière la photo.
+                      Keyboard.dismiss();
                       setOuverteId(item.message.id);
                     }
                   : undefined
