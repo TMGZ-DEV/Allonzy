@@ -15,8 +15,8 @@ export interface SectionPolitique {
  * Changer le texte : changer aussi `version` et `misAJourLe`.
  */
 export const POLITIQUE_CONFIDENTIALITE = {
-  version: 7,
-  misAJourLe: '2026-12-20',
+  version: 8,
+  misAJourLe: '2026-12-23',
   sections: [
     {
       titre: 'Qui sommes-nous ?',
@@ -50,6 +50,7 @@ export const POLITIQUE_CONFIDENTIALITE = {
       paragraphes: [
         'Sur nos serveurs, dans l’Union européenne. Les e-mails passent par un service d’envoi et les rapports de plantage par un service de suivi d’erreurs, eux aussi hébergés dans l’Union européenne.',
         'Pour la carte des activités, le texte des lieux est envoyé, sans ton nom ni ton e-mail, au service de recherche d’adresses d’OpenStreetMap (fondation britannique), la position des lieux des activités du calendrier est envoyée, sans ton nom ni ton e-mail, au service d’itinéraires d’OpenStreetMap Allemagne (FOSSGIS e.V.) pour estimer les trajets, et ton téléphone télécharge les fonds de carte chez OpenStreetMap, qui voit alors son adresse IP.',
+        'Si tu acceptes les notifications, l’identifiant de notification de ton téléphone et le texte affiché (nom du groupe et, pour une dépense qui te concerne, son titre, son montant et ta part) passent par le service Expo puis par Apple ou Google, qui peuvent les traiter hors de l’Union européenne. Le contenu des messages n’y figure jamais. Tu peux couper les notifications groupe par groupe, ou toutes dans les réglages du téléphone.',
       ],
     },
     {

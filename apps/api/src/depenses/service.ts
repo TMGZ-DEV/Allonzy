@@ -88,8 +88,16 @@ const ORDRE_ARRIVEE: Prisma.MembreOrderByWithRelationInput[] = [
   { utilisateurId: 'asc' },
 ];
 
+export interface OptionsDepenses {
+  /** Prévient d'une dépense créée (T11.2) ; `auteurId` est la personne qui l'a saisie. */
+  surCreation?: (groupeId: string, auteurId: string, depense: Depense) => void;
+}
+
 export class ServiceDepenses {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly options: OptionsDepenses = {},
+  ) {}
 
   /**
    * Enregistre une dépense, répartie à parts égales entre les participants. L'appelant a
@@ -116,7 +124,9 @@ export class ServiceDepenses {
       },
       select: SELECTION,
     });
-    return versDepense(creee, auteur);
+    const rendue = versDepense(creee, auteur);
+    this.options.surCreation?.(groupeId, auteur.utilisateurId, rendue);
+    return rendue;
   }
 
   /**

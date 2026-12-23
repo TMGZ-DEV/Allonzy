@@ -1,6 +1,7 @@
 // Tests des notifications push (T11.0) sur la base de test, avec un envoyeur Expo simulé.
 import { randomUUID } from 'node:crypto';
 
+import { type Depense, formaterMontant, type Message } from '@allonzy/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,6 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { creerApplication } from '../application';
 import { JetonsAcces } from '../auth/jetons';
 import { type PrismaClient, RoleMembre } from '../base';
+import { routesDepenses } from '../depenses/routes';
+import { ServiceDepenses } from '../depenses/service';
 import type { CorpsErreur } from '../erreurs';
 import { creerJournal } from '../journal';
 import { routesMessages } from '../messages/routes';
@@ -15,7 +18,12 @@ import { ServiceMessages } from '../messages/service';
 import { preparerBaseDeTest, urlDeTest } from '../test/base-de-test';
 import type { EnvoyeurPush, IssuePush, MessagePush } from './expo';
 import { routesNotifications } from './routes';
-import { DELAI_ENTRE_MESSAGES_MS, ServiceNotifications } from './service';
+import {
+  DELAI_ENTRE_MESSAGES_MS,
+  DEPENSES_MAX_PAR_FENETRE,
+  FENETRE_DEPENSES_MS,
+  ServiceNotifications,
+} from './service';
 
 const url = urlDeTest();
 const SECRET = 'secret-de-test-'.padEnd(48, 'x');
@@ -70,6 +78,10 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
         surMessage: (message) => void service.notifierMessage(message),
       });
       api.use(routesMessages(messages, prisma, jetonsAcces));
+      const depenses = new ServiceDepenses(prisma, {
+        surCreation: (...args) => void service.notifierDepense(...args),
+      });
+      api.use(routesDepenses(depenses, prisma, jetonsAcces, 1000));
     });
   }, 60_000);
 
@@ -78,6 +90,8 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
     await prisma.utilisateur.deleteMany({ where: { pseudoCle: { startsWith: prefixe } } });
     await prisma.$disconnect();
   });
+
+  type Compte = Awaited<ReturnType<typeof utilisateur>>;
 
   async function utilisateur() {
     compteur += 1;
@@ -111,6 +125,30 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
     groupeIds.push(g.id);
     return g.id;
   }
+
+  /** Message tel que le service de messagerie le transmet ; par défaut, d'un auteur hors du groupe. */
+  const message = (groupeId: string, auteurId: string = randomUUID()): Message => ({
+    id: randomUUID(),
+    groupeId,
+    contenu: 'Bonjour',
+    creeLe: new Date().toISOString(),
+    auteur: { utilisateurId: auteurId, pseudo: 'x' },
+  });
+  /** Dépense de 10 € par participant, telle que le service des dépenses la transmet. */
+  const depense = (participantIds: string[]): Depense => ({
+    id: randomUUID(),
+    titre: 'Taxi',
+    montantCentimes: 1000 * participantIds.length,
+    devise: 'EUR',
+    date: '2027-04-02',
+    payeur: { utilisateurId: randomUUID(), pseudo: 'x' },
+    participants: participantIds.map((id) => ({
+      utilisateurId: id,
+      pseudo: 'x',
+      partCentimes: 1000,
+    })),
+    peutModifier: false,
+  });
 
   const enregistrer = (acces: string, corps: unknown) =>
     request(app)
@@ -211,7 +249,7 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       });
       envoyeur.envois = [];
 
-      await service.notifierGroupe({ type: 'message', groupeId: g }, [auteur.id]);
+      await service.notifierMessage(message(g, auteur.id));
 
       expect(envoyeur.envois).toHaveLength(1);
       expect(envoyeur.envois[0]).toEqual([
@@ -225,21 +263,6 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       ]);
     });
 
-    it('n’affiche que le nom du groupe et un intitulé générique, jamais le contenu', async () => {
-      const a = await utilisateur();
-      const g = await groupe([a]);
-      await prisma.appareilNotification.create({ data: { jeton: a.jeton, utilisateurId: a.id } });
-      envoyeur.envois = [];
-      await service.notifierGroupe({ type: 'depense', groupeId: g });
-      const [message] = envoyeur.envois[0] ?? [];
-      expect(message).toMatchObject({
-        title: 'Voyage test',
-        body: 'Nouvelle dépense',
-        data: { type: 'depense', groupeId: g },
-      });
-      expect(Object.keys(message?.data ?? {})).toEqual(['type', 'groupeId']);
-    });
-
     it('supprime les jetons qu’Expo déclare invalides, à l’envoi puis dans les reçus', async () => {
       const [a, b, c] = await Promise.all([utilisateur(), utilisateur(), utilisateur()]);
       const g = await groupe([a, b, c]);
@@ -251,7 +274,7 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       envoyeur.recus.set(`ticket-${c.jeton}`, { statut: 'erreur', code: 'DeviceNotRegistered' });
       taches.length = 0;
 
-      await service.notifierGroupe({ type: 'message', groupeId: g });
+      await service.notifierMessage(message(g));
 
       expect(await proprietaire(a.jeton)).toBeNull();
       expect(await proprietaire(b.jeton)).toBe(b.id);
@@ -269,9 +292,7 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       await prisma.appareilNotification.create({ data: { jeton: a.jeton, utilisateurId: a.id } });
       envoyeur.panne = true;
       try {
-        await expect(
-          service.notifierGroupe({ type: 'message', groupeId: g }),
-        ).resolves.toBeUndefined();
+        await expect(service.notifierMessage(message(g))).resolves.toBeUndefined();
       } finally {
         envoyeur.panne = false;
       }
@@ -324,25 +345,18 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       const { auteur, ami, g } = await groupeAvecTelephones();
       const second = `${ami.jeton.slice(0, -1)}-bis]`;
       await enregistrer(ami.acces, { jeton: second }).expect(204);
-      const message = (utilisateurId: string) => ({
-        id: randomUUID(),
-        groupeId: g,
-        contenu: 'Bonjour',
-        creeLe: new Date().toISOString(),
-        auteur: { utilisateurId, pseudo: 'x' },
-      });
-      await service.notifierMessage(message(auteur.id));
-      await service.notifierMessage(message(auteur.id));
+      await service.notifierMessage(message(g, auteur.id));
+      await service.notifierMessage(message(g, auteur.id));
       // Tous les téléphones du membre, une seule fois.
       expect(destinataires().map((d) => d.sort())).toEqual([[ami.jeton, second].sort()]);
       // La réponse de l'ami prévient l'auteur, qui n'avait encore rien reçu.
-      await service.notifierMessage(message(ami.id));
+      await service.notifierMessage(message(g, ami.id));
       expect(destinataires().at(-1)).toEqual([auteur.jeton]);
       // Une dépense n'est jamais retenue par les messages.
-      await service.notifierGroupe({ type: 'depense', groupeId: g }, [auteur.id]);
+      await service.notifierDepense(g, auteur.id, depense([ami.id]));
       expect(envoyeur.envois).toHaveLength(3);
       horloge += DELAI_ENTRE_MESSAGES_MS;
-      await service.notifierMessage(message(auteur.id));
+      await service.notifierMessage(message(g, auteur.id));
       expect(envoyeur.envois).toHaveLength(4);
     });
 
@@ -360,6 +374,127 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       envoyeur.tentatives = 0;
       try {
         await ecrire(auteur.acces, g, { contenu: 'Bonjour' }).expect(201);
+        await expect.poll(() => envoyeur.tentatives).toBe(1);
+      } finally {
+        envoyeur.panne = false;
+      }
+    });
+  });
+
+  describe('nouvelle dépense (T11.2)', () => {
+    const chemin = (groupeId: string) => `/api/v1/groupes/${groupeId}/depenses`;
+    const depenser = (acces: string, groupeId: string, corps: object) =>
+      request(app).post(chemin(groupeId)).set('Authorization', `Bearer ${acces}`).send(corps);
+    const recus = () => envoyeur.envois.flat().map((m) => ({ to: m.to, body: m.body }));
+
+    async function groupeAvecTelephones(taille: number) {
+      const membres = await Promise.all(Array.from({ length: taille }, () => utilisateur()));
+      const g = await groupe(membres);
+      for (const u of membres) await enregistrer(u.acces, { jeton: u.jeton }).expect(204);
+      envoyeur.envois = [];
+      return { g, membres: membres as [Compte, Compte, Compte, Compte] };
+    }
+
+    it('prévient les seuls participants, avec le titre, le total et leur propre part', async () => {
+      const { g, membres } = await groupeAvecTelephones(4);
+      const [auteur, ami, payeur, tiers] = membres;
+      // 10,00 € à trois : l'un des participants paie un centime de plus.
+      const res = await depenser(auteur.acces, g, {
+        titre: 'Restaurant\ndu port',
+        montantCentimes: 1000,
+        payeurId: payeur.id,
+        participantIds: [auteur.id, ami.id, tiers.id],
+      }).expect(201);
+      const parts = new Map(
+        (res.body as Depense).participants.map((p) => [p.utilisateurId, p.partCentimes]),
+      );
+      const texte = (id: string) =>
+        `Nouvelle dépense « Restaurant du port » : ${formaterMontant(1000, 'EUR')}, ta part : ${formaterMontant(parts.get(id) ?? 0, 'EUR')}`;
+      await expect.poll(() => envoyeur.envois.length).toBe(1);
+      const parJeton = new Map(recus().map((r) => [r.to, r.body]));
+      // Ni l'auteur de la saisie, ni le payeur qui ne participe pas.
+      expect(parJeton).toEqual(
+        new Map([
+          [ami.jeton, texte(ami.id)],
+          [tiers.jeton, texte(tiers.id)],
+        ]),
+      );
+      expect([...parts.values()].sort()).toEqual([333, 333, 334]);
+      expect(envoyeur.envois[0]?.[0]).toMatchObject({
+        title: 'Voyage test',
+        data: { type: 'depense', groupeId: g },
+      });
+    });
+
+    it('respecte le réglage du groupe et ignore un participant parti', async () => {
+      const { g, membres } = await groupeAvecTelephones(4);
+      const [auteur, ami, muet, parti] = membres;
+      await regler(muet.acces, g, { coupees: true }).expect(200);
+      await prisma.membre.updateMany({
+        where: { groupeId: g, utilisateurId: parti.id },
+        data: { partiLe: new Date() },
+      });
+      await service.notifierDepense(g, auteur.id, depense([auteur.id, ami.id, muet.id, parti.id]));
+      expect(recus().map((r) => r.to)).toEqual([ami.jeton]);
+    });
+
+    it('ne prévient ni d’une dépense refusée ni d’une modification', async () => {
+      const { g, membres } = await groupeAvecTelephones(3);
+      const [auteur, ami, autre] = membres;
+      const intrus = await utilisateur();
+      const corps = {
+        titre: 'Taxi',
+        montantCentimes: 1000,
+        payeurId: auteur.id,
+        participantIds: [ami.id],
+      };
+      await depenser(intrus.acces, g, corps).expect(403);
+      await depenser(auteur.acces, g, { ...corps, participantIds: [intrus.id] }).expect(422);
+      const { body } = await depenser(auteur.acces, g, corps).expect(201);
+      await request(app)
+        .put(`${chemin(g)}/${(body as Depense).id}`)
+        .set('Authorization', `Bearer ${auteur.acces}`)
+        .send({ ...corps, titre: 'Taxi de nuit' })
+        .expect(200);
+      // Dépense suivante, pour un autre membre : son envoi clôt la série.
+      await depenser(auteur.acces, g, { ...corps, participantIds: [autre.id] }).expect(201);
+      await expect
+        .poll(() =>
+          recus()
+            .map((r) => r.to)
+            .sort(),
+        )
+        .toEqual([ami.jeton, autre.jeton].sort());
+    });
+
+    it('plafonne les notifications par membre, puis reprend à la fenêtre suivante', async () => {
+      const { g, membres } = await groupeAvecTelephones(2);
+      const [auteur, ami] = membres;
+      const second = `${ami.jeton.slice(0, -1)}-bis]`;
+      await enregistrer(ami.acces, { jeton: second }).expect(204);
+      for (let i = 0; i < DEPENSES_MAX_PAR_FENETRE + 2; i += 1) {
+        await service.notifierDepense(g, auteur.id, depense([ami.id]));
+      }
+      expect(envoyeur.envois).toHaveLength(DEPENSES_MAX_PAR_FENETRE);
+      // Compté par membre : ses deux téléphones sonnent à chaque fois.
+      expect(envoyeur.envois.every((envoi) => envoi.length === 2)).toBe(true);
+      horloge += FENETRE_DEPENSES_MS;
+      await service.notifierDepense(g, auteur.id, depense([ami.id]));
+      expect(envoyeur.envois).toHaveLength(DEPENSES_MAX_PAR_FENETRE + 1);
+    });
+
+    it('Expo injoignable : la dépense est enregistrée quand même', async () => {
+      const { g, membres } = await groupeAvecTelephones(2);
+      const [auteur, ami] = membres;
+      envoyeur.panne = true;
+      envoyeur.tentatives = 0;
+      try {
+        await depenser(auteur.acces, g, {
+          titre: 'Taxi',
+          montantCentimes: 1000,
+          payeurId: auteur.id,
+          participantIds: [ami.id],
+        }).expect(201);
         await expect.poll(() => envoyeur.tentatives).toBe(1);
       } finally {
         envoyeur.panne = false;

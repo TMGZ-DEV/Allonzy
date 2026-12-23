@@ -161,12 +161,18 @@ try {
           : undefined,
       });
       api.use('/groupes', routesGroupes(groupes, prisma, jetonsAcces));
-      api.use(routesDepenses(new ServiceDepenses(prisma), prisma, jetonsAcces));
       // Service commun des notifications push (T11.0), à passer aux modules qui préviennent les membres.
       const notifications = new ServiceNotifications(prisma, {
         envoyeur: new EnvoyeurExpo(),
         logger,
       });
+      const depenses = new ServiceDepenses(prisma, {
+        // Sans attendre Expo : l'enregistrement ne dépend pas des notifications (T11.2).
+        surCreation: (groupeId, auteurId, depense) => {
+          void notifications.notifierDepense(groupeId, auteurId, depense);
+        },
+      });
+      api.use(routesDepenses(depenses, prisma, jetonsAcces));
       const messages = new ServiceMessages(prisma, {
         stockage,
         surMessage: (message) => {
