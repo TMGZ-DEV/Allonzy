@@ -5,6 +5,10 @@ import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { theme } from '../theme';
 import type { NomCouleur } from '../theme';
 
+const COEUR = (
+  <Path d="M12 20.5 4.6 13a4.9 4.9 0 0 1 0-6.9 4.8 4.8 0 0 1 6.8 0l.6.6.6-.6a4.8 4.8 0 0 1 6.8 0 4.9 4.9 0 0 1 0 6.9z" />
+);
+
 /** Tracés des icônes de la maquette, dans une boîte de 24 × 24. */
 const icones = {
   retour: <Path d="M15 6l-6 6 6 6" />,
@@ -14,6 +18,8 @@ const icones = {
   descendant: <Path d="M12 5v14M6 13l6 6 6-6" />,
   montant: <Path d="M12 19V5M6 11l6-6 6 6" />,
   coche: <Path d="M5 12l5 5 9-10" />,
+  coeur: COEUR,
+  coeurPlein: COEUR,
   loupe: <Path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5" />,
   fermer: <Path d="M6 6l12 12M18 6 6 18" />,
   deconnexion: <Path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />,
@@ -101,7 +107,7 @@ export function Icone({ nom, couleur = 'encre', taille = 'normale', trait = 2 }:
         </G>
       ) : (
         <G
-          fill="none"
+          fill={nom === 'coeurPlein' ? teinte : 'none'}
           stroke={teinte}
           strokeWidth={trait}
           strokeLinecap="round"

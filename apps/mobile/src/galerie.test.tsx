@@ -633,3 +633,129 @@ describe('tri des photos (T07.7)', () => {
     expect(ordreAffiche()).toEqual(['x', 'z', 'y']);
   });
 });
+
+describe('photos aimées (T07.8)', () => {
+  function photoDe(id: string) {
+    return {
+      id,
+      creeLe: '2026-04-01T10:00:00.000Z',
+      auteur: { utilisateurId: SAM, pseudo: 'sam' },
+      url: `https://stockage.test/${id}`,
+      expireLe: '2030-01-01T00:00:00.000Z',
+      miniature: {
+        url: `https://stockage.test/miniature-${id}`,
+        expireLe: '2030-01-01T00:00:00.000Z',
+      },
+    };
+  }
+  const coeur = (name: string) => screen.getByRole('button', { name });
+  const fermer = () => fireEvent.press(coeur('Fermer la photo'));
+  /** Photos de la rangée « Coups de cœur », dans l'ordre affiché. */
+  const rangee = () =>
+    screen
+      .queryAllByLabelText(/^Coup de cœur \d+ sur/)
+      .map((v) => /miniature-(\w+)/.exec(JSON.stringify(v.toJSON()))?.[1]);
+
+  beforeEach(() => {
+    api.photosGalerie.set(GROUPE, [photoDe('a'), photoDe('b'), photoDe('c')]);
+  });
+
+  it('range les photos aimées en haut, la dernière en premier, sans bouger la grille', async () => {
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await fireEvent.press(await screen.findByLabelText(/^Photo 1 sur 3,/));
+    expect(screen.queryByText('Coups de cœur')).toBeNull();
+    await fireEvent.press(coeur('Aimer la photo'));
+    expect(await screen.findByRole('button', { name: 'Ne plus aimer la photo' })).toBeTruthy();
+    await fermer();
+
+    await fireEvent.press(screen.getByLabelText(/^Photo 3 sur 3,/));
+    await fireEvent.press(coeur('Aimer la photo'));
+    expect(await screen.findByRole('button', { name: 'Ne plus aimer la photo' })).toBeTruthy();
+    await waitFor(() => {
+      expect(api.photosAimees.get(GROUPE)).toEqual(['c', 'a']);
+    });
+    await fermer();
+    expect(screen.getByText('Coups de cœur')).toBeTruthy();
+    expect(rangee()).toEqual(['c', 'a']);
+    expect(screen.getByLabelText(/^Photo 1 sur 3,.*, aimée$/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Photo 2 sur 3,.*, aimée$/)).toBeNull();
+    expect(screen.getByLabelText(/^Photo 3 sur 3,.*, aimée$/)).toBeTruthy();
+
+    // Retirée depuis la rangée : la photo reste ouverte, puis n'est plus que dans la grille.
+    await fireEvent.press(screen.getByLabelText(/^Coup de cœur 1 sur 2,/));
+    await fireEvent.press(coeur('Ne plus aimer la photo'));
+    expect(await screen.findByRole('button', { name: 'Aimer la photo' })).toBeTruthy();
+    await waitFor(() => {
+      expect(api.photosAimees.get(GROUPE)).toEqual(['a']);
+    });
+    await fermer();
+    expect(rangee()).toEqual(['a']);
+  });
+
+  it('revient en arrière et le dit quand l’envoi échoue', async () => {
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await fireEvent.press(await screen.findByLabelText(/^Photo 2 sur 3,/));
+    // La relecture échoue aussi : seul le retour en arrière remet le bon état.
+    api.aimeEnPanne = 'relecture';
+    await fireEvent.press(coeur('Aimer la photo'));
+    expect(await screen.findByText('Une erreur est survenue.')).toBeTruthy();
+    expect(coeur('Aimer la photo')).toBeTruthy();
+    await fermer();
+    expect(screen.queryByText('Coups de cœur')).toBeNull();
+  });
+
+  it('garde l’état du serveur quand des appuis rapprochés échouent, même photo fermée', async () => {
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await fireEvent.press(await screen.findByLabelText(/^Photo 1 sur 3,/));
+    api.aimeEnPanne = 'relecture';
+    // Réponses retenues : les appuis se chevauchent.
+    const vraiFetch = api.fetch.getMockImplementation();
+    const retenues: (() => void)[] = [];
+    api.fetch.mockImplementation(async (...args) => {
+      if ((args[0] as string).endsWith('/aime')) {
+        await new Promise<void>((resoudre) => retenues.push(resoudre));
+      }
+      if (!vraiFetch) throw new Error('API simulée absente.');
+      return vraiFetch(...args);
+    });
+    const repondre = async (rang: number) => {
+      await waitFor(() => {
+        expect(retenues).toHaveLength(rang);
+      });
+      await act(() => {
+        retenues[rang - 1]?.();
+      });
+    };
+
+    await fireEvent.press(coeur('Aimer la photo'));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Ne plus aimer la photo' }));
+    expect(await screen.findByRole('button', { name: 'Aimer la photo' })).toBeTruthy();
+    await fermer();
+    // Une autre photo, aimée pendant que la première attend.
+    await fireEvent.press(screen.getByLabelText(/^Photo 2 sur 3,/));
+    await fireEvent.press(coeur('Aimer la photo'));
+    expect(await screen.findByRole('button', { name: 'Ne plus aimer la photo' })).toBeTruthy();
+    await fermer();
+    expect(rangee()).toEqual(['b']);
+
+    await repondre(1);
+    await repondre(2);
+    await repondre(3);
+    expect(await screen.findByText('Une erreur est survenue.')).toBeTruthy();
+    await waitFor(() => {
+      expect(rangee()).toEqual([]);
+    });
+  });
+
+  it('coche une photo aimée aux deux endroits et ne la compte qu’une fois', async () => {
+    api.photosAimees.set(GROUPE, ['b']);
+    await renderRouter(routes, { initialUrl: `/galerie/${GROUPE}` });
+    await fireEvent(await screen.findByLabelText(/^Coup de cœur 1 sur 1,/), 'longPress');
+    expect(await screen.findByText('1 sélectionnée')).toBeTruthy();
+    for (const libelle of [/^Coup de cœur 1 sur 1,/, /^Photo 2 sur 3,/]) {
+      expect(screen.getByLabelText(libelle).props.accessibilityState).toMatchObject({
+        checked: true,
+      });
+    }
+  });
+});

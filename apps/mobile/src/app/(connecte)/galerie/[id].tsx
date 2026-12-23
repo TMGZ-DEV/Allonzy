@@ -6,8 +6,8 @@ import {
 } from '@allonzy/shared';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { type ReactNode, useCallback, useState } from 'react';
+import { Image, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
 
 import {
   Bouton,
@@ -29,6 +29,7 @@ import { jourInstant } from '../../../dates';
 import {
   type BilanEnvoi,
   EtatRequete,
+  useAimerPhoto,
   useAjouterPhotos,
   useGalerie,
   useMarquerVu,
@@ -49,7 +50,7 @@ import { theme } from '../../../theme';
  * pour tous ses membres. « Ajouter des photos » ouvre la photothèque (10 photos au plus) ; les photos des
  * autres membres arrivent par le temps réel. Toucher une photo l'ouvre en grand (T07.2) ;
  * « Sélectionner » ou un appui long ouvre la sélection (T07.3), à télécharger (T07.5) ou à supprimer
- * (T07.6). Ouvrir la galerie remet les nouvelles photos à zéro.
+ * (T07.6). Les photos aimées depuis la photo en grand sont reprises en haut (T07.8). Ouvrir la galerie remet les nouvelles photos à zéro.
  */
 export default function EcranGalerie() {
   const { id, depuis } = useLocalSearchParams<{ id: string; depuis?: string }>();
@@ -62,9 +63,12 @@ export default function EcranGalerie() {
   useSalonGroupe(id);
 
   const photos = galerie.data?.photos ?? [];
+  const aimees = galerie.data?.aimees ?? [];
   const nombre = photos.length;
-  // Une photo retirée entre-temps ne compte plus.
-  const cochees = selection ? photos.filter((p) => selection.has(p.id)) : [];
+  // Une photo retirée entre-temps ne compte plus ; une photo aimée est dans les deux listes mais ne
+  // compte qu'une fois.
+  const visibles = new Map([...photos, ...aimees].map((p) => [p.id, p]));
+  const cochees = selection ? [...visibles.values()].filter((p) => selection.has(p.id)) : [];
 
   const { mutate: marquerVu } = useMarquerVu(id);
   useFocusEffect(
@@ -128,10 +132,16 @@ export default function EcranGalerie() {
                     setSelection(null);
                   }}
                 />
-              ) : (
-                <TriPhotos />
-              )}
-              <Grille photos={photos} selection={selection} onSelection={setSelection} />
+              ) : null}
+              <Photos
+                groupeId={id}
+                photos={photos}
+                aimees={aimees}
+                selection={selection}
+                onSelection={setSelection}
+              >
+                {selection ? null : <TriPhotos />}
+              </Photos>
             </>
           )
         }
@@ -205,93 +215,192 @@ function GalerieVide() {
   );
 }
 
-/** Grille de trois colonnes, dans l'ordre choisi ; une photo touchée s'ouvre en grand ou se coche. */
-function Grille({
+/**
+ * Rangée « Coups de cœur » (T07.8), puis grille de trois colonnes dans l'ordre choisi. Une photo aimée
+ * est dans les deux ; une photo touchée s'ouvre en grand ou se coche. `children` : entre les deux.
+ */
+function Photos({
+  groupeId,
   photos,
+  aimees,
   selection,
   onSelection,
+  children,
 }: {
+  groupeId: string;
   photos: PhotoGalerie[];
+  aimees: PhotoGalerie[];
   selection: ReadonlySet<string> | null;
   onSelection: (selection: ReadonlySet<string>) => void;
+  children?: ReactNode;
 }) {
   const moiId = useMoi().data?.id;
+  const { mutate: aimer, variables: appui, error, reset } = useAimerPhoto(groupeId);
   const [ouverteId, setOuverteId] = useState<string>();
   // Retrouvée par identifiant : la photo suit les rafraîchissements (nouvelle URL de lecture).
-  const ouverte = photos.find((p) => p.id === ouverteId);
+  // Photo ancienne, connue par les seuls favoris : elle reste ouverte quand on retire son « j'aime ».
+  const ouverte = [...photos, ...aimees, ...(appui ? [appui.photo] : [])].find(
+    (p) => p.id === ouverteId,
+  );
+  const idsAimees = new Set(aimees.map((p) => p.id));
+  const aimee = ouverte !== undefined && idsAimees.has(ouverte.id);
   const auteur = (p: PhotoGalerie) => (p.auteur.utilisateurId === moiId ? 'toi' : p.auteur.pseudo);
 
-  function basculer(photoId: string) {
-    const suivante = new Set(selection);
-    if (!suivante.delete(photoId)) suivante.add(photoId);
-    onSelection(suivante);
-  }
+  const vignette = (photo: PhotoGalerie, rang: string, dansRangee: boolean) => {
+    const marquee = !dansRangee && idsAimees.has(photo.id);
+    return (
+      <Vignette
+        key={photo.id}
+        photo={photo}
+        libelle={`${rang}, ajoutée par ${auteur(photo)}, ${jourInstant(photo.creeLe)}${marquee ? ', aimée' : ''}`}
+        cochee={selection ? selection.has(photo.id) : undefined}
+        aimee={marquee}
+        largeur={dansRangee ? theme.tailles.vignette + theme.espacements.e8 : '33.333%'}
+        onPress={() => {
+          if (!selection) {
+            setOuverteId(photo.id);
+            return;
+          }
+          const suivante = new Set(selection);
+          if (!suivante.delete(photo.id)) suivante.add(photo.id);
+          onSelection(suivante);
+        }}
+        onLongPress={() => {
+          if (!selection) onSelection(new Set([photo.id]));
+        }}
+      />
+    );
+  };
 
   return (
     <>
+      {error && !ouverte ? (
+        <Texte variante="detail" couleur="erreur" accessibilityRole="alert">
+          {error.message}
+        </Texte>
+      ) : null}
+      {aimees.length > 0 ? (
+        <View style={{ gap: theme.espacements.e8 }}>
+          <Texte variante="titreSection" accessibilityRole="header">
+            Coups de cœur
+          </Texte>
+          {/* La rangée défile jusqu'aux bords de l'écran. */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -theme.tailles.margeEcran }}
+            contentContainerStyle={{
+              paddingHorizontal: theme.tailles.margeEcran - theme.espacements.e8 / 2,
+            }}
+          >
+            {aimees.map((photo, i) =>
+              vignette(photo, `Coup de cœur ${String(i + 1)} sur ${String(aimees.length)}`, true),
+            )}
+          </ScrollView>
+        </View>
+      ) : null}
+      {children}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -theme.espacements.e8 / 2 }}>
-        {photos.map((photo, i) => {
-          const cochee = selection?.has(photo.id) ?? false;
-          return (
-            <Pressable
-              key={photo.id}
-              accessibilityRole={selection ? 'checkbox' : 'button'}
-              accessibilityState={selection ? { checked: cochee } : undefined}
-              accessibilityLabel={`Photo ${String(i + 1)} sur ${String(photos.length)}, ajoutée par ${auteur(photo)}, ${jourInstant(photo.creeLe)}`}
-              accessibilityHint={
-                selection
-                  ? 'Coche ou décoche la photo.'
-                  : 'Ouvre la photo en grand. Appui long : sélectionner.'
-              }
-              onPress={() => {
-                if (selection) basculer(photo.id);
-                else setOuverteId(photo.id);
-              }}
-              onLongPress={() => {
-                if (!selection) onSelection(new Set([photo.id]));
-              }}
-              style={{ width: '33.333%', padding: theme.espacements.e8 / 2 }}
-            >
-              <Image
-                // Miniature dans la grille (T07.10) ; la photo complète s'ouvre au toucher.
-                source={{ uri: photo.miniature.url }}
-                resizeMode="cover"
-                style={{
-                  height: theme.tailles.vignette,
-                  borderRadius: theme.rayons.bouton,
-                  backgroundColor: theme.couleurs.pierre,
-                  borderWidth: cochee ? theme.tailles.traitSelection : 0,
-                  borderColor: theme.couleurs.encre,
-                }}
-              />
-              {cochee ? (
-                <View
-                  style={{
-                    position: 'absolute',
-                    top: theme.espacements.e12,
-                    right: theme.espacements.e12,
-                    width: theme.tailles.pastille,
-                    height: theme.tailles.pastille,
-                    borderRadius: theme.rayons.rond,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: theme.couleurs.encre,
-                  }}
-                >
-                  <Icone nom="coche" couleur="blanc" taille="petite" trait={3} />
-                </View>
-              ) : null}
-            </Pressable>
-          );
-        })}
+        {photos.map((photo, i) =>
+          vignette(photo, `Photo ${String(i + 1)} sur ${String(photos.length)}`, false),
+        )}
       </View>
       <PhotoEnGrand
         photo={ouverte ? { ...ouverte, auteur: auteur(ouverte) } : undefined}
         fermer={() => {
           setOuverteId(undefined);
+          // Échec déjà lu ici ; s'il arrive après la fermeture, la galerie le montre.
+          if (error) reset();
+        }}
+        aime={{
+          aimee,
+          basculer: () => {
+            if (ouverte) aimer({ photo: ouverte, aimee: !aimee });
+          },
+          erreur: appui?.photo.id === ouverteId ? error?.message : undefined,
         }}
       />
     </>
+  );
+}
+
+/** Miniature d'une photo : coche en haut à droite, petit cœur en bas à droite si elle est aimée. */
+function Vignette({
+  photo,
+  libelle,
+  cochee,
+  aimee,
+  largeur,
+  onPress,
+  onLongPress,
+}: {
+  photo: PhotoGalerie;
+  libelle: string;
+  /** Absent hors du mode sélection. */
+  cochee: boolean | undefined;
+  aimee: boolean;
+  largeur: ViewStyle['width'];
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  const enSelection = cochee !== undefined;
+  return (
+    <Pressable
+      accessibilityRole={enSelection ? 'checkbox' : 'button'}
+      accessibilityState={enSelection ? { checked: cochee } : undefined}
+      accessibilityLabel={libelle}
+      accessibilityHint={
+        enSelection
+          ? 'Coche ou décoche la photo.'
+          : 'Ouvre la photo en grand. Appui long : sélectionner.'
+      }
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={{ width: largeur, padding: theme.espacements.e8 / 2 }}
+    >
+      <Image
+        // Miniature dans la grille (T07.10) ; la photo complète s'ouvre au toucher.
+        source={{ uri: photo.miniature.url }}
+        resizeMode="cover"
+        style={{
+          height: theme.tailles.vignette,
+          borderRadius: theme.rayons.bouton,
+          backgroundColor: theme.couleurs.pierre,
+          borderWidth: cochee ? theme.tailles.traitSelection : 0,
+          borderColor: theme.couleurs.encre,
+        }}
+      />
+      {cochee ? (
+        <PastillePhoto position={{ top: theme.espacements.e12 }}>
+          <Icone nom="coche" couleur="blanc" taille="petite" trait={3} />
+        </PastillePhoto>
+      ) : null}
+      {aimee ? (
+        <PastillePhoto position={{ bottom: theme.espacements.e12 }}>
+          <Icone nom="coeurPlein" couleur="corail" taille="petite" />
+        </PastillePhoto>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function PastillePhoto({ position, children }: { position: ViewStyle; children: ReactNode }) {
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        right: theme.espacements.e12,
+        ...position,
+        width: theme.tailles.pastille,
+        height: theme.tailles.pastille,
+        borderRadius: theme.rayons.rond,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.couleurs.encre,
+      }}
+    >
+      {children}
+    </View>
   );
 }
 

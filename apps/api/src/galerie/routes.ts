@@ -36,6 +36,7 @@ export const TELECHARGEMENTS_PAR_IP = 30;
 export const ATTENTE_CLIENT_MS = 60_000;
 
 const params = z.strictObject({ groupeId: schemaIdentifiant });
+const paramsPhoto = params.extend({ photoId: schemaIdentifiant });
 
 const dejaEnCours = () =>
   new ErreurApi(
@@ -120,7 +121,7 @@ export function routesGalerie(
     exigerMembre(prisma),
     async (req, res) => {
       const { requete } = entrees(req, { params, requete: schemaTriGalerie });
-      res.json(await service.galerie(membreCourant(res).groupeId, requete));
+      res.json(await service.galerie(membreCourant(res).groupeId, utilisateurId(res), requete));
     },
   );
 
@@ -184,6 +185,31 @@ export function routesGalerie(
         req.log.warn({ echecs }, 'fichiers de photos supprimées restés sur le stockage');
       const reponse: PhotosSupprimees = { supprimees };
       res.json(reponse);
+    },
+  );
+
+  // « J'aime » personnel (T07.8) : répétable sans erreur, sans prévenir les autres membres.
+  routes.put(
+    '/groupes/:groupeId/photos/:photoId/aime',
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: chemin } = entrees(req, { params: paramsPhoto });
+      await service.aimer(membreCourant(res).groupeId, utilisateurId(res), chemin.photoId);
+      res.status(204).end();
+    },
+  );
+
+  routes.delete(
+    '/groupes/:groupeId/photos/:photoId/aime',
+    exigerAuthentification(jetonsAcces),
+    limiteur(QUINZE_MINUTES, ecrituresParIp),
+    exigerMembre(prisma),
+    async (req, res) => {
+      const { params: chemin } = entrees(req, { params: paramsPhoto });
+      await service.nePlusAimer(membreCourant(res).groupeId, utilisateurId(res), chemin.photoId);
+      res.status(204).end();
     },
   );
 

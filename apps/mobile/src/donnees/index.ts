@@ -47,6 +47,7 @@ export {
   useGalerie,
   useTelechargerPhotos,
   useSupprimerPhotos,
+  useAimerPhoto,
   type BilanEnvoi,
   type PhotoAEnvoyer,
   useListeCommune,

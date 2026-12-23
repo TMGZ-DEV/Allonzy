@@ -12,6 +12,8 @@ import {
   type CreationProposition,
   type EnvoiMessage,
   type EnvoiPhotoGalerie,
+  type Galerie,
+  type PhotoGalerie,
   type Groupe,
   MINIATURE_TAILLE_MAX,
   PHOTO_TAILLE_MAX,
@@ -43,7 +45,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { ErreurClientApi } from '../api';
 import { lireFichier, MESSAGE_TAILLE, type Refus } from '../galerie/preparation';
@@ -971,6 +973,57 @@ export function useSupprimerPhotos(groupeId: string) {
         client.invalidateQueries({ queryKey: cles.groupes.galerie(groupeId) }),
         client.invalidateQueries({ queryKey: cles.groupes.messages(groupeId) }),
       ]),
+  });
+}
+
+/**
+ * Aime une photo ou retire son « j'aime » (T07.8). Les favoris changent aussitôt, dans tous les tris
+ * en cache ; un échec remet la photo dans le dernier état confirmé par le serveur. Les appuis rapprochés partent l'un après
+ * l'autre (`scope`), et la galerie n'est relue qu'après le dernier.
+ */
+export function useAimerPhoto(groupeId: string) {
+  const { client: api } = useSession();
+  const client = useQueryClient();
+  const cle = cles.groupes.galerie(groupeId);
+  const mutationKey = [...cle, 'aimer'];
+  /** Dernier état confirmé par le serveur des photos touchées. */
+  const confirmees = useRef(new Map<string, boolean>());
+  /** Vrai si aucun autre appui sur cette photo n'attend : c'est lui qui donne l'état final. */
+  const seulAppui = (photoId: string) =>
+    client.isMutating({
+      mutationKey,
+      predicate: (m) =>
+        (m.state.variables as { photo: PhotoGalerie } | undefined)?.photo.id === photoId,
+    }) === 1;
+  const ranger = (photo: PhotoGalerie, aimee: boolean) => {
+    client.setQueriesData<Galerie>({ queryKey: cle }, (galerie) => {
+      if (!galerie) return galerie;
+      const autres = galerie.aimees.filter((p) => p.id !== photo.id);
+      return { ...galerie, aimees: aimee ? [photo, ...autres] : autres };
+    });
+  };
+  return useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join('/') },
+    mutationFn: ({ photo, aimee }: { photo: PhotoGalerie; aimee: boolean }) =>
+      api.aimerPhoto(groupeId, photo.id, aimee),
+    onMutate: async ({ photo, aimee }) => {
+      if (seulAppui(photo.id)) confirmees.current.set(photo.id, !aimee);
+      // Une relecture déjà partie ramènerait l'ancien état.
+      await client.cancelQueries({ queryKey: cle });
+      ranger(photo, aimee);
+    },
+    onSuccess: (_reponse, { photo, aimee }) => {
+      confirmees.current.set(photo.id, aimee);
+    },
+    onError: (_err, { photo }) => {
+      if (seulAppui(photo.id)) ranger(photo, confirmees.current.get(photo.id) ?? false);
+    },
+    onSettled: () => {
+      if (client.isMutating({ mutationKey }) === 1) {
+        void client.invalidateQueries({ queryKey: cle });
+      }
+    },
   });
 }
 

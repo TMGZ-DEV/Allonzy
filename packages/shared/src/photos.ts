@@ -112,6 +112,11 @@ export type TriGalerie = z.output<typeof schemaTriGalerie>;
 /** Réponse de GET /groupes/:groupeId/photos : les photos du groupe, dans l'ordre demandé. */
 export interface Galerie {
   photos: PhotoGalerie[];
+  /**
+   * Photos aimées par le demandeur (T07.8), la dernière aimée en premier. À part de `photos`, qui
+   * est bornée : une photo ancienne reste dans ses favoris.
+   */
+  aimees: PhotoGalerie[];
 }
 
 /** Photos au plus par téléchargement (T07.5) : l'archive reste sous 1 Go (10 Mo par photo). */

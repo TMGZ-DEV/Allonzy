@@ -72,6 +72,7 @@ model Utilisateur {
   votesSondage          VoteSondage[]
   propositions          PropositionActivite[]
   photos                Photo[]
+  likes                 Like[]
   activites             ActiviteCalendrier[]
   disponibilites        Disponibilite[]
   rembourses            Remboursement[]         @relation("RemboursementsFaits")
@@ -411,9 +412,23 @@ model Photo {
   auteur   Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
   /// Messages qui portent cette photo (T03.5).
   messages Message[]
+  likes    Like[]
 
   @@index([groupeId, creeLe])
   @@index([auteurId])
+}
+
+/// « J'aime » d'un membre sur une photo (T07.8) : un favori personnel, jamais montré aux autres.
+model Like {
+  utilisateurId String   @db.Uuid
+  photoId       String   @db.Uuid
+  creeLe        DateTime @default(now()) @db.Timestamptz(3)
+
+  utilisateur Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  photo       Photo       @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@id([utilisateurId, photoId])
+  @@index([photoId])
 }
 
 /// Activité du calendrier commun d'un groupe (T08.1). En SQL seulement (migration

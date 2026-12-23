@@ -175,7 +175,7 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
 
     const vide = await lire(membre.jeton, g);
     expect(vide.status).toBe(200);
-    expect(vide.body).toEqual({ photos: [] });
+    expect(vide.body).toEqual({ photos: [], aimees: [] });
 
     const demande = await demander(membre.jeton, g, {
       photos: [
@@ -289,6 +289,102 @@ describe.skipIf(!url)('galerie photo d’un groupe (allonzy_test)', () => {
       .get(`/api/v1/groupes/${g}/photos?tri=auteur&ordre=asc`)
       .set('Authorization', `Bearer ${intrus.jeton}`);
     expect(code(refus)).toBe('ACCES_REFUSE');
+  });
+
+  describe('photos aimées (T07.8)', () => {
+    const aimer = (jeton: string, g: string, photoId: string) =>
+      request(app)
+        .put(`/api/v1/groupes/${g}/photos/${photoId}/aime`)
+        .set('Authorization', `Bearer ${jeton}`);
+    const nePlusAimer = (jeton: string, g: string, photoId: string) =>
+      request(app)
+        .delete(`/api/v1/groupes/${g}/photos/${photoId}/aime`)
+        .set('Authorization', `Bearer ${jeton}`);
+    const aimees = async (jeton: string, g: string) => {
+      const res = await lire(jeton, g);
+      expect(res.status).toBe(200);
+      return (res.body as Galerie).aimees.map((p) => p.id);
+    };
+    const photo = async (g: string, auteur: Compte) =>
+      (
+        await prisma.photo.create({
+          data: {
+            groupeId: g,
+            auteurId: auteur.id,
+            cle: `groupes/${g}/${randomUUID()}.jpg`,
+            type: 'image/jpeg',
+            taille: 1234,
+          },
+          select: { id: true },
+        })
+      ).id;
+
+    it('range mes photos aimées, la dernière en premier, sans les montrer aux autres', async () => {
+      const [admin, membre] = [await utilisateur(), await utilisateur()];
+      const g = await groupe([admin, membre]);
+      const [p1, p2, p3] = [await photo(g, admin), await photo(g, admin), await photo(g, admin)];
+      const avant = ((await lire(membre.jeton, g)).body as Galerie).photos;
+      surGalerieModifiee.mockClear();
+
+      expect((await aimer(membre.jeton, g, p3)).status).toBe(204);
+      expect((await aimer(membre.jeton, g, p1)).status).toBe(204);
+      expect(await aimees(membre.jeton, g)).toEqual([p1, p3]);
+      // Aimer deux fois ne compte qu'une fois et ne change pas l'ordre.
+      expect((await aimer(membre.jeton, g, p3)).status).toBe(204);
+      expect(await aimees(membre.jeton, g)).toEqual([p1, p3]);
+      expect(await prisma.like.count({ where: { photoId: p3 } })).toBe(1);
+
+      // Personnel : rien chez l'autre membre, aucun événement, galerie inchangée.
+      expect(await aimees(admin.jeton, g)).toEqual([]);
+      expect(surGalerieModifiee).not.toHaveBeenCalled();
+      const { photos, aimees: miennes } = (await lire(membre.jeton, g)).body as Galerie;
+      expect(photos).toEqual(avant);
+      expect(miennes[0]).toEqual(photos.find((p) => p.id === p1));
+
+      expect((await aimer(admin.jeton, g, p2)).status).toBe(204);
+      expect((await nePlusAimer(membre.jeton, g, p1)).status).toBe(204);
+      expect((await nePlusAimer(membre.jeton, g, p1)).status).toBe(204);
+      // Retirer le sien ne touche pas celui d'un autre.
+      expect((await nePlusAimer(membre.jeton, g, p2)).status).toBe(204);
+      expect(await aimees(membre.jeton, g)).toEqual([p3]);
+      expect(await aimees(admin.jeton, g)).toEqual([p2]);
+
+      // Photo supprimée : elle quitte les favoris.
+      await prisma.photo.delete({ where: { id: p3 } });
+      expect(await aimees(membre.jeton, g)).toEqual([]);
+      expect(await prisma.like.count({ where: { photoId: p3 } })).toBe(0);
+    });
+
+    it('refuse un non-membre, une photo d’un autre groupe et un identifiant invalide', async () => {
+      const [admin, parti, intrus] = [
+        await utilisateur(),
+        await utilisateur(),
+        await utilisateur(),
+      ];
+      const g = await groupe([admin], [parti]);
+      const autre = await groupe([admin]);
+      const [ici, ailleurs] = [await photo(g, admin), await photo(autre, admin)];
+
+      for (const compte of [parti, intrus]) {
+        for (const action of [aimer, nePlusAimer]) {
+          const res = await action(compte.jeton, g, ici);
+          expect(res.status).toBe(403);
+          expect(code(res)).toBe('ACCES_REFUSE');
+        }
+      }
+      expect((await request(app).put(`/api/v1/groupes/${g}/photos/${ici}/aime`)).status).toBe(401);
+      expect((await aimer(admin.jeton, g, ailleurs)).status).toBe(404);
+      expect((await aimer(admin.jeton, g, randomUUID())).status).toBe(404);
+      expect((await aimer(admin.jeton, g, 'pas-un-uuid')).status).toBe(400);
+      expect((await nePlusAimer(admin.jeton, g, 'pas-un-uuid')).status).toBe(400);
+      expect(await prisma.like.count({ where: { photoId: { in: [ici, ailleurs] } } })).toBe(0);
+
+      // Aimée dans son groupe : invisible et intouchable depuis l'autre.
+      expect((await aimer(admin.jeton, autre, ailleurs)).status).toBe(204);
+      expect(await aimees(admin.jeton, g)).toEqual([]);
+      expect((await nePlusAimer(admin.jeton, g, ailleurs)).status).toBe(204);
+      expect(await aimees(admin.jeton, autre)).toEqual([ailleurs]);
+    });
   });
 
   it('refuse plus de 10 photos par envoi, un type non accepté, une taille trop grande et les champs inconnus', async () => {
