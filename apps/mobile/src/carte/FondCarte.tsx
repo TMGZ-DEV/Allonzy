@@ -74,13 +74,11 @@ export function FondCarte({
         onPanResponderMove: (_e, g) => {
           setDecalage({ x: g.dx, y: g.dy });
         },
-        onPanResponderRelease: (_e, g) => {
+        onPanResponderRelease: (_e, { dx, dy }) => {
+          // Lus tout de suite : React Native remet le geste à zéro avant que React calcule la vue.
           setVue((courante) =>
             courante
-              ? {
-                  ...courante,
-                  centre: { x: courante.centre.x - g.dx, y: courante.centre.y - g.dy },
-                }
+              ? { ...courante, centre: { x: courante.centre.x - dx, y: courante.centre.y - dy } }
               : courante,
           );
           setDecalage({ x: 0, y: 0 });

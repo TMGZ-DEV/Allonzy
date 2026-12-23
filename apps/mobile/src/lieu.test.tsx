@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as SecureStore from 'expo-secure-store';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import path from 'node:path';
-import { type LayoutChangeEvent, Linking } from 'react-native';
+import {
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+  Linking,
+  StyleSheet,
+  type ViewStyle,
+} from 'react-native';
 
 import { type ApiSimulee, ID_MOI, simulerApi } from './test/apiSimulee';
 
@@ -63,7 +69,62 @@ async function ouvrirSelecteur() {
 const toucher = (locationX: number, locationY: number) =>
   fireEvent.press(screen.getByTestId('carte-appui'), { nativeEvent: { locationX, locationY } });
 
+/** Fait glisser la carte ; le dernier mouvement et le lâcher arrivent ensemble, comme au doigt. */
+async function glisser(dx: number, dy: number) {
+  const geste = (x: number, y: number, precedent: { x: number; y: number }, instant: number) =>
+    ({
+      nativeEvent: { touches: [], changedTouches: [] },
+      touchHistory: {
+        numberActiveTouches: 1,
+        indexOfSingleActiveTouch: 0,
+        mostRecentTimeStamp: instant,
+        touchBank: [
+          {
+            touchActive: true,
+            startPageX: 100,
+            startPageY: 100,
+            startTimeStamp: 1,
+            currentPageX: x,
+            currentPageY: y,
+            currentTimeStamp: instant,
+            previousPageX: precedent.x,
+            previousPageY: precedent.y,
+            previousTimeStamp: instant - 1,
+          },
+        ],
+      },
+    }) as unknown as GestureResponderEvent;
+  const depart = { x: 100, y: 100 };
+  const { onResponderGrant, onResponderMove, onResponderRelease } = screen.getByTestId(
+    'carte-tuiles',
+  ).props as Record<string, (e: GestureResponderEvent) => void>;
+  await act(() => {
+    onResponderGrant?.(geste(100, 100, depart, 1));
+    onResponderMove?.(geste(100 + dx, 100 + dy, depart, 2));
+    onResponderRelease?.(geste(100 + dx, 100 + dy, depart, 3));
+  });
+}
+
+/** Coin du marqueur dans la carte, en points. */
+function coinDuPoint() {
+  const style = StyleSheet.flatten(screen.getByTestId('point-choisi').props.style as ViewStyle);
+  return { x: Number(style?.left), y: Number(style?.top) };
+}
+
 describe('Choix d’un lieu sur la carte', () => {
+  it('garde la carte où le doigt la laisse, même une fois le point posé', async () => {
+    api.lieux.set('Hakone', [HAKONE]);
+    await renderRouter(routes, { initialUrl: '/nouvelle-proposition/groupe-1' });
+    await fireEvent.changeText(await screen.findByLabelText('Lieu (facultatif)'), 'Hakone');
+    await ouvrirSelecteur();
+    await toucher(100, 100);
+    const avant = coinDuPoint();
+    await glisser(-60, -40);
+    await glisser(-60, -40);
+    expect(coinDuPoint().x).toBeCloseTo(avant.x - 120);
+    expect(coinDuPoint().y).toBeCloseTo(avant.y - 80);
+  });
+
   it('cherche un lieu, le choisit et l’envoie avec son point', async () => {
     api.lieux.set('Hakone', [HAKONE]);
     await renderRouter(routes, { initialUrl: '/nouvelle-proposition/groupe-1' });
