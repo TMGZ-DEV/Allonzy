@@ -10,7 +10,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useState } from 'react';
 import { View } from 'react-native';
 
-import { CarteTuiles, cleDuPoint } from '../../../carte/CarteTuiles';
+import { CarteActivites, cleDuPoint } from '../../../carte/CarteActivites';
 import { formaterDistance, formaterDuree } from '../../../carte/format';
 import {
   BoutonRond,
@@ -102,7 +102,7 @@ export default function EcranCarte() {
       bandeau={
         choisi ? (
           <Bandeau retour={retour}>
-            <CarteTuiles
+            <CarteActivites
               points={points}
               selection={cleDuPoint(choisi)}
               onSelection={choisir}

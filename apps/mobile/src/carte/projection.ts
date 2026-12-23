@@ -1,10 +1,12 @@
-// Projection Web Mercator des tuiles OpenStreetMap (T10.1) : passer d'une position GPS à un pixel
-// de la carte et choisir les tuiles à afficher. Fonctions pures, testées sans écran.
+// Projection Web Mercator (T10.1) : passer d'une position GPS à un pixel de la carte et cadrer une
+// vue. Fonctions pures, testées sans écran.
 
-/** Côté d'une tuile OpenStreetMap, en pixels. */
+/** Côté du monde au zoom 0, en pixels. */
 export const COTE_TUILE = 256;
 export const ZOOM_MIN = 2;
 export const ZOOM_MAX = 17;
+/** MapLibre compte ses zooms sur un monde de 512 pixels : un de moins que les nôtres. */
+export const ECART_ZOOM_MAPLIBRE = 1;
 /** Zoom d'un lieu seul : le quartier autour de lui. */
 export const ZOOM_LIEU_SEUL = 14;
 /** Limite de la projection : au-delà, les pôles partent à l'infini. */
@@ -19,18 +21,6 @@ export interface Coordonnees {
 export interface Pixel {
   x: number;
   y: number;
-}
-
-export interface Tuile {
-  /** Adresse de la tuile chez OpenStreetMap (x ramené dans le monde). */
-  z: number;
-  x: number;
-  y: number;
-  /** Colonne avant ce retour dans le monde : avec z et y, clé stable pendant un glissement. */
-  colonne: number;
-  /** Position de son coin haut gauche dans la vue, en pixels. */
-  gauche: number;
-  haut: number;
 }
 
 const tailleMonde = (zoom: number) => COTE_TUILE * 2 ** zoom;
@@ -82,53 +72,4 @@ export function cadrer(
     }
   }
   return { centre, zoom: ZOOM_MIN };
-}
-
-/** Tuiles qui couvrent une vue centrée sur `centre` (en pixels du monde), sans sortir du monde en hauteur. */
-export function tuilesVisibles(
-  centre: Pixel,
-  zoom: number,
-  largeur: number,
-  hauteur: number,
-): Tuile[] {
-  const gaucheVue = centre.x - largeur / 2;
-  const hautVue = centre.y - hauteur / 2;
-  const nombre = 2 ** zoom;
-  const tuiles: Tuile[] = [];
-  const yMin = Math.max(0, Math.floor(hautVue / COTE_TUILE));
-  const yMax = Math.min(nombre - 1, Math.floor((hautVue + hauteur - 1) / COTE_TUILE));
-  const xMin = Math.floor(gaucheVue / COTE_TUILE);
-  const xMax = Math.floor((gaucheVue + largeur - 1) / COTE_TUILE);
-  for (let y = yMin; y <= yMax; y += 1) {
-    for (let x = xMin; x <= xMax; x += 1) {
-      tuiles.push({
-        z: zoom,
-        // Le monde se répète d'est en ouest : la tuile -1 est la dernière.
-        x: ((x % nombre) + nombre) % nombre,
-        y,
-        colonne: x,
-        gauche: x * COTE_TUILE - gaucheVue,
-        haut: y * COTE_TUILE - hautVue,
-      });
-    }
-  }
-  return tuiles;
-}
-
-/** Position dans la vue d'un point GPS, pour une vue centrée sur `centre` (en pixels du monde). */
-export function positionDansVue(
-  point: Coordonnees,
-  centre: Pixel,
-  zoom: number,
-  largeur: number,
-  hauteur: number,
-): Pixel {
-  const p = versPixel(point, zoom);
-  // Le monde se répète d'est en ouest : la copie du point la plus proche du centre est la bonne.
-  const monde = tailleMonde(zoom);
-  const ecart = p.x - centre.x;
-  return {
-    x: ecart - Math.round(ecart / monde) * monde + largeur / 2,
-    y: p.y - centre.y + hauteur / 2,
-  };
 }
