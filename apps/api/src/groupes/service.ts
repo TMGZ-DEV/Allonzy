@@ -136,6 +136,8 @@ export class ServiceGroupes {
           role: RoleMembre.MEMBRE,
           rejointLe: new Date(),
           notificationsCoupees: false,
+          messagesVusLe: new Date(),
+          photosVuesLe: new Date(),
         },
       });
       if (count === 0) throw dejaMembre();

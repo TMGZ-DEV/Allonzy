@@ -1,4 +1,12 @@
 // Point d'entrée unique de @allonzy/shared : ne ré-exporter que ce qui est public.
+export {
+  type AccueilGroupe,
+  MOT_GROUPE_MAX,
+  type MotGroupe,
+  schemaMotGroupe,
+  schemaVuGroupe,
+  type VuGroupe,
+} from './accueil';
 export { type InfosApplication, NOM_APPLICATION, decrireApplication } from './application';
 export {
   type Connexion,
