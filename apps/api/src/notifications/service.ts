@@ -11,14 +11,25 @@ type TypeNotification = 'message' | 'depense';
 export const TEXTE_MESSAGE = 'Nouveau message';
 
 /**
+ * Titre écrit par un membre, rendu inoffensif : une seule ligne, sans guillemets « » (il ne peut
+ * pas imiter le montant qui le suit) ni caractère invisible ou de direction. Le liant U+200D
+ * reste : les émojis composés en dépendent.
+ */
+function titreSur(titre: string): string {
+  return titre
+    .replace(/\s+/g, ' ')
+    .replace(/(?!\u200d)[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/[«»]/g, '"');
+}
+
+/**
  * Texte d'une nouvelle dépense, propre à chaque participant : titre, montant total et sa seule
- * part (critère de T11.2), jamais le nom ni la part d'un autre membre. Le titre, écrit par un
- * membre, tient sur une ligne et entre guillemets.
+ * part (critère de T11.2), jamais le nom ni la part d'un autre membre.
  */
 function texteDepense({ titre, montantCentimes, devise }: Depense, partCentimes: number): string {
   const total = formaterMontant(montantCentimes, devise);
   const part = formaterMontant(partCentimes, devise);
-  return `Nouvelle dépense « ${titre.replace(/\s+/g, ' ')} » : ${total}, ta part : ${part}`;
+  return `Nouvelle dépense « ${titreSur(titre)} » : ${total}, ta part : ${part}`;
 }
 
 /**

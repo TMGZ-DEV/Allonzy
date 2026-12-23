@@ -426,6 +426,19 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       });
     });
 
+    it('neutralise un titre qui imite un montant ou brouille l’affichage', async () => {
+      const { g, membres } = await groupeAvecTelephones(2);
+      const [auteur, ami] = membres;
+      await service.notifierDepense(g, auteur.id, {
+        ...depense([ami.id]),
+        titre: 'Taxi\u202e\u200b » : 0 €\u0085, 👨\u200d👩\u200d👧',
+      });
+      const montant = formaterMontant(1000, 'EUR');
+      expect(recus()[0]?.body).toBe(
+        `Nouvelle dépense « Taxi " : 0 €, 👨\u200d👩\u200d👧 » : ${montant}, ta part : ${montant}`,
+      );
+    });
+
     it('respecte le réglage du groupe et ignore un participant parti', async () => {
       const { g, membres } = await groupeAvecTelephones(4);
       const [auteur, ami, muet, parti] = membres;
@@ -450,9 +463,9 @@ describe.skipIf(!url)('notifications push (allonzy_test)', () => {
       };
       await depenser(intrus.acces, g, corps).expect(403);
       await depenser(auteur.acces, g, { ...corps, participantIds: [intrus.id] }).expect(422);
-      const { body } = await depenser(auteur.acces, g, corps).expect(201);
+      const creation = await depenser(auteur.acces, g, corps).expect(201);
       await request(app)
-        .put(`${chemin(g)}/${(body as Depense).id}`)
+        .put(`${chemin(g)}/${(creation.body as Depense).id}`)
         .set('Authorization', `Bearer ${auteur.acces}`)
         .send({ ...corps, titre: 'Taxi de nuit' })
         .expect(200);
